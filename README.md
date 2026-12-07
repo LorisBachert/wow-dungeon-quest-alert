@@ -17,6 +17,21 @@ have not accepted yet, it shows a popup and plays a sound. It works in any clien
   - for the selected dungeon: quests in your log (with "ready to turn in"), quests still to pick
     up (giver, zone, distance, **Map Pin** button), locked quests with the reason, and completed
     quests
+- **Route Guide** (`/dqa route <dungeon>`, or the **Route** button in the Dungeon Overview): plans an
+  ordered route through every quest stop for a dungeon (pick-ups, objectives, hand-ins, full quest
+  chains) and the travel between them (walking, flights, boats, zeppelins, trams, a hearthstone at
+  the start if it is off cooldown), ending at the dungeon entrance.
+  - Names are matched in your client language or English, case-insensitive; unique partial names work.
+  - Optional checkbox "Add quests for other dungeons": adds in-range dungeons whose quest stops all
+    lie in zones the route visits anyway.
+  - Done steps are ticked off live; the order only changes when you press **Recalculate**.
+  - Every stop has a **Pin** button. Quests that are too high-level, have no known position or are
+    unreachable are listed in separate sections.
+  - Flight paths: the addon learns which flight paths you know when you open a flight master. Until
+    you have seen a continent's flight master, all flight points of your faction are assumed known
+    and the route shows "Flight paths not verified for <continent> - open any flight master".
+  - Verify in game: dock and entrance coordinates that are marked as approximate (about 2%) and
+    the Dalaran / Valanaar transports, which are disabled.
 - 209 dungeon quests across 19 dungeons: Ragefire Chasm, Wailing Caverns, The Deadmines,
   Shadowfang Keep, Blackfathom Deeps, The Stockade, Gnomeregan, Razorfen Kraul,
   Scarlet Monastery, Razorfen Downs, Uldaman, Zul'Farrak, Maraudon, Sunken Temple,
@@ -62,6 +77,7 @@ right-click for the options), or Game Menu → Options → AddOns → DungeonQue
 |---|---|
 | `/dqa` | Options window |
 | `/dqa dungeons` | Dungeon Overview |
+| `/dqa route <dungeon>` | Route Guide window for a dungeon |
 | `/dqa on` / `off` | Enable or disable the addon |
 | `/dqa popup [on\|off]`, `/dqa sound [on\|off]`, `/dqa chat [on\|off]` | Toggle outputs |
 | `/dqa radius <10\|20\|30\|40\|50\|100>` | Detection radius in yards |
@@ -98,9 +114,17 @@ See [docs/FEASIBILITY.md](docs/FEASIBILITY.md). In short:
 - NPC names show in English until you have seen the NPC once. Quest, zone and dungeon names are
   localized right away.
 
+## Route Guide data sources
+
+The travel network (`Data/TravelData.lua`, hand-maintained, checked 2026-12-07) comes from: wago.tools
+DB2 TaxiNodes / TaxiPath (Classic build 1.15.7.61582, WoW: Forever build 1.60.1.71309) for flight
+nodes and links; pfQuest for flight master, innkeeper and quest positions; wowforever.be/guides/flight-paths
+and classicwowforever.com/boats-and-zeppelins (updated 2026-12-03) for the Forever boats and zeppelins.
+Dungeon entrances are approximate outdoor portal positions. Re-verify after game patches.
+
 ## Development
 
-- `tests/run_tests.py` runs a syntax/Lua 5.1 check and 51 scenario tests against a mocked WoW API
+- `tests/run_tests.py` runs a syntax/Lua 5.1 check and the scenario tests (alerts, route planner, route window) against a mocked WoW API
   (requires the `lupa` Python package).
 - `tools/` regenerates `Data/QuestData.lua` from the pfQuest database. See `tools/README.md`.
 

@@ -121,6 +121,7 @@ local HELP = {
   "/dqa radius <10|20|30|40|50|100> - detection radius in yards",
   "/dqa interval <minutes> - repeat interval per quest giver (0 = once per session)",
   "/dqa faction mine | all - faction filter",
+  "/dqa route <dungeon> - plan a quest and travel route to a dungeon",
   "/dqa test - show a test alert",
   "/dqa near - list nearby quest givers with eligible quests",
   "/dqa list - list the dungeon quests of the quest givers in your zone",
@@ -147,6 +148,22 @@ local function ShowStatus()
   end
   local resolved, total = DQA.Database:GetZoneResolution()
   DQA:Print(string.format("Zone maps resolved: %d of %d", resolved, total))
+end
+
+-- Finds a dungeon by localized or English name: exact match first, then a unique partial match.
+local function FindDungeon(name)
+  name = (name or ""):lower()
+  if name == "" then return nil end
+  local partial, count = nil, 0
+  for _, area in ipairs(DQA.Database.dungeonOrder) do
+    local a, b = DQA.Database:GetDungeonName(area):lower(), (DQA.Data.dungeons[area] or ""):lower()
+    if a == name or b == name then return area end
+    if a:find(name, 1, true) or b:find(name, 1, true) then
+      partial, count = area, count + 1
+    end
+  end
+  if count == 1 then return partial end
+  return nil
 end
 
 local function HandleSlash(msg)
@@ -191,6 +208,13 @@ local function HandleSlash(msg)
       DQA:Print("Faction filter: " .. (arg == "all" and "all factions" or "my faction only"))
     else
       DQA:Print("Usage: /dqa faction mine | all")
+    end
+  elseif cmd == "route" then
+    if arg == "" then
+      DQA:Print("Usage: /dqa route <dungeon name>")
+    else
+      local area = FindDungeon(arg)
+      if area then DQA.RouteUI:Open(area) else DQA:Print("Unknown dungeon: " .. rest) end
     end
   elseif cmd == "test" then
     DQA.AlertManager:ShowTest()

@@ -660,5 +660,127 @@ do
   MOCK.completed = {}
 end
 
+-- Route window (Task 7) ----------------------------------------------------------------------------
+do
+  local UI, Planner, S = DQA.RouteUI, DQA.Planner, DQA.settings
+  local CHECK, CURRENT = UI.CHECK, UI.CURRENT
+  local function chat(text)
+    for _, l in ipairs(MOCK.chat) do if l:find(text, 1, true) then return true end end
+    return false
+  end
+  local function lineTexts()
+    local out = {}
+    for _, l in ipairs(UI.frame.lines) do
+      if l._shown ~= false and l.title._text then out[#out + 1] = l.title._text .. " | " .. (l.sub._text or "") end
+    end
+    return out
+  end
+  local function anyLine(text)
+    for _, t in ipairs(lineTexts()) do if t:find(text, 1, true) then return true end end
+    return false
+  end
+  local function close() UI.frame:Hide(); UI.frame._scripts.OnHide(UI.frame) end
+  MOCK.player = { faction = "Alliance", classID = 1, level = 20, mapID = 1436, x = 0.55, y = 0.45 }
+  MOCK.completed, MOCK.onQuest, MOCK.questComplete = {}, {}, {}
+  S.routeOthers = false
+  DQA.QuestTracker:Changed()
+
+  MOCK.Reset()
+  SlashCmdList.DUNGEONQUESTALERT("route deadmines")
+  check("U1 /dqa route deadmines opens the window", UI.frame and UI.frame:IsShown() and UI.route and UI.route.area == 1581
+    and Planner.active == UI.route and not chat("Internal error"), table.concat(MOCK.chat, " || "))
+  check("U2 header text", UI.frame.TitleText._text == "Route: The Deadmines", UI.frame.TitleText._text)
+  check("U3 summary line", UI.frame.summary._text:find("^~%d+ stops \194\183 %d+ quests") ~= nil, UI.frame.summary._text)
+
+  -- integration with real data
+  local r = UI.route
+  local iHand, iPick
+  for i, st in ipairs(r.steps) do
+    if st.kind == "handin" and st.qid == 155 and not iHand then iHand = i end
+    if st.kind == "pickup" and st.qid == 166 and not iPick then iPick = i end
+  end
+  local last = r.steps[#r.steps]
+  check("U4 real data: handin 155 before pickup 166", iHand and iPick and iHand < iPick, tostring(iHand) .. "/" .. tostring(iPick))
+  check("U5 real data: last step is enter", last and last.kind == "enter", last and last.kind)
+  check("U6 rows render", anyLine("Pick up") and anyLine("Hand in"), table.concat(lineTexts(), " // "))
+  check("U7 current step marked", anyLine(CURRENT))
+
+  MOCK.onQuest[166] = true
+  Planner:RefreshActive(nil)
+  check("U8 done row prefixed with check mark", anyLine(CHECK), table.concat(lineTexts(), " // "))
+  MOCK.onQuest = {}
+
+  local pinned
+  for _, l in ipairs(UI.frame.lines) do
+    if l.pin._shown and l.pin.entry and not pinned then pinned = l.pin end
+  end
+  MOCK.waypoint = nil
+  if pinned then pinned._scripts.OnClick(pinned) end
+  check("U9 pin button sets the waypoint", pinned and MOCK.waypoint ~= nil)
+
+  local before = UI.route
+  UI.frame.others:SetChecked(true)
+  UI.frame.others._scripts.OnClick(UI.frame.others)
+  check("U10 checkbox sets includeOthers and re-plans", S.routeOthers == true and UI.route ~= before and Planner.active == UI.route)
+  local mid = UI.route
+  UI.frame.recalc._scripts.OnClick(UI.frame.recalc)
+  check("U11 Recalculate re-plans", UI.route ~= mid and Planner.active == UI.route)
+  S.routeOthers = false
+
+  UI.route.blocked = { { qid = 155, reason = "requires level 99" } }
+  UI.route.noPos = { 166 }
+  UI.route.unreachable = { 214 }
+  UI.route.warnings = { "Some warning" }
+  UI.route.extra = { [717] = 2 }
+  UI:Refresh()
+  check("U12 sections render", anyLine("Blocked") and anyLine("requires level 99") and anyLine("No known position")
+    and anyLine("Unreachable") and anyLine("Some warning"), table.concat(lineTexts(), " // "))
+  check("U13 extra dungeon in summary", UI.frame.summary._text:find("(+2 The Stockade)", 1, true) ~= nil, UI.frame.summary._text)
+
+  UI.route.steps[1].owner = 717
+  UI:Refresh()
+  check("U14 other dungeon tag", UI.frame.lines[1].title._text:find("[The Stockade]", 1, true) ~= nil, UI.frame.lines[1].title._text)
+
+  close()
+  check("U15 closing clears Planner.active", Planner.active == nil)
+
+  MOCK.Reset()
+  SlashCmdList.DUNGEONQUESTALERT("route nonsense")
+  check("U16 unknown dungeon", chat("Unknown dungeon") and not UI.frame:IsShown())
+  SlashCmdList.DUNGEONQUESTALERT("route The DEADMINES")
+  check("U17 case-insensitive", UI.route and UI.route.area == 1581 and UI.frame:IsShown())
+  close()
+  SlashCmdList.DUNGEONQUESTALERT("route stock")
+  check("U18 unique partial match", UI.route and UI.route.area == 717, UI.route and UI.route.area)
+  close()
+  MOCK.Reset()
+  SlashCmdList.DUNGEONQUESTALERT("route")
+  check("U18b usage without a name", chat("Usage") and not UI.frame:IsShown())
+
+  DQA.Overview:Show()
+  DQA.Overview.selected = 1581; DQA.Overview:Refresh()
+  local rb = DQA.Overview.frame.routeBtn
+  check("U19 overview has a Route button", rb ~= nil)
+  if rb then rb._scripts.OnClick(rb) end
+  check("U20 Route button opens the selected dungeon", UI.route and UI.route.area == 1581 and UI.frame:IsShown())
+  close()
+
+  MOCK.Reset()
+  MOCK.player.mapID = nil
+  local ok = pcall(SlashCmdList.DUNGEONQUESTALERT, "route deadmines")
+  check("U21 instance: message, no window, no error", ok and chat("Leave the instance to plan a route") and not UI.frame:IsShown()
+    and not chat("Internal error"), table.concat(MOCK.chat, " || "))
+  MOCK.player.mapID = 1436
+
+  -- failed re-open (instance) keeps the shown dungeon
+  SlashCmdList.DUNGEONQUESTALERT("route deadmines")
+  local shown = UI.route
+  MOCK.player.mapID = nil
+  UI:Open(717)
+  check("U22 failed Open keeps area and route", UI.area == 1581 and UI.route == shown and UI.frame:IsShown())
+  MOCK.player.mapID = 1436
+  close()
+end
+
 print(string.format("\nroute: %d passed, %d failed", results.pass, results.fail))
 return results.fail

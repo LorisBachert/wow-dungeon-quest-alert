@@ -28,6 +28,7 @@ Config.DEFAULTS = {
   debug         = false,
   ovShowCompleted = true,    -- Dungeon Overview filters
   ovOnlyRange     = false,
+  routeOthers     = false,
 }
 
 Config.RADII     = { 10, 20, 30, 40, 50, 100 }

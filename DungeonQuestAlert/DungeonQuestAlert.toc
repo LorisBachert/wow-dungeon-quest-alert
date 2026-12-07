@@ -2,7 +2,7 @@
 ## Title: DungeonQuestAlert
 ## Notes: Alerts you with a popup and a sound when you get close to an NPC offering a dungeon quest you have not accepted yet.
 ## Author: DungeonQuestAlert
-## Version: 2.0.0
+## Version: 2.1.0
 ## SavedVariables: DungeonQuestAlertDB
 ## SavedVariablesPerCharacter: DungeonQuestAlertCharDB
 ## Category: Quests
@@ -23,4 +23,5 @@ SoundManager.lua
 AlertManager.lua
 NPCScanner.lua
 Overview.lua
+RouteUI.lua
 Config.lua

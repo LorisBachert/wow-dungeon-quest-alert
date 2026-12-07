@@ -135,6 +135,15 @@ function Overview:Create()
   detail:SetWidth(WIDTH - LIST_WIDTH - 80)
   f.detail = detail
   f.detailScroll = detailScroll
+
+  local routeBtn = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+  routeBtn:SetSize(120, 24)
+  routeBtn:SetPoint("BOTTOMRIGHT", -14, 12)
+  routeBtn:SetText("Route")
+  routeBtn:SetScript("OnClick", function()
+    if Overview.selected then DQA.RouteUI:Open(Overview.selected) end
+  end)
+  f.routeBtn = routeBtn
   f.lines = {}
 
   self.frame = f
