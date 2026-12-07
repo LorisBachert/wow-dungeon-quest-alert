@@ -21,6 +21,9 @@ local MAPS = {
   [1413] = { name = "The Barrens", continent = 1, w = 7000, h = 5000, ox = -10000, oy = -3000 },
   [1439] = { name = "Darkshore", continent = 1, w = 6500, h = 4350, ox = 5000, oy = 5000 },
 }
+-- Continent maps (mapType 2) and the parent of every zone map
+local CONTINENT_MAPS = { [1414] = "Kalimdor", [1415] = "Eastern Kingdoms" }
+local function ParentMap(m) return m.continent == 1 and 1414 or 1415 end
 
 -- Lua 5.1 compatibility helpers used by WoW code
 math.atan2 = math.atan2 or math.atan
@@ -131,7 +134,8 @@ C_Map = {
   end,
   GetMapInfo = function(mapID)
     local m = MAPS[mapID]
-    return m and { mapID = mapID, name = m.name, mapType = 3 }
+    if CONTINENT_MAPS[mapID] then return { mapID = mapID, name = CONTINENT_MAPS[mapID], mapType = 2, parentMapID = 946 } end
+    return m and { mapID = mapID, name = m.name, mapType = 3, parentMapID = ParentMap(m) }
   end,
   GetMapChildrenInfo = function()
     local out = {}
@@ -151,7 +155,17 @@ C_Map = {
 -- Travel
 function GetBindLocation() return MOCK.bind end
 function GetItemCooldown() return MOCK.hearthCD or 0, 3600, 1 end
-C_TaxiMap = { GetAllTaxiNodes = function() return MOCK.taxiNodes or {} end }
+function GetItemCount(id) if id == 6948 then return MOCK.hearthCount or 1 end return 0 end
+-- C_TaxiMap only answers for the map it is given: nodes carry the mapID (continent map) they belong to.
+C_TaxiMap = { GetAllTaxiNodes = function(mapID)
+  local out = {}
+  for _, n in ipairs(MOCK.taxiNodes or {}) do if n.map == mapID then out[#out + 1] = n end end
+  return out
+end }
+-- Legacy taxi API: MOCK.legacyNodes = { { name = "...", type = "CURRENT"|"REACHABLE"|"DISTANT"|"NONE" } }
+function NumTaxiNodes() return #(MOCK.legacyNodes or {}) end
+function TaxiNodeGetType(i) return MOCK.legacyNodes[i].type end
+function TaxiNodeName(i) return MOCK.legacyNodes[i].name end
 Enum.FlightPathState = { Current = 0, Reachable = 1, Unreachable = 2 }
 
 -- Quests

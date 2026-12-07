@@ -177,6 +177,7 @@ def main():
     C.append('--   g = { giver NPCs }, o = { giver objects }, gi/gio = { NPCs / objects that drop the starting item },')
     C.append('--   e = { end NPCs }, eo = { end objects }, p = { prerequisites, any one }, x = { exclusive quests },')
     C.append('--   t = { objective NPCs (item objectives resolved to droppers) }, to = { objective objects },')
+    C.append('--   it = item id that starts the quest,')
     C.append('--   ins = dungeon areaID when all objectives are inside that instance, bc = quest this is a breadcrumb for }')
     C.append('D.steps = {')
 
@@ -191,6 +192,7 @@ def main():
         if 'c' in st: parts.append('c = %d' % st['c'])
         for key in ('g', 'o', 'gi', 'gio', 'e', 'eo', 'p', 'x', 't', 'to'):
             if key in st: parts.append('%s = %s' % (key, ids(st[key])))
+        if 'it' in st: parts.append('it = %d' % st['it'])
         if 'ins' in st: parts.append('ins = %d' % st['ins'])
         if 'bc' in st: parts.append('bc = %d' % st['bc'])
         C.append('  [%d] = { %s },' % (qid, ', '.join(parts)))

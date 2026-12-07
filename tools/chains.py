@@ -139,7 +139,9 @@ def collect_steps(d, dungeon_qids, unit_dungeon=None, warnings=None):
         if lst(start.get('U')): s['g'] = lst(start.get('U'))
         if lst(start.get('O')): s['o'] = lst(start.get('O'))
         gi, gio = [], []
-        for it in lst(start.get('I')):
+        start_items = lst(start.get('I'))
+        if start_items: s['it'] = start_items[0]   # the item that starts the quest (shown in the route)
+        for it in start_items:
             us, os_ = droppers(it)
             gi += pick(us, U)
             gio += pick(os_, O)

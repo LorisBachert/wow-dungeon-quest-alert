@@ -41,6 +41,15 @@ def test_item_started_quest():
     assert collect_steps(d, {5: 1581})[5]['gi'] == [88]
 
 
+def test_item_started_quest_exports_item_id():
+    d = world({5: {'start': {'I': {1: 600}}}, 6: {}},
+              units={88: {'coords': {1: [10, 10, 1, 0]}}},
+              items={600: {'U': {88: 5}}})
+    steps = collect_steps(d, {5: 1581, 6: 1581})
+    assert steps[5]['it'] == 600
+    assert 'it' not in steps[6]
+
+
 def test_instance_objective_flagged():
     d = world({4: {'obj': {'U': {1: 99}}}}, units={99: {'coords': {}}})
     assert collect_steps(d, {4: 1581})[4]['ins'] == 1581

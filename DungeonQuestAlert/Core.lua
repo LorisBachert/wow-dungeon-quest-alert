@@ -154,16 +154,17 @@ end
 local function FindDungeon(name)
   name = (name or ""):lower()
   if name == "" then return nil end
-  local partial, count = nil, 0
+  local partial, count, names = nil, 0, {}
   for _, area in ipairs(DQA.Database.dungeonOrder) do
     local a, b = DQA.Database:GetDungeonName(area):lower(), (DQA.Data.dungeons[area] or ""):lower()
     if a == name or b == name then return area end
     if a:find(name, 1, true) or b:find(name, 1, true) then
       partial, count = area, count + 1
+      names[#names + 1] = DQA.Database:GetDungeonName(area)
     end
   end
   if count == 1 then return partial end
-  return nil
+  return nil, names
 end
 
 local function HandleSlash(msg)
@@ -213,8 +214,14 @@ local function HandleSlash(msg)
     if arg == "" then
       DQA:Print("Usage: /dqa route <dungeon name>")
     else
-      local area = FindDungeon(arg)
-      if area then DQA.RouteUI:Open(area) else DQA:Print("Unknown dungeon: " .. rest) end
+      local area, matches = FindDungeon(arg)
+      if area then
+        DQA.RouteUI:Open(area)
+      elseif matches and #matches > 1 then
+        DQA:Print("Ambiguous dungeon name: " .. table.concat(matches, ", "))
+      else
+        DQA:Print("Unknown dungeon: " .. rest)
+      end
     end
   elseif cmd == "test" then
     DQA.AlertManager:ShowTest()

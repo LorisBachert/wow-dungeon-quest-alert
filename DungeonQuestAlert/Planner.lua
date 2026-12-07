@@ -223,8 +223,8 @@ function Planner:Plan(area, opts)
     return (s and s[k]) or (q and q[k])
   end
   local function QName(qid)
-    local title = C_QuestLog and C_QuestLog.GetTitleForQuestID and C_QuestLog.GetTitleForQuestID(qid)
-    if title and title ~= "" then return title end
+    local title = DB:GetCachedQuestTitle(qid)
+    if title then return title end
     return Field(qid, "n") or ("Quest " .. tostring(qid))
   end
   local function GiverName(kind, id)
@@ -441,7 +441,7 @@ function Planner:Plan(area, opts)
       for _, l in ipairs(legs or {}) do
         if l.kind ~= "walk" or l.cost == nil or l.cost >= minWalk then
           out[#out + 1] = { kind = l.kind, text = LegText(l), sub = ZoneName(l.area), pos = l.pos, area = l.area,
-            from = l.from, to = l.to, cost = l.cost, done = false }
+            from = l.from, to = l.to, fromId = l.fromId, toId = l.toId, cost = l.cost, done = false }
         end
       end
     end
@@ -580,15 +580,21 @@ function Planner:Plan(area, opts)
   if added then OrderAndBuild(groups) end
 
   -- Quest log limit
-  local pickups = 0
-  for _, s in ipairs(route.steps) do
-    if s.kind == "pickup" then pickups = pickups + 1 end
-  end
-  if pickups > 0 and C_QuestLog and C_QuestLog.GetNumQuestLogEntries then
-    local entries, numQuests = C_QuestLog.GetNumQuestLogEntries()
-    local current = numQuests or entries or 0
-    if current + pickups > LOG_MAX then
-      route.warnings[#route.warnings + 1] = "Your quest log will be full (" .. (current + pickups) .. "/" .. LOG_MAX .. ")"
+  local getLog = (C_QuestLog and C_QuestLog.GetNumQuestLogEntries) or GetNumQuestLogEntries
+  if getLog then
+    local entries, numQuests = getLog()
+    local held = numQuests or entries or 0
+    local peak = held
+    for _, s in ipairs(route.steps) do
+      if s.kind == "pickup" then
+        held = held + 1
+        if held > peak then peak = held end
+      elseif s.kind == "handin" then
+        held = held - 1
+      end
+    end
+    if peak > LOG_MAX then
+      route.warnings[#route.warnings + 1] = "Your quest log will be full (" .. peak .. "/" .. LOG_MAX .. ")"
     end
   end
 
@@ -657,9 +663,11 @@ function Planner:CurrentIndex(route)
 end
 
 -- Called by the scanner tick and on quest changes.
-function Planner:RefreshActive(pos)
+-- force: redraw even when no step changed (e.g. quest titles arrived).
+function Planner:RefreshActive(pos, force)
   if not self.active then return end
-  if self:UpdateProgress(self.active, pos) and DQA.RouteUI and DQA.RouteUI.Refresh then
+  local changed = self:UpdateProgress(self.active, pos)
+  if (changed or force) and DQA.RouteUI and DQA.RouteUI.Refresh then
     DQA.RouteUI:Refresh()
   end
 end
@@ -667,6 +675,6 @@ end
 -- QuestTracker loads after this file, so hook it on initialize.
 function Planner:OnInitialize()
   DQA.QuestTracker:OnChange(function()
-    Planner:RefreshActive(DQA.NPCScanner and DQA.NPCScanner:GetPlayerWorldPosition() or nil)
+    Planner:RefreshActive(DQA.NPCScanner and DQA.NPCScanner:GetPlayerWorldPosition() or nil, true)
   end)
 end

@@ -110,7 +110,7 @@ local function Resolve(ctx, qid, chosen, visiting)
           return { fail = firstFail.fail, failed = failed }
         end
         -- prerequisites exist but none survives the faction/class filter: say so instead of dropping silently
-        return { fail = "not available for your faction", failed = { qid } }
+        return { fail = "not available for your faction or class", failed = { qid } }
       end
       sub = best
     end

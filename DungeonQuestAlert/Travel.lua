@@ -28,6 +28,7 @@ end
 
 local function HearthReady()
   local fn = (C_Container and C_Container.GetItemCooldown) or (C_Item and C_Item.GetItemCooldown) or GetItemCooldown
+  if GetItemCount and GetItemCount(C.HEARTH_ITEM) <= 0 then return false end
   if not fn then return true end
   local start, duration = fn(C.HEARTH_ITEM)
   return not start or start == 0 or not duration or duration == 0
@@ -78,9 +79,9 @@ function Travel:NewGraph(data, ctx)
   local g = setmetatable({ ctx = ctx, hubs = {}, warnings = {} }, Graph)
   local hubs, byKey = g.hubs, {}
 
-  local function addHub(key, pos, name, kind)
+  local function addHub(key, pos, name, kind, nodeId)
     if byKey[key] then return byKey[key] end
-    local h = { pos = pos, name = name, kind = kind, idx = #hubs + 1 }
+    local h = { pos = pos, name = name, kind = kind, idx = #hubs + 1, nodeId = nodeId }
     hubs[h.idx] = h
     byKey[key] = h
     return h
@@ -103,7 +104,7 @@ function Travel:NewGraph(data, ctx)
             unseenList[#unseenList + 1] = pos.continent
           end
         end
-        if seen == nil or seen[id] then addHub("f" .. id, pos, f.n, "fly") end
+        if seen == nil or seen[id] then addHub("f" .. id, pos, f.n, "fly", id) end
       end
     end
   end
@@ -235,8 +236,9 @@ function Graph:From(pos, allowHearth)
   return tree
 end
 
-local function MakeLeg(kind, from, to, pos, cost)
-  return { kind = kind, from = from, to = to, pos = pos, area = pos and pos.area, cost = cost }
+local function MakeLeg(kind, from, to, pos, cost, fromHub, toHub)
+  return { kind = kind, from = from, to = to, pos = pos, area = pos and pos.area, cost = cost,
+    fromId = fromHub and fromHub.nodeId, toId = toHub and toHub.nodeId }
 end
 
 local function AddWalk(legs, from, to, pos, cost, force)
@@ -283,11 +285,11 @@ function Graph:Cost(tree, toPos)
       local kind, cost = self.ek[i * N1 + j], self.ec[i * N1 + j]
       local last = legs[#legs]
       if kind == "fly" and last and last.kind == "fly" then
-        last.to, last.pos, last.area, last.cost = hubs[j].name, hubs[j].pos, hubs[j].pos.area, last.cost + cost
+        last.to, last.toId, last.pos, last.area, last.cost = hubs[j].name, hubs[j].nodeId, hubs[j].pos, hubs[j].pos.area, last.cost + cost
       elseif kind == "walk" then
         AddWalk(legs, hubs[i].name, hubs[j].name, hubs[j].pos, cost)
       else
-        legs[#legs + 1] = MakeLeg(kind, hubs[i].name, hubs[j].name, hubs[j].pos, cost)
+        legs[#legs + 1] = MakeLeg(kind, hubs[i].name, hubs[j].name, hubs[j].pos, cost, hubs[i], hubs[j])
       end
       i = j
     end
@@ -300,30 +302,79 @@ end
 -- Flight path learning
 ------------------------------------------------------------------------
 
+-- Taxi node states (Enum.FlightPathState with a numeric fallback)
+local function FlightStates()
+  local e = Enum and Enum.FlightPathState
+  return (e and e.Current) or 0, (e and e.Reachable) or 1
+end
+
+-- Continent map of the player's current map (walk up parentMapID to mapType Continent = 2).
+local function ContinentMapID()
+  local id = C_Map and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")
+  for _ = 1, 10 do
+    local info = id and C_Map.GetMapInfo and C_Map.GetMapInfo(id)
+    if not info then return nil end
+    if info.mapType == 2 then return id end
+    id = info.parentMapID
+  end
+end
+
+local function DebugPrint(msg)
+  if DQA.Print then DQA:Print(msg) elseif DEFAULT_CHAT_FRAME then DEFAULT_CHAT_FRAME:AddMessage("DQA: " .. msg) end
+end
+
 -- The taxi map is open: remember which flight paths of this continent the character has discovered.
+-- Sources: the legacy taxi API (matched by node name) and C_TaxiMap on the continent map; both are merged.
+-- A continent's known set is only replaced when at least one of its nodes was recognised.
 function Travel:OnTaxiMapOpened()
   if not DQA.charDB then return end
-  local mapID = (GetTaxiMapID and GetTaxiMapID()) or C_Map.GetBestMapForUnit("player")
-  local nodes = mapID and C_TaxiMap.GetAllTaxiNodes(mapID)
-  if not nodes then return end
-  local known = DQA.charDB.flights
-  if type(known) ~= "table" then known = {}; DQA.charDB.flights = known end
-  local state = Enum.FlightPathState
-  local seen = {}
-  for _, node in ipairs(nodes) do
-    local f = self.data.flights[node.nodeID]
-    if f then
-      local pos = ns.Database:ResolvePoint(f.a, f.x, f.y)
-      if pos then
-        known[pos.continent] = known[pos.continent] or {}
-        if not seen[pos.continent] then
-          seen[pos.continent] = true
-          known[pos.continent] = {}   -- the open map is authoritative for this continent
-        end
-        if node.state == state.Current or node.state == state.Reachable then
-          known[pos.continent][node.nodeID] = true
-        end
+  local flights = self.data.flights
+  local curState, reachState = FlightStates()
+  local byName = {}
+  for id, f in pairs(flights) do
+    if f.n then
+      byName[f.n] = byName[f.n] or {}
+      table.insert(byName[f.n], id)
+    end
+  end
+
+  local matched, learned = {}, {}   -- [continent] = true / [continent][id] = true
+  local count = 0
+  local function consider(id, isKnown)
+    local f = flights[id]
+    local pos = f and ns.Database:ResolvePoint(f.a, f.x, f.y)
+    if not pos then return end
+    local c = pos.continent
+    matched[c] = true
+    learned[c] = learned[c] or {}
+    if isKnown then learned[c][id] = true end
+    count = count + 1
+  end
+
+  if NumTaxiNodes and TaxiNodeGetType and TaxiNodeName then
+    for i = 1, (NumTaxiNodes() or 0) do
+      local ids = byName[TaxiNodeName(i)]
+      if ids then
+        local t = TaxiNodeGetType(i)
+        for _, id in ipairs(ids) do consider(id, t == "CURRENT" or t == "REACHABLE") end
       end
     end
   end
+  if C_TaxiMap and C_TaxiMap.GetAllTaxiNodes then
+    local cmap = ContinentMapID()
+    local nodes = cmap and C_TaxiMap.GetAllTaxiNodes(cmap)
+    for _, node in ipairs(nodes or {}) do
+      consider(node.nodeID, node.state == curState or node.state == reachState)
+    end
+  end
+
+  if count == 0 then
+    DebugPrint("taxi map: no known flight nodes recognised, keeping stored flight paths")
+    return
+  end
+  local known = DQA.charDB.flights
+  local new = {}
+  if type(known) == "table" then for c, set in pairs(known) do new[c] = set end end
+  for c in pairs(matched) do new[c] = learned[c] end
+  DQA.charDB.flights = new
 end

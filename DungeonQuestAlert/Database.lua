@@ -93,15 +93,22 @@ function DB:GetDungeonQuests(area) return self.byDungeon[area] or {} end
 
 local requested = {}
 
-function DB:GetQuestName(questID)
+-- Client-localized quest title, or nil. Unknown titles are requested once (answered by QUEST_DATA_LOAD_RESULT).
+function DB:GetCachedQuestTitle(questID)
   local title = C_QuestLog.GetTitleForQuestID and C_QuestLog.GetTitleForQuestID(questID)
   if title and title ~= "" then return title end
   if not requested[questID] and C_QuestLog.RequestLoadQuestByID then
     requested[questID] = true
-    C_QuestLog.RequestLoadQuestByID(questID)   -- answered by QUEST_DATA_LOAD_RESULT
+    C_QuestLog.RequestLoadQuestByID(questID)
   end
-  local q = Data.quests[questID]
-  return q and q.n or ("Quest " .. tostring(questID))
+  return nil
+end
+
+function DB:GetQuestName(questID)
+  local title = self:GetCachedQuestTitle(questID)
+  if title then return title end
+  local q, s = Data.quests[questID], Data.steps and Data.steps[questID]
+  return (q and q.n) or (s and s.n) or ("Quest " .. tostring(questID))
 end
 
 function DB:GetDungeonName(area)

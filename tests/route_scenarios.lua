@@ -117,6 +117,9 @@ do
   check("R6 hearth ready", c.hearth ~= nil and c.faction == "A", c.hearth)
   MOCK.hearthCD = 100
   check("R6 hearth on cooldown", Travel:GetContext().hearth == nil)
+  MOCK.hearthCount = 0
+  check("R6b no hearthstone in the bags", Travel:GetContext().hearth == nil)
+  MOCK.hearthCount = nil
   MOCK.hearthCD, MOCK.bind = 0, "Somewhere"
   local ok, c2 = pcall(Travel.GetContext, Travel)
   check("R7 unknown bind location", ok and c2.hearth == nil, c2)
@@ -175,13 +178,64 @@ end
 -- taxi map learning
 do
   MOCK.taxiNodes = {
-    { nodeID = 2, name = "Stormwind", state = Enum.FlightPathState.Reachable },
-    { nodeID = 4, name = "Sentinel Hill", state = Enum.FlightPathState.Unreachable },
+    { nodeID = 2, name = "Stormwind", map = 1415, state = Enum.FlightPathState.Reachable },
+    { nodeID = 4, name = "Sentinel Hill", map = 1415, state = Enum.FlightPathState.Unreachable },
   }
   DQA.charDB.flights = {}
   MOCK.Fire("TAXIMAP_OPENED")
   local f = DQA.charDB.flights[0]
   check("R12 taxi map learning", f and f[2] == true and f[4] == nil, f and f[4])
+  -- C_TaxiMap is asked for the continent map, not the zone map the player stands in
+  MOCK.taxiNodes = { { nodeID = 2, name = "Stormwind", map = 1436, state = Enum.FlightPathState.Reachable } }
+  DQA.charDB.flights = { [0] = { [4] = true } }
+  MOCK.Fire("TAXIMAP_OPENED")
+  check("R12b zone-map nodes are not returned (old set kept)", DQA.charDB.flights[0][4] == true
+    and DQA.charDB.flights[0][2] == nil)
+  MOCK.taxiNodes = {}
+
+  -- legacy API (matched by node name)
+  MOCK.legacyNodes = {
+    { name = "Stormwind, Elwynn", type = "CURRENT" },
+    { name = "Sentinel Hill, Westfall", type = "DISTANT" },
+    { name = "Unknown Place", type = "REACHABLE" },
+  }
+  DQA.charDB.flights = {}
+  MOCK.Fire("TAXIMAP_OPENED")
+  f = DQA.charDB.flights[0]
+  check("R12c legacy taxi API learns by name", f and f[2] == true and f[4] == nil, f and tostring(f[4]))
+
+  -- Enum.FlightPathState missing: no error, numeric fallback, nothing wiped
+  local savedEnum = Enum.FlightPathState
+  Enum.FlightPathState = nil
+  MOCK.legacyNodes = {}
+  MOCK.taxiNodes = { { nodeID = 4, name = "Sentinel Hill", map = 1415, state = 1 },
+    { nodeID = 2, name = "Stormwind", map = 1415, state = 2 } }
+  DQA.charDB.flights = { [0] = { [2] = true } }
+  local ok, err = pcall(function() MOCK.Fire("TAXIMAP_OPENED") end)
+  Enum.FlightPathState = savedEnum
+  f = DQA.charDB.flights[0]
+  check("R12d missing Enum does not error and uses numeric states", ok and f and f[4] == true and f[2] == nil, err)
+
+  -- an error half way never leaves a half-built set behind
+  local savedName = TaxiNodeName
+  MOCK.taxiNodes = {}
+  MOCK.legacyNodes = { { name = "Stormwind, Elwynn", type = "CURRENT" }, { name = "Sentinel Hill, Westfall", type = "CURRENT" } }
+  local calls = 0
+  TaxiNodeName = function(i) calls = calls + 1; if calls == 2 then error("boom") end return MOCK.legacyNodes[i].name end
+  DQA.charDB.flights = { [0] = { [4] = true } }
+  pcall(function() MOCK.Fire("TAXIMAP_OPENED") end)
+  TaxiNodeName = savedName
+  check("R12e failure mid-way keeps the old set", DQA.charDB.flights[0] and DQA.charDB.flights[0][4] == true
+    and DQA.charDB.flights[0][2] == nil)
+
+  -- zero recognised nodes keep the old set
+  MOCK.legacyNodes = { { name = "Nowhere", type = "CURRENT" } }
+  DQA.charDB.flights = { [0] = { [4] = true } }
+  MOCK.Reset()
+  MOCK.Fire("TAXIMAP_OPENED")
+  check("R12f zero matches keep the old set", DQA.charDB.flights[0] and DQA.charDB.flights[0][4] == true)
+  check("R12g zero matches print a debug message", #MOCK.chat > 0, #MOCK.chat)
+  MOCK.legacyNodes = {}
   MOCK.taxiNodes = {}
 end
 
@@ -255,7 +309,7 @@ do
   r = Chains:Expand(AREA, cctx({ [3] = { n = "Three", d = AREA, p = { 2 } } },
     { [1] = { n = "One" }, [2] = { n = "Two", p = { 1 }, f = "H" } }))
   check("C8 faction-filtered chain is blocked, not dropped", #r.plans == 0
-    and blockedReason(r, 3) == "not available for your faction", order(r))
+    and blockedReason(r, 3) == "not available for your faction or class", order(r))
 
   -- neutral ("N") steps are never filtered
   r = Chains:Expand(AREA, cctx({ [3] = { n = "Three", d = AREA, f = "N", p = { 2 } } },
@@ -535,6 +589,16 @@ do
       and r.steps[#r.steps].kind == "enter", stepKinds(r))
   end
 
+  -- uncached quest titles are requested from the client (item 9)
+  do
+    local asked = {}
+    local savedReq = C_QuestLog.RequestLoadQuestByID
+    C_QuestLog.RequestLoadQuestByID = function(id) asked[id] = true end
+    plan({ [9901] = { n = "Fresh", d = 1581, g = { 101 } } }, {}, npcs())
+    C_QuestLog.RequestLoadQuestByID = savedReq
+    check("P16 planner requests uncached quest titles", asked[9901] == true)
+  end
+
   -- quest log warning (Review 5)
   do
     MOCK.logCount = 18
@@ -543,6 +607,31 @@ do
     local r = plan(q, {}, npcs())
     MOCK.logCount = nil
     check("P10 quest log warning", has(r.warnings, "Your quest log will be full (21/20)"), table.concat(r.warnings, " | "))
+
+    -- peak, not total: pick up 1, hand it in, pick up 2 never holds more than 20 starting from 19
+    MOCK.logCount = 19
+    local rc = plan(CHAIN_Q, CHAIN_S, npcs())
+    MOCK.logCount = nil
+    local pk = 0
+    for _, s in ipairs(rc.steps) do if s.kind == "pickup" then pk = pk + 1 end end
+    check("P10b peak not total pickups (no warning)", pk >= 2 and not has(rc.warnings, "Your quest log will be full (21/20)")
+      and #(function() local w = {} for _, x in ipairs(rc.warnings) do if x:find("quest log", 1, true) then w[#w + 1] = x end end return w end)() == 0,
+      stepKinds(rc) .. " / " .. table.concat(rc.warnings, " | "))
+
+    -- the peak is what is reported
+    MOCK.logCount = 20
+    local rp = plan(CHAIN_Q, CHAIN_S, npcs())
+    MOCK.logCount = nil
+    check("P10c peak is reported", has(rp.warnings, "Your quest log will be full (21/20)"), stepKinds(rp) .. " / " .. table.concat(rp.warnings, " | "))
+
+    -- global fallback when C_QuestLog lacks GetNumQuestLogEntries (2nd return = quests)
+    local saved = C_QuestLog.GetNumQuestLogEntries
+    C_QuestLog.GetNumQuestLogEntries = nil
+    GetNumQuestLogEntries = function() return 26, 18 end
+    local rg = plan(q, {}, npcs())
+    GetNumQuestLogEntries = nil
+    C_QuestLog.GetNumQuestLogEntries = saved
+    check("P10d global GetNumQuestLogEntries fallback", has(rg.warnings, "Your quest log will be full (21/20)"), table.concat(rg.warnings, " | "))
   end
 
   -- nothing to collect
@@ -708,7 +797,7 @@ do
   local last = r.steps[#r.steps]
   check("U4 real data: handin 155 before pickup 166", iHand and iPick and iHand < iPick, tostring(iHand) .. "/" .. tostring(iPick))
   check("U5 real data: last step is enter", last and last.kind == "enter", last and last.kind)
-  check("U6 rows render", anyLine("Pick up") and anyLine("Hand in"), table.concat(lineTexts(), " // "))
+  check("U6 rows render", anyLine("Pick up") and anyLine("Turn in") and not anyLine("Pick up  Pick up"), table.concat(lineTexts(), " // "))
   check("U7 current step marked", anyLine(CURRENT))
 
   MOCK.onQuest[166] = true
@@ -747,6 +836,35 @@ do
   UI:Refresh()
   check("U14 other dungeon tag", UI.frame.lines[1].title._text:find("[The Stockade]", 1, true) ~= nil, UI.frame.lines[1].title._text)
 
+  -- summary shows the estimated total time
+  UI.route.seconds = 601
+  UI:Refresh()
+  check("U14b summary shows estimated minutes", UI.frame.summary._text:find("~11 min", 1, true) ~= nil, UI.frame.summary._text)
+  UI.route.seconds = math.huge
+  UI:Refresh()
+  check("U14c no minutes for an unreachable total", UI.frame.summary._text:find("min", 1, true) == nil, UI.frame.summary._text)
+
+  -- blocked chain step: data name (Data.steps), localized title once it arrives, refresh without progress
+  do
+    local sid
+    for id, st in pairs(DQA.Data.steps) do
+      if not DQA.Data.quests[id] and st.n and st.n ~= "?" then sid = id break end
+    end
+    local requestedIds = {}
+    local savedReq = C_QuestLog.RequestLoadQuestByID
+    C_QuestLog.RequestLoadQuestByID = function(id) requestedIds[#requestedIds + 1] = id end
+    UI.route.blocked = { { qid = sid, reason = "needs a Dungeon run" } }
+    UI:Refresh()
+    check("U14d blocked chain step shows its data name", sid and anyLine(DQA.Data.steps[sid].n) and not anyLine("Quest " .. sid),
+      table.concat(lineTexts(), " // "))
+    check("U14e unknown title is requested", requestedIds[1] == sid, tostring(requestedIds[1]))
+    C_QuestLog.RequestLoadQuestByID = savedReq
+    MOCK.titles[sid] = "Localized Title"
+    DQA.QuestTracker:Changed()   -- QUEST_DATA_LOAD_RESULT path: no progress change
+    check("U14f open window refreshes when titles arrive", anyLine("Localized Title"), table.concat(lineTexts(), " // "))
+    MOCK.titles[sid] = nil
+  end
+
   close()
   check("U15 closing clears Planner.active", Planner.active == nil)
 
@@ -759,6 +877,12 @@ do
   SlashCmdList.DUNGEONQUESTALERT("route stock")
   check("U18 unique partial match", UI.route and UI.route.area == 717, UI.route and UI.route.area)
   close()
+  MOCK.Reset()
+  SlashCmdList.DUNGEONQUESTALERT("route razorfen")
+  check("U18a ambiguous partial match lists the candidates",
+    chat("Ambiguous dungeon name: Razorfen Kraul, Razorfen Downs") or chat("Ambiguous dungeon name: Razorfen Downs, Razorfen Kraul"),
+    table.concat(MOCK.chat, " || "))
+  check("U18a2 ambiguous match opens nothing and is not 'unknown'", not UI.frame:IsShown() and not chat("Unknown dungeon"))
   MOCK.Reset()
   SlashCmdList.DUNGEONQUESTALERT("route")
   check("U18b usage without a name", chat("Usage") and not UI.frame:IsShown())
@@ -816,12 +940,9 @@ do
   local function badLeg(r, own)
     for _, s in ipairs(r.steps) do
       if s.kind == "fly" then
-        for _, name in ipairs({ s.from, s.to }) do
-          local ok
-          for _, n in pairs(TD.flights) do
-            if n.n == name and (n.f == "N" or n.f == own) then ok = true end
-          end
-          if not ok then return s.kind .. " " .. tostring(name) end
+        for _, id in ipairs({ s.fromId or -1, s.toId or -1 }) do
+          local n = TD.flights[id]
+          if not (n and (n.f == "N" or n.f == own)) then return s.kind .. " node " .. tostring(id) end
         end
       elseif s.kind == "boat" or s.kind == "zeppelin" or s.kind == "tram" then
         local ok

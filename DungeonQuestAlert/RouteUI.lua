@@ -14,10 +14,6 @@ local WIDTH, HEIGHT = 520, 560
 local CHECK = "|TInterface\\Buttons\\UI-CheckBox-Check:14|t"
 local CURRENT = "|TInterface\\ChatFrame\\ChatFrameExpandArrow:14|t"
 RouteUI.CHECK, RouteUI.CURRENT = CHECK, CURRENT
-local KIND_LABEL = {
-  pickup = "Pick up", objective = "Objective", handin = "Hand in", run = "Run to", enter = "Enter",
-  walk = "Walk", fly = "Fly", boat = "Boat", zeppelin = "Zeppelin", tram = "Tram", hearth = "Hearth",
-}
 
 local function Panel(parent)
   local p = CreateFrame("Frame", nil, parent, "BackdropTemplate")
@@ -129,6 +125,9 @@ function RouteUI:Refresh()
   local quests = 0
   for _, s in ipairs(route.steps) do if s.kind == "pickup" then quests = quests + 1 end end
   local text = string.format("~%d stops \194\183 %d quests", #route.steps, quests)
+  if route.seconds and route.seconds < 24 * 3600 then
+    text = text .. string.format(" \194\183 ~%d min", math.ceil(route.seconds / 60))
+  end
   local extras = {}
   for area, n in pairs(route.extra or {}) do extras[#extras + 1] = { area = area, n = n } end
   table.sort(extras, function(a, b) return a.area < b.area end)
@@ -160,7 +159,7 @@ function RouteUI:Refresh()
     local color = s.done and "|cff8c8c8c" or (i == current and "|cff40ff59" or "|cffffffff")
     local tag = ""
     if s.owner and s.owner ~= route.area then tag = "  |cff40c0ff[" .. DB:GetDungeonName(s.owner) .. "]|r" end
-    add(34, string.format("%s%s %d  %s  %s|r%s", color, mark, i, KIND_LABEL[s.kind] or s.kind, s.text or "", tag),
+    add(34, string.format("%s%s %d  %s|r%s", color, mark, i, s.text or "", tag),
       s.sub, s.pos, s.text)
   end
   if #route.blocked > 0 then
