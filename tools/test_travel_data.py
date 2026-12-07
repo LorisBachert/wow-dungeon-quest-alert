@@ -19,7 +19,7 @@ for f in ('QuestData.lua', 'TravelData.lua'):
         print('FAIL: missing', path)
         sys.exit(1)
     loader(open(path, encoding='utf-8').read(), f, ns)
-D, T = ns.Data, ns.Travel
+D, T = ns.Data, ns.TravelData
 
 fails = []
 

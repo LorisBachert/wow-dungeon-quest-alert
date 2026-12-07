@@ -176,6 +176,14 @@ function DB:ResolveZones()
     self.zoneMap[area] = mapID
     if not mapID then DQA:Debug("No map found for zone " .. tostring(areaName or z[1])) end
   end
+  -- Extra zones used only by the travel data (Elwynn, Forever-only zones): { name, uiMapID }
+  local extra = DQA.TravelData and DQA.TravelData.zones
+  for area, z in pairs(extra or {}) do
+    if not self.zoneMap[area] then
+      self.zoneMap[area] = MapName(z[2]) and z[2] or nil
+      if not self.zoneMap[area] then DQA:Debug("No map found for travel zone " .. tostring(z[1])) end
+    end
+  end
 end
 
 function DB:GetZoneResolution()
@@ -198,6 +206,16 @@ local function WorldPos(mapID, x, y)
   return continent, wx, wy
 end
 DB.WorldPos = WorldPos
+
+-- Position from a zone area ID and map percentages (0-100): Pos = { continent, x, y, mapID, mapX, mapY, area }
+function DB:ResolvePoint(area, xPct, yPct)
+  local mapID = self.zoneMap[area]
+  if not mapID or not xPct or not yPct then return nil end
+  local mx, my = xPct / 100, yPct / 100
+  local continent, wx, wy = WorldPos(mapID, mx, my)
+  if not continent then return nil end
+  return { continent = continent, x = wx, y = wy, mapID = mapID, mapX = mx, mapY = my, area = area }
+end
 
 -- Entry: { kind, id, continent, x, y, mapID, mapX, mapY, learned }
 function DB:BuildPositions()

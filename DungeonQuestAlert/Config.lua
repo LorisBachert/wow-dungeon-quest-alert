@@ -62,6 +62,7 @@ function Config:InitSavedVariables()
   local c = DungeonQuestAlertCharDB
   EnsureTable(c, "ignored")
   EnsureTable(c, "notOffered")
+  EnsureTable(c, "flights")   -- [continent] = { [taxiNodeID] = true }
   c.completed = nil   -- v1 data; completion now comes from the server
 
   DQA.savedDB, DQA.settings, DQA.charDB = db, s, c

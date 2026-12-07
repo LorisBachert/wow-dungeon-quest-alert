@@ -1,0 +1,329 @@
+--[[
+  DungeonQuestAlert - Travel.lua
+  Travel graph for the route guide: walking, flight paths the character knows, boats/zeppelins/trams and
+  the hearthstone (used at most once, at the start). The hub table (all-pairs costs between flight nodes and
+  transport docks) is built once per graph; per query only a cheap combination step runs.
+
+  The static data (Data/TravelData.lua) is ns.TravelData.
+]]
+
+local _, ns = ...
+local DQA = ns
+local Travel = DQA:RegisterModule("Travel", {})
+Travel.data = ns.TravelData
+
+Travel.CONST = { RUN = 7, DETOUR = 1.3, FLY = 30, FLY_OVERHEAD = 20, HEARTH = 30, HEARTH_ITEM = 6948, ARRIVE = 60 }
+local C = Travel.CONST
+local INF = math.huge
+
+local CONTINENT_NAMES = { [0] = "Eastern Kingdoms", [1] = "Kalimdor", [530] = "Outland", [571] = "Northrend" }
+
+function Travel:OnInitialize()
+  DQA:RegisterEvent("TAXIMAP_OPENED", self, "OnTaxiMapOpened")
+end
+
+------------------------------------------------------------------------
+-- Context
+------------------------------------------------------------------------
+
+local function HearthReady()
+  local fn = (C_Container and C_Container.GetItemCooldown) or (C_Item and C_Item.GetItemCooldown) or GetItemCooldown
+  if not fn then return true end
+  local start, duration = fn(C.HEARTH_ITEM)
+  return not start or start == 0 or not duration or duration == 0
+end
+
+-- Position of the inn the hearthstone returns to (nil: unknown bind location or on cooldown).
+function Travel:GetHearthPos(data)
+  data = data or self.data
+  if not HearthReady() then return nil end
+  local bind = GetBindLocation and GetBindLocation()
+  if not bind or bind == "" then return nil end
+  for _, inn in ipairs(data.inns or {}) do
+    if C_Map.GetAreaInfo(inn.sub) == bind then
+      return ns.Database:ResolvePoint(inn.a, inn.x, inn.y), bind
+    end
+  end
+  return nil
+end
+
+function Travel:GetContext()
+  local hearth, bind = self:GetHearthPos()
+  return {
+    faction = UnitFactionGroup("player") == "Horde" and "H" or "A",
+    known = (DQA.charDB and DQA.charDB.flights) or {},
+    hearth = hearth,
+    hearthName = bind,
+  }
+end
+
+------------------------------------------------------------------------
+-- Graph
+------------------------------------------------------------------------
+
+local function Dist(a, b) return math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2) end
+
+local function WalkCost(a, b)
+  if a.continent ~= b.continent then return INF end
+  return Dist(a, b) * C.DETOUR / C.RUN
+end
+
+local Graph = {}
+Graph.__index = Graph
+
+local function FactionOK(f, ctx) return f == nil or f == "N" or f == ctx.faction end
+
+function Travel:NewGraph(data, ctx)
+  local DB = ns.Database
+  local g = setmetatable({ ctx = ctx, hubs = {}, warnings = {} }, Graph)
+  local hubs, byKey = g.hubs, {}
+
+  local function addHub(key, pos, name, kind)
+    if byKey[key] then return byKey[key] end
+    local h = { pos = pos, name = name, kind = kind, idx = #hubs + 1 }
+    hubs[h.idx] = h
+    byKey[key] = h
+    return h
+  end
+
+  -- Usable flight nodes
+  local ids = {}
+  for id in pairs(data.flights or {}) do ids[#ids + 1] = id end
+  table.sort(ids)
+  local unseen, unseenList = {}, {}
+  for _, id in ipairs(ids) do
+    local f = data.flights[id]
+    if not f.off and FactionOK(f.f, ctx) then
+      local pos = DB:ResolvePoint(f.a, f.x, f.y)
+      if pos then
+        local seen = ctx.known and ctx.known[pos.continent]
+        if seen == nil then
+          if not unseen[pos.continent] then
+            unseen[pos.continent] = true
+            unseenList[#unseenList + 1] = pos.continent
+          end
+        end
+        if seen == nil or seen[id] then addHub("f" .. id, pos, f.n, "fly") end
+      end
+    end
+  end
+  for _, cont in ipairs(unseenList) do
+    g.warnings[#g.warnings + 1] = "Flight paths not verified for " ..
+      (CONTINENT_NAMES[cont] or ("continent " .. cont)) .. " - open any flight master"
+  end
+
+  -- Transport endpoints
+  local transports = {}
+  for _, t in ipairs(data.transports or {}) do
+    if not t.off and FactionOK(t.f, ctx) then
+      local pa, pb = DB:ResolvePoint(t.a[1], t.a[2], t.a[3]), DB:ResolvePoint(t.b[1], t.b[2], t.b[3])
+      if pa and pb then
+        local ha = addHub("d" .. t.a[1] .. ":" .. t.a[2] .. ":" .. t.a[3], pa, t.a[4], "dock")
+        local hb = addHub("d" .. t.b[1] .. ":" .. t.b[2] .. ":" .. t.b[3], pb, t.b[4], "dock")
+        transports[#transports + 1] = { ha, hb, t }
+      end
+    end
+  end
+
+  -- Direct edges: walking between hubs of one continent, then flight links and transports
+  local N = #hubs
+  local D, nxt, ek, ec = {}, {}, {}, {}
+  for i = 1, N do
+    local Di, ni = {}, {}
+    for j = 1, N do
+      Di[j] = i == j and 0 or WalkCost(hubs[i].pos, hubs[j].pos)
+      if Di[j] < INF then ni[j] = j; ek[i * (N + 1) + j] = "walk"; ec[i * (N + 1) + j] = Di[j] end
+    end
+    D[i], nxt[i] = Di, ni
+  end
+  local function addEdge(a, b, kind, cost)
+    local i, j = a.idx, b.idx
+    if i == j then return end
+    local key = i * (N + 1) + j
+    if cost < D[i][j] then
+      D[i][j], nxt[i][j], ek[key], ec[key] = cost, j, kind, cost
+    end
+  end
+  -- Flights: shortest path over the links among usable nodes (flight-only subgraph), then one direct
+  -- hub-to-hub edge per pair with the overhead charged once (one ticket = one flight).
+  local fh, F = {}, 0
+  for _, h in ipairs(hubs) do if h.kind == "fly" then F = F + 1; fh[F] = h end end
+  local fidx = {}
+  for i = 1, F do fidx[fh[i].idx] = i end
+  local FD = {}
+  for i = 1, F do
+    FD[i] = {}
+    for j = 1, F do FD[i][j] = i == j and 0 or INF end
+  end
+  for _, l in ipairs(data.links or {}) do
+    local a, b = byKey["f" .. l[1]], byKey["f" .. l[2]]
+    if a and b and a.pos.continent == b.pos.continent then
+      local i, j = fidx[a.idx], fidx[b.idx]
+      local d = Dist(a.pos, b.pos)
+      if d < FD[i][j] then FD[i][j], FD[j][i] = d, d end
+    end
+  end
+  for k = 1, F do
+    local FDk = FD[k]
+    for i = 1, F do
+      local FDi = FD[i]
+      local dik = FDi[k]
+      if dik < INF then
+        for j = 1, F do
+          local nd = dik + FDk[j]
+          if nd < FDi[j] then FDi[j] = nd end
+        end
+      end
+    end
+  end
+  for i = 1, F do
+    for j = 1, F do
+      if i ~= j and FD[i][j] < INF then addEdge(fh[i], fh[j], "fly", FD[i][j] / C.FLY + C.FLY_OVERHEAD) end
+    end
+  end
+  for _, tr in ipairs(transports) do
+    addEdge(tr[1], tr[2], tr[3].k, tr[3].cost)
+    addEdge(tr[2], tr[1], tr[3].k, tr[3].cost)
+  end
+
+  -- Floyd-Warshall over the hubs (once per graph)
+  for k = 1, N do
+    local Dk = D[k]
+    for i = 1, N do
+      local Di = D[i]
+      local dik = Di[k]
+      if dik < INF then
+        local ni, nik = nxt[i], nxt[i][k]
+        for j = 1, N do
+          local nd = dik + Dk[j]
+          if nd < Di[j] then Di[j] = nd; ni[j] = nik end
+        end
+      end
+    end
+  end
+  g.D, g.nxt, g.ek, g.ec, g.N = D, nxt, ek, ec, N
+  return g
+end
+
+------------------------------------------------------------------------
+-- Queries
+------------------------------------------------------------------------
+
+-- Cheapest cost from pos to every hub. allowHearth: the hearthstone may be used as the first step.
+function Graph:From(pos, allowHearth)
+  local hubs, D, N = self.hubs, self.D, self.N
+  local ctx = self.ctx
+  local hearth = allowHearth and ctx.hearth or nil
+  local tree = { pos = pos, hearth = hearth, best = {}, src = {}, viaHearth = {} }
+  local best, src, via = tree.best, tree.src, tree.viaHearth
+  for h = 1, N do best[h] = INF end
+  for s = 1, N do
+    local hub = hubs[s]
+    local d0, usedHearth = WalkCost(pos, hub.pos), false
+    if hearth then
+      local hc = C.HEARTH + WalkCost(hearth, hub.pos)
+      if hc < d0 then d0, usedHearth = hc, true end
+    end
+    if d0 < INF then
+      local Ds = D[s]
+      for h = 1, N do
+        local c = d0 + Ds[h]
+        if c < best[h] then best[h], src[h], via[h] = c, s, usedHearth end
+      end
+    end
+  end
+  return tree
+end
+
+local function MakeLeg(kind, from, to, pos, cost)
+  return { kind = kind, from = from, to = to, pos = pos, area = pos and pos.area, cost = cost }
+end
+
+local function AddWalk(legs, from, to, pos, cost, force)
+  if force or cost >= 0.5 then legs[#legs + 1] = MakeLeg("walk", from, to, pos, cost) end
+end
+
+-- Cost from the tree's start to toPos: seconds (math.huge if unreachable) and the legs.
+function Graph:Cost(tree, toPos)
+  local hubs, N = self.hubs, self.N
+  local best, bestKind, bestHub = WalkCost(tree.pos, toPos), "walk", nil
+  if tree.hearth then
+    local hc = C.HEARTH + WalkCost(tree.hearth, toPos)
+    if hc < best then best, bestKind = hc, "hearth" end
+  end
+  local tb = tree.best
+  for h = 1, N do
+    if tb[h] < INF then
+      local c = tb[h] + WalkCost(hubs[h].pos, toPos)
+      if c < best then best, bestKind, bestHub = c, "hub", h end
+    end
+  end
+  if best == INF then return INF, nil end
+
+  local legs = {}
+  local dest = toPos.name or "destination"
+  local hearthName = self.ctx.hearthName or "Hearthstone"
+  if bestKind == "walk" then
+    AddWalk(legs, "start", dest, toPos, best, true)
+  elseif bestKind == "hearth" then
+    legs[1] = MakeLeg("hearth", "start", hearthName, tree.hearth, C.HEARTH)
+    AddWalk(legs, hearthName, dest, toPos, best - C.HEARTH, true)
+  else
+    local s = tree.src[bestHub]
+    local first = hubs[s]
+    if tree.viaHearth[bestHub] then
+      legs[1] = MakeLeg("hearth", "start", hearthName, tree.hearth, C.HEARTH)
+      AddWalk(legs, hearthName, first.name, first.pos, WalkCost(tree.hearth, first.pos))
+    else
+      AddWalk(legs, "start", first.name, first.pos, WalkCost(tree.pos, first.pos))
+    end
+    local i, N1 = s, N + 1
+    while i ~= bestHub do
+      local j = self.nxt[i][bestHub]
+      local kind, cost = self.ek[i * N1 + j], self.ec[i * N1 + j]
+      local last = legs[#legs]
+      if kind == "fly" and last and last.kind == "fly" then
+        last.to, last.pos, last.area, last.cost = hubs[j].name, hubs[j].pos, hubs[j].pos.area, last.cost + cost
+      elseif kind == "walk" then
+        AddWalk(legs, hubs[i].name, hubs[j].name, hubs[j].pos, cost)
+      else
+        legs[#legs + 1] = MakeLeg(kind, hubs[i].name, hubs[j].name, hubs[j].pos, cost)
+      end
+      i = j
+    end
+    AddWalk(legs, hubs[bestHub].name, dest, toPos, WalkCost(hubs[bestHub].pos, toPos), #legs == 0)
+  end
+  return best, legs
+end
+
+------------------------------------------------------------------------
+-- Flight path learning
+------------------------------------------------------------------------
+
+-- The taxi map is open: remember which flight paths of this continent the character has discovered.
+function Travel:OnTaxiMapOpened()
+  if not DQA.charDB then return end
+  local mapID = (GetTaxiMapID and GetTaxiMapID()) or C_Map.GetBestMapForUnit("player")
+  local nodes = mapID and C_TaxiMap.GetAllTaxiNodes(mapID)
+  if not nodes then return end
+  local known = DQA.charDB.flights
+  if type(known) ~= "table" then known = {}; DQA.charDB.flights = known end
+  local state = Enum.FlightPathState
+  local seen = {}
+  for _, node in ipairs(nodes) do
+    local f = self.data.flights[node.nodeID]
+    if f then
+      local pos = ns.Database:ResolvePoint(f.a, f.x, f.y)
+      if pos then
+        known[pos.continent] = known[pos.continent] or {}
+        if not seen[pos.continent] then
+          seen[pos.continent] = true
+          known[pos.continent] = {}   -- the open map is authoritative for this continent
+        end
+        if node.state == state.Current or node.state == state.Reachable then
+          known[pos.continent][node.nodeID] = true
+        end
+      end
+    end
+  end
+end

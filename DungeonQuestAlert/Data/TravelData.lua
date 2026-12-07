@@ -15,7 +15,7 @@
 -- Re-verify after patches. Lua 5.1 only.
 local _, ns = ...
 local T = {}
-ns.Travel = T
+ns.TravelData = T
 
 -- Forever-only zones that are not in ns.Data.zones: { name, Classic-era uiMapID }
 T.zones = {

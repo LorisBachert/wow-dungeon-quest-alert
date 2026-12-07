@@ -5,7 +5,7 @@ MOCK = {
   time = 1000, chat = {}, sounds = {}, timers = {}, tickers = {}, events = {}, eventFrames = {},
   completed = {}, onQuest = {}, questComplete = {}, secretGUID = false, combat = false,
   player = { faction = "Alliance", classID = 1, level = 20, mapID = 1436, x = 0.10, y = 0.10 },
-  units = {}, waypoint = nil, locale = "enUS", titles = {},
+  units = {}, waypoint = nil, bind = "Goldshire", hearthCD = 0, taxiNodes = {}, locale = "enUS", titles = {},
 }
 
 -- Map sizes in yards for the mocked maps (continent 0 = Eastern Kingdoms, 1 = Kalimdor)
@@ -13,6 +13,11 @@ local MAPS = {
   [1436] = { name = "Westfall", continent = 0, w = 3500, h = 2333, ox = 0, oy = 0 },
   [1453] = { name = "Stormwind City", continent = 0, w = 1344, h = 896, ox = 5000, oy = 5000 },
   [1454] = { name = "Orgrimmar", continent = 1, w = 1402, h = 935, ox = 0, oy = 0 },
+  [1429] = { name = "Elwynn Forest", continent = 0, w = 3500, h = 2333, ox = 0, oy = -4000 },
+  [1433] = { name = "Redridge Mountains", continent = 0, w = 2300, h = 1550, ox = 0, oy = -8000 },
+  [1437] = { name = "Wetlands", continent = 0, w = 4100, h = 2750, ox = 0, oy = -11000 },
+  [1455] = { name = "Ironforge", continent = 0, w = 790, h = 530, ox = 5000, oy = -5000 },
+  [1439] = { name = "Darkshore", continent = 1, w = 6500, h = 4350, ox = 5000, oy = 5000 },
 }
 
 -- Lua 5.1 compatibility helpers used by WoW code
@@ -132,12 +137,20 @@ C_Map = {
     return out
   end,
   GetAreaInfo = function(area)
-    local names = { [40] = "Westfall", [1519] = "Stormwind City", [1637] = "Orgrimmar", [1581] = "The Deadmines" }
+    local names = { [40] = "Westfall", [1519] = "Stormwind City", [1637] = "Orgrimmar", [1581] = "The Deadmines",
+      [12] = "Elwynn Forest", [87] = "Goldshire", [131] = "Kharanos", [44] = "Redridge Mountains",
+      [11] = "Wetlands", [1537] = "Ironforge", [148] = "Darkshore" }
     return names[area]
   end,
   CanSetUserWaypointOnMap = function() return true end,
   SetUserWaypoint = function(p) MOCK.waypoint = p end,
 }
+
+-- Travel
+function GetBindLocation() return MOCK.bind end
+function GetItemCooldown() return MOCK.hearthCD or 0, 3600, 1 end
+C_TaxiMap = { GetAllTaxiNodes = function() return MOCK.taxiNodes or {} end }
+Enum.FlightPathState = { Current = 0, Reachable = 1, Unreachable = 2 }
 
 -- Quests
 C_QuestLog = {

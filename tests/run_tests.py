@@ -53,7 +53,8 @@ def main():
         loader(open(os.path.join(ADDON, f), encoding='utf-8').read(), f, ns)
     lua.globals().DQA = ns
     failures = lua.execute(open(os.path.join(HERE, 'scenarios.lua'), encoding='utf-8').read())
-    return 1 if (bad or failures) else 0
+    route_failures = lua.execute(open(os.path.join(HERE, 'route_scenarios.lua'), encoding='utf-8').read())
+    return 1 if (bad or failures or route_failures) else 0
 
 
 if __name__ == '__main__':
