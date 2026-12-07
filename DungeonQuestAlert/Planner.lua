@@ -594,3 +594,79 @@ function Planner:Plan(area, opts)
 
   return route
 end
+
+------------------------------------------------------------------------
+-- Progress tracking
+------------------------------------------------------------------------
+
+Planner.active = nil   -- the open route (set by the RouteUI)
+
+-- Ticks off steps from the quest state and the player position (pos may be nil: instance).
+-- Done steps stay done. Returns true when any step changed.
+function Planner:UpdateProgress(route, pos)
+  if not route or not route.steps then return false end
+  local QT = DQA.QuestTracker
+  local arrive = DQA.Travel and DQA.Travel.CONST.ARRIVE or 60
+  local changed = false
+  -- Steps never un-tick: once done they stay done, even if the quest state later regresses.
+  local function mark(s)
+    if not s.done then
+      s.done = true
+      changed = true
+    end
+  end
+  local steps = route.steps
+  for _, s in ipairs(steps) do
+    if not s.done then
+      local q = s.qid
+      if s.kind == "pickup" then
+        if q and (QT:IsCompleted(q) or QT:IsOnQuest(q)) then mark(s) end
+      elseif s.kind == "objective" or s.kind == "run" then
+        if q and (QT:IsCompleted(q) or QT:IsReadyForTurnIn(q)) then mark(s) end
+      elseif s.kind == "handin" then
+        if q and QT:IsCompleted(q) then mark(s) end
+      end
+    end
+  end
+  -- Travel legs and the entrance: arrival, or (legs only) a later quest stop already done.
+  local laterQuestDone = false
+  for i = #steps, 1, -1 do
+    local s = steps[i]
+    if QUEST_STOP[s.kind] then
+      if s.done then laterQuestDone = true end
+    elseif not s.done then
+      local arrived = pos and s.pos and pos.continent == s.pos.continent
+        and DQA.Utils.Distance(pos.x, pos.y, s.pos.x, s.pos.y) <= arrive
+      if s.kind == "enter" then
+        if arrived then mark(s) end
+      elseif s.kind ~= "run" and (arrived or laterQuestDone) then
+        mark(s)
+      end
+    end
+  end
+  return changed
+end
+
+-- Index of the first step that is not done, or nil.
+function Planner:CurrentIndex(route)
+  if not route or not route.steps then return nil end
+  for i, s in ipairs(route.steps) do
+    if not s.done then return i end
+  end
+  return nil
+end
+
+-- Called by the scanner tick and on quest changes.
+function Planner:RefreshActive(pos)
+  if not self.active then return end
+  if self:UpdateProgress(self.active, pos) and DQA.RouteUI and DQA.RouteUI.Refresh then
+    DQA.RouteUI:Refresh()
+  end
+end
+
+-- QuestTracker loads after this file, so hook it on initialize.
+function Planner:OnInitialize()
+  DQA.QuestTracker:OnChange(function()
+    Planner:RefreshActive(DQA.NPCScanner and DQA.NPCScanner:GetPlayerWorldPosition() or nil)
+  end)
+end

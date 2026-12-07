@@ -587,5 +587,78 @@ do
   end
 end
 
+-- progress tracking (Task 6)
+do
+  local Planner, QT = DQA.Planner, DQA.QuestTracker
+  local function step(kind, qid, x, y) return { kind = kind, qid = qid, owner = 1581, text = kind, sub = "", done = false,
+    pos = x and { continent = 0, x = x, y = y } or nil } end
+  local function route()
+    return { steps = { step("walk", nil, 100, 0), step("pickup", 1, 1000, 0), step("fly", nil, 2000, 0), step("objective", 1, 3000, 0),
+      step("handin", 1, 4000, 0), step("run", 1), step("walk", nil, 5000, 0), step("enter", nil, 6000, 0) } }
+  end
+  local function doneStr(r) local t = {} for i, s in ipairs(r.steps) do t[i] = s.done and "1" or "0" end return table.concat(t) end
+  local function at(x) return { continent = 0, x = x, y = 0 } end
+  MOCK.onQuest, MOCK.completed, MOCK.questComplete = {}, {}, {}
+
+  local r = route()
+  check("G1 nothing done at start", Planner:UpdateProgress(r, at(-5000)) == false and doneStr(r) == "00000000" and Planner:CurrentIndex(r) == 1)
+  check("G2 no throw without route or position", pcall(Planner.UpdateProgress, Planner, nil, nil)
+    and pcall(Planner.UpdateProgress, Planner, r, nil) and Planner:CurrentIndex(nil) == nil)
+  check("G3 leg done on arrival (60 yd)", Planner:UpdateProgress(r, at(150)) == true and doneStr(r) == "10000000")
+  check("G3b second update changes nothing", Planner:UpdateProgress(r, at(150)) == false)
+  MOCK.onQuest[1] = true
+  Planner:UpdateProgress(r, at(-5000))
+  check("G4 pickup done when on quest", doneStr(r) == "11000000" and Planner:CurrentIndex(r) == 3, doneStr(r))
+  MOCK.questComplete[1] = true
+  Planner:UpdateProgress(r, at(-5000))
+  check("G5 objective done when ready; leg before it done", doneStr(r) == "11110100", doneStr(r))
+  check("G5b handin not done yet, CurrentIndex", Planner:CurrentIndex(r) == 5, Planner:CurrentIndex(r))
+  MOCK.completed[1] = true
+  Planner:UpdateProgress(r, at(-5000))
+  check("G6 handin done when completed; run done", doneStr(r) == "11111100", doneStr(r))
+  check("G7 leg after last quest stop needs arrival", Planner:UpdateProgress(r, at(5000)) and doneStr(r) == "11111110")
+  Planner:UpdateProgress(r, at(6000))
+  check("G8 enter done on arrival; no current step", doneStr(r) == "11111111" and Planner:CurrentIndex(r) == nil)
+  check("G9 order unchanged", r.steps[2].kind == "pickup" and r.steps[8].kind == "enter" and #r.steps == 8)
+
+  MOCK.onQuest, MOCK.completed, MOCK.questComplete = {}, { [1] = true }, {}
+  r = route()
+  Planner:UpdateProgress(r, nil)
+  check("G10 completed quest ticks its stops without position", doneStr(r) == "11111100", doneStr(r))
+  check("G11 different continent is not arrival", (function()
+    MOCK.completed = {}
+    local r2 = route(); r2.steps[1].pos.continent = 1; Planner:UpdateProgress(r2, at(100)); return not r2.steps[1].done end)())
+
+  Planner.active = route()
+  MOCK.completed = { [1] = true }
+  DQA.NPCScanner.paused = false
+  DQA.NPCScanner:Tick()
+  check("G12 Tick updates the active route", Planner.active.steps[2].done and Planner.active.steps[5].done, doneStr(Planner.active))
+  Planner.active = route()
+  QT:Changed()
+  check("G12b QT:OnChange updates the active route", Planner.active.steps[2].done and Planner.active.steps[5].done, doneStr(Planner.active))
+  -- alerts disabled: a leg still ticks on arrival via the ticker
+  do
+    local S = DQA.settings
+    local was = S.enabled
+    S.enabled = false
+    MOCK.completed = {}
+    Planner.active = route()
+    local save = MOCK.player
+    local ok = pcall(function() DQA.NPCScanner:RestartTimer() end)
+    -- put the mocked player on the first leg's end (map pos -> world pos via the scanner)
+    local p = DQA.NPCScanner:GetPlayerWorldPosition()
+    if p then Planner.active.steps[1].pos = { continent = p.continent, x = p.x, y = p.y } end
+    MOCK.Tick()
+    check("G14 leg ticks with alerts disabled", ok and p ~= nil and Planner.active.steps[1].done, p and doneStr(Planner.active) or "no player pos")
+    S.enabled = was
+    MOCK.player = save
+    DQA.NPCScanner:RestartTimer()
+  end
+  Planner.active = nil
+  check("G13 hooks tolerate no active route", pcall(QT.Changed, QT) and pcall(DQA.NPCScanner.Tick, DQA.NPCScanner))
+  MOCK.completed = {}
+end
+
 print(string.format("\nroute: %d passed, %d failed", results.pass, results.fail))
 return results.fail

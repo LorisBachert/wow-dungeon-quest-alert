@@ -46,8 +46,11 @@ end
 
 function Scanner:Tick()
   local s = DQA.settings
-  if not s.enabled or self.paused or UnitAffectingCombat("player") then return end
+  if self.paused then return end
   local pos = self:GetPlayerWorldPosition()
+  -- Route progress is independent of the alert settings (also runs with alerts disabled).
+  if DQA.Planner then DQA.Planner:RefreshActive(pos) end
+  if not s.enabled or UnitAffectingCombat("player") then return end
   if not pos then
     if next(self.inRange) then wipe(self.inRange) end
     return
