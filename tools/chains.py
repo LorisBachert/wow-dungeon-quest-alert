@@ -37,7 +37,51 @@ def quest_faction(q, U):
     return fac
 
 
-def collect_steps(d, dungeon_qids, unit_dungeon=None):
+def effective_faction_fn(Q, U, warnings=None):
+    """Returns eff(qid) -> 'A'/'H'/'N': the factions that can complete the quest's prerequisite chain.
+    A quest with its own faction keeps it; a neutral quest takes the set of factions for which at least
+    one prerequisite branch is completable (recursively, cycle-safe). Both -> 'N'. Neither (should not
+    happen) -> 'N' plus an entry in `warnings`."""
+    base, memo, result, warned = {}, {}, {}, set()
+
+    def own(qid):
+        if qid not in base:
+            base[qid] = quest_faction(Q[qid], U)
+        return base[qid]
+
+    def can(qid, fac, visiting):
+        key = (qid, fac)
+        if key in memo:
+            return memo[key]
+        if own(qid) not in ('N', fac) or qid in visiting:
+            return False
+        visiting.add(qid)
+        pres = [p for p in lst(Q[qid].get('pre')) if p in Q]
+        ok = (not pres) or any(can(p, fac, visiting) for p in pres)
+        visiting.discard(qid)
+        if not visiting:
+            memo[key] = ok
+        return ok
+
+    def eff(qid):
+        if qid in result:
+            return result[qid]
+        f = own(qid)
+        if f == 'N':
+            a, h = can(qid, 'A', set()), can(qid, 'H', set())
+            if a and not h:
+                f = 'A'
+            elif h and not a:
+                f = 'H'
+            elif not a and not h and warnings is not None and qid not in warned:
+                warned.add(qid)
+                warnings.append('WARNING: quest %d has prerequisites but neither faction can complete any branch' % qid)
+        result[qid] = f
+        return f
+    return eff
+
+
+def collect_steps(d, dungeon_qids, unit_dungeon=None, warnings=None):
     """dungeon_qids: dict {qid: dungeon areaID} (or any iterable of qids, owner unknown).
     unit_dungeon: optional {unit id: dungeon areaID} for instance-only creatures."""
     Q = d[('quests', 'data')]
@@ -46,6 +90,7 @@ def collect_steps(d, dungeon_qids, unit_dungeon=None):
     O = d.get(('objects', 'data')) or {}
     I = d.get(('items', 'data')) or {}
     unit_dungeon = unit_dungeon or {}
+    eff = effective_faction_fn(Q, U, warnings)
     owners = dict(dungeon_qids) if isinstance(dungeon_qids, dict) else {q: None for q in dungeon_qids}
 
     # walk prerequisites backwards (any-one-of semantics: keep every branch)
@@ -89,7 +134,7 @@ def collect_steps(d, dungeon_qids, unit_dungeon=None):
         s = {'n': (QN.get(qid) or {}).get('T') or '?'}
         if q.get('lvl'): s['l'] = q['lvl']
         if q.get('min'): s['m'] = q['min']
-        s['f'] = quest_faction(q, U)
+        s['f'] = eff(qid)
         if q.get('class'): s['c'] = q['class']
         if lst(start.get('U')): s['g'] = lst(start.get('U'))
         if lst(start.get('O')): s['o'] = lst(start.get('O'))
@@ -137,7 +182,7 @@ def collect_steps(d, dungeon_qids, unit_dungeon=None):
             if b in steps or b in lst((Q.get(qid) or {}).get('pre')):
                 continue
             bq = Q[b]
-            bs = {'n': (QN.get(b) or {}).get('T') or '?', 'f': quest_faction(bq, U), 'bc': qid}
+            bs = {'n': (QN.get(b) or {}).get('T') or '?', 'f': eff(b), 'bc': qid}
             if bq.get('lvl'): bs['l'] = bq['lvl']
             if bq.get('min'): bs['m'] = bq['min']
             st = bq.get('start') or {}

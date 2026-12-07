@@ -1,7 +1,7 @@
 """Tests for chains.collect_steps. Run: python -I tools/test_chains.py"""
 import sys, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from chains import collect_steps
+from chains import collect_steps, effective_faction_fn
 
 
 def world(quests, units=None, items=None, objects=None):
@@ -54,6 +54,50 @@ def test_breadcrumb():
     assert steps[9]['bc'] == 3, steps
     d = world({3: {'pre': {1: 9}}, 9: {'next': 3}})
     assert 'bc' not in collect_steps(d, {3: 1581})[9]
+
+
+ALLI = {'fac': 'A'}
+HORD = {'fac': 'H'}
+
+
+def giver(u):
+    return {'start': {'U': {1: u}}}
+
+
+def test_effective_faction_from_chain():
+    qs = {3: {'pre': {1: 2}}, 2: giver(50)}
+    d = world(qs, units={50: ALLI})
+    steps = collect_steps(d, {3: 1581})
+    assert steps[3]['f'] == 'A' and steps[2]['f'] == 'A', steps
+    assert effective_faction_fn(qs, d[('units', 'data')])(3) == 'A'
+
+
+def test_effective_faction_any_branch():
+    qs = {3: {'pre': {1: 1, 2: 2}}, 1: giver(50), 2: giver(60)}
+    d = world(qs, units={50: ALLI, 60: HORD})
+    assert collect_steps(d, {3: 1581})[3]['f'] == 'N'
+
+
+def test_effective_faction_transitive():
+    qs = {3: {'pre': {1: 2}}, 2: {'pre': {1: 1}}, 1: giver(60)}
+    d = world(qs, units={60: HORD})
+    steps = collect_steps(d, {3: 1581})
+    assert steps[3]['f'] == 'H' and steps[2]['f'] == 'H' and steps[1]['f'] == 'H', steps
+
+
+def test_own_faction_kept():
+    qs = {3: {'race': 77, 'pre': {1: 1}}, 1: giver(60)}
+    d = world(qs, units={60: HORD})
+    assert collect_steps(d, {3: 1581})[3]['f'] == 'A'
+
+
+def test_no_branch_for_either_faction():
+    # neutral 3 has branches 1 (Alliance race, needs Horde-only 4) and 2 (Horde race, needs Alliance-only 5)
+    qs = {3: {'pre': {1: 1, 2: 2}}, 1: {'race': 77, 'pre': {1: 4}}, 2: {'race': 178, 'pre': {1: 5}},
+          4: {'race': 178}, 5: {'race': 77}}
+    w = []
+    steps = collect_steps(world(qs), {3: 1581}, warnings=w)
+    assert steps[3]['f'] == 'N' and w and '3' in w[0], (steps[3], w)
 
 
 if __name__ == '__main__':

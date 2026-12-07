@@ -23,7 +23,7 @@ end
 
 -- Faction / class mismatch: the quest does not exist for this character.
 local function Filtered(ctx, rec)
-  if rec.f and rec.f ~= ctx.faction then return true end
+  if rec.f and rec.f ~= "N" and rec.f ~= ctx.faction then return true end
   if rec.c and rec.c > 0 and ctx.classID and bit and bit.band(rec.c, bit.lshift(1, ctx.classID - 1)) == 0 then
     return true
   end
@@ -109,7 +109,8 @@ local function Resolve(ctx, qid, chosen, visiting)
           for _, q in ipairs(firstFail.failed) do failed[#failed + 1] = q end
           return { fail = firstFail.fail, failed = failed }
         end
-        return nil
+        -- prerequisites exist but none survives the faction/class filter: say so instead of dropping silently
+        return { fail = "not available for your faction", failed = { qid } }
       end
       sub = best
     end

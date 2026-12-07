@@ -7,7 +7,7 @@ from collections import Counter, defaultdict
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from classify import classify, lst
 from curation import CURATED, EXCLUDE, ZONE_MAPS, UNIT_DUNGEON
-from chains import collect_steps, quest_faction
+from chains import collect_steps, quest_faction, effective_faction_fn
 
 DUNGEON_AREA = {
     "Ragefire Chasm": 2437, "Wailing Caverns": 718, "The Deadmines": 1581, "Shadowfang Keep": 209,
@@ -59,6 +59,8 @@ def main():
         chosen.pop(qid, None)
 
     npcs, objs, quests = {}, {}, {}
+    warnings, changed = [], []
+    eff = effective_faction_fn(Q, U, warnings)
     for qid, dn in chosen.items():
         q = Q[qid]
         start = q.get('start') or {}
@@ -68,14 +70,17 @@ def main():
             npcs[u] = U.get(u, {})
         for o in gobjs:
             objs[o] = O.get(o, {})
-        fac = quest_faction(q, U)
+        fac = eff(qid)
+        if fac != quest_faction(q, U):
+            changed.append((qid, QN[qid]['T'], quest_faction(q, U), fac))
         quests[qid] = dict(
             name=QN[qid]['T'], dungeon=DUNGEON_AREA[dn], lvl=q.get('lvl'), min=q.get('min'),
             fac=fac, cls=q.get('class') or 0, g=givers, o=gobjs,
             pre=lst(q.get('pre')), close=lst(q.get('close')))
 
     steps = collect_steps(d, {qid: DUNGEON_AREA[dn] for qid, dn in chosen.items()},
-                          {u: DUNGEON_AREA[n] for u, n in UNIT_DUNGEON.items() if n in DUNGEON_AREA})
+                          {u: DUNGEON_AREA[n] for u, n in UNIT_DUNGEON.items() if n in DUNGEON_AREA},
+                          warnings)
     for st in steps.values():
         for key in ('g', 'gi', 'e', 't'):
             for u in st.get(key, []):
@@ -203,6 +208,16 @@ def main():
     print('file sizes: QuestData %d bytes, ChainData %d bytes' %
           (os.path.getsize(sys.argv[2]), os.path.getsize(sys.argv[3])))
 
+    for w in sorted(set(warnings)):
+        print(w)
+    changed_steps = sorted((qid, st['n']) for qid, st in steps.items()
+                           if st['f'] != quest_faction(Q[qid], U))
+    print('faction changed by prerequisite chain: %d dungeon quests, %d steps' % (len(changed), len(changed_steps)))
+    if report:
+        for qid, n, old, new in sorted(changed):
+            print('  QUEST %5d %-40s %s -> %s' % (qid, n[:40], old, new))
+        for qid, n in changed_steps:
+            print('  STEP  %5d %-40s %s -> %s' % (qid, n[:40], quest_faction(Q[qid], U), steps[qid]['f']))
     print('quests', len(quests), 'npcs', len(npcs), 'objects', len(objs))
     print(Counter(chosen.values()))
     print('curated misses:', len(misses))

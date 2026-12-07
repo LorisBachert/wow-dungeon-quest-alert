@@ -17,6 +17,8 @@ local MAPS = {
   [1433] = { name = "Redridge Mountains", continent = 0, w = 2300, h = 1550, ox = 0, oy = -8000 },
   [1437] = { name = "Wetlands", continent = 0, w = 4100, h = 2750, ox = 0, oy = -11000 },
   [1455] = { name = "Ironforge", continent = 0, w = 790, h = 530, ox = 5000, oy = -5000 },
+  [1411] = { name = "Durotar", continent = 1, w = 5000, h = 3400, ox = -3000, oy = -3000 },
+  [1413] = { name = "The Barrens", continent = 1, w = 7000, h = 5000, ox = -10000, oy = -3000 },
   [1439] = { name = "Darkshore", continent = 1, w = 6500, h = 4350, ox = 5000, oy = 5000 },
 }
 

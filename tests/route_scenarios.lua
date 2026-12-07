@@ -254,7 +254,13 @@ do
 
   r = Chains:Expand(AREA, cctx({ [3] = { n = "Three", d = AREA, p = { 2 } } },
     { [1] = { n = "One" }, [2] = { n = "Two", p = { 1 }, f = "H" } }))
-  check("C8 faction filtered silently", #r.plans == 0 and #r.blocked == 0, order(r))
+  check("C8 faction-filtered chain is blocked, not dropped", #r.plans == 0
+    and blockedReason(r, 3) == "not available for your faction", order(r))
+
+  -- neutral ("N") steps are never filtered
+  r = Chains:Expand(AREA, cctx({ [3] = { n = "Three", d = AREA, f = "N", p = { 2 } } },
+    { [1] = { n = "One", f = "N" }, [2] = { n = "Two", p = { 1 }, f = "N" } }, { faction = "H" }))
+  check("C8b neutral quests pass the faction filter for both factions", order(r) == "1,2,3", order(r))
 
   r = Chains:Expand(AREA, cctx({ [3] = { n = "Three", d = AREA, p = { 2 } } },
     { [2] = { n = "Two" }, [9] = { n = "Crumb", bc = 3 } }))
@@ -780,6 +786,113 @@ do
   check("U22 failed Open keeps area and route", UI.area == 1581 and UI.route == shown and UI.frame:IsShown())
   MOCK.player.mapID = 1436
   close()
+end
+
+-- faction correctness (Task 8): real data, both factions
+do
+  local Planner, QT, Chains = DQA.Planner, DQA.QuestTracker, DQA.Chains
+  local D, TD = DQA.Data, DQA.TravelData
+  local save = { faction = MOCK.player.faction, level = MOCK.player.level, mapID = MOCK.player.mapID,
+    x = MOCK.player.x, y = MOCK.player.y }
+  local function questF(qid) local r = D.quests[qid] or D.steps[qid]; return r and r.f end
+  local function setFaction(f)
+    MOCK.player.faction = f
+    QT:RefreshPlayer()
+    QT:Changed()
+  end
+  local function kindsOf(r)
+    local t = {}
+    for i, s in ipairs(r.steps) do t[i] = s.kind end
+    return table.concat(t, ",")
+  end
+  local function badQuestStops(r, other)
+    local bad
+    for _, s in ipairs(r.steps) do
+      if s.qid and questF(s.qid) == other then bad = s.qid end
+    end
+    return bad
+  end
+  -- every transport / flight leg must exist in TravelData for this faction (N or own)
+  local function badLeg(r, own)
+    for _, s in ipairs(r.steps) do
+      if s.kind == "fly" then
+        for _, name in ipairs({ s.from, s.to }) do
+          local ok
+          for _, n in pairs(TD.flights) do
+            if n.n == name and (n.f == "N" or n.f == own) then ok = true end
+          end
+          if not ok then return s.kind .. " " .. tostring(name) end
+        end
+      elseif s.kind == "boat" or s.kind == "zeppelin" or s.kind == "tram" then
+        local ok
+        for _, t in ipairs(TD.transports) do
+          if t.k == s.kind and (t.f == "N" or t.f == own)
+              and ((t.a[4] == s.from and t.b[4] == s.to) or (t.a[4] == s.to and t.b[4] == s.from)) then ok = true end
+        end
+        if not ok then return s.kind .. " " .. tostring(s.from) .. ">" .. tostring(s.to) end
+      end
+    end
+  end
+  local function realPlan(area, faction, level, areaID, x, y)
+    setFaction(faction)
+    MOCK.player.level = level
+    return pcall(Planner.Plan, Planner, area, { start = DB:ResolvePoint(areaID, x, y) })
+  end
+
+  for _, case in ipairs({ { 718, "Wailing Caverns", 18 }, { 2437, "Ragefire Chasm", 14 } }) do
+    local ok, r = realPlan(case[1], "Horde", case[3], 1637, 50, 50)
+    check("F1 Horde " .. case[2] .. " route ends with enter", ok and r.steps[#r.steps] and r.steps[#r.steps].kind == "enter",
+      ok and kindsOf(r) or r)
+    if ok then
+      local n = 0
+      for _, s in ipairs(r.steps) do if s.qid then n = n + 1 end end
+      print("      " .. case[2] .. ": " .. kindsOf(r))
+      check("F1b Horde " .. case[2] .. " route has quest stops", n > 0, n)
+      check("F2 Horde " .. case[2] .. " has no Alliance quest or leg", badQuestStops(r, "A") == nil and badLeg(r, "H") == nil,
+        tostring((badQuestStops(r, "A"))) .. " / " .. tostring((badLeg(r, "H"))))
+    end
+  end
+  do
+    local ok, r = realPlan(1581, "Alliance", 18, 40, 50, 50)
+    check("F3 Alliance Deadmines route ends with enter", ok and r.steps[#r.steps] and r.steps[#r.steps].kind == "enter",
+      ok and kindsOf(r) or r)
+    if ok then
+      check("F4 Alliance Deadmines has no Horde quest or leg", badQuestStops(r, "H") == nil and badLeg(r, "A") == nil,
+        tostring((badQuestStops(r, "H"))) .. " / " .. tostring((badLeg(r, "A"))))
+    end
+  end
+
+  -- Zul'Farrak is neutral: each faction gets its own chain, never the other faction's
+  local function zfPlan(fac)
+    local ctx = { quests = D.quests, steps = D.steps, level = 45, faction = fac, classID = MOCK.player.classID,
+      isDone = function() return false end, isActive = function() return false end, isReady = function() return false end,
+      dungeonName = function() return "Dungeon" end }
+    return Chains:Expand(1176, ctx)
+  end
+  local function qids(x) local t = {} for _, p in ipairs(x.plans) do t[p.qid] = true end return t end
+  local ra, rh = zfPlan("A"), zfPlan("H")
+  local qa, qh = qids(ra), qids(rh)
+  local badA, badH
+  for q in pairs(qa) do if questF(q) == "H" then badA = q end end
+  for q in pairs(qh) do if questF(q) == "A" then badH = q end end
+  check("F5 Zul'Farrak Alliance: has quests, no Horde quest, includes 2770", next(qa) ~= nil and badA == nil and qa[2770] == true, tostring(badA))
+  check("F6 Zul'Farrak Horde: has quests, no Alliance quest, never 2770", next(qh) ~= nil and badH == nil and not qh[2770], tostring(badH))
+
+  -- faction of the formerly mis-flagged quests, and what the tracker says
+  local want = { [4342] = "A", [4143] = "A", [7485] = "A", [7484] = "A", [2770] = "A",
+    [2843] = "H", [4146] = "H", [6569] = "H", [4063] = "H", [3982] = "H" }
+  local wrong
+  for q, f in pairs(want) do if D.quests[q].f ~= f or D.steps[q].f ~= f then wrong = q end end
+  check("F8 chain-bound neutral quests carry their effective faction", wrong == nil, tostring(wrong))
+  setFaction("Horde")
+  check("F9 Horde QT:GetStatus(4342) is FACTION", QT:GetStatus(4342) == QT.STATUS.FACTION, tostring(QT:GetStatus(4342)))
+  setFaction("Alliance")
+  check("F10 Alliance QT:GetStatus(2843) is FACTION", QT:GetStatus(2843) == QT.STATUS.FACTION, tostring(QT:GetStatus(2843)))
+
+  MOCK.player.faction, MOCK.player.level, MOCK.player.mapID = save.faction, save.level, save.mapID
+  MOCK.player.x, MOCK.player.y = save.x, save.y
+  QT:RefreshPlayer()
+  QT:Changed()
 end
 
 print(string.format("\nroute: %d passed, %d failed", results.pass, results.fail))
