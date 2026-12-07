@@ -1,0 +1,596 @@
+--[[
+  DungeonQuestAlert - Planner.lua
+  Route guide core: turns the quest chains of a dungeon (Chains:Expand) into map stops (pick up, objective,
+  hand in), orders them (greedy nearest-feasible + or-opt moves that respect dependencies), optionally adds
+  other in-range dungeons whose stops all lie in zones the route visits anyway, and interleaves the travel
+  legs from the Travel graph. Ends at the dungeon entrance.
+
+  Planner:Plan(area, opts) -> Route
+    opts = { includeOthers = bool, start = Pos, data = { quests, steps, travel, npcs, objects }?, ctx = ctx? }
+    ctx  = Travel context (faction, known, hearth, hearthName) plus optional quest state overrides
+           (level, classID, isDone, isActive, isReady); missing fields come from the QuestTracker.
+  Planner:OrderStops(stops, costFn, startKey, finishKey) -> ordered stops   (pure)
+    stops = { { key, deps = { key... } }... }; costFn(fromKey, toKey) -> seconds
+  Planner:ZoneSet(route) -> { [area] = true }
+]]
+
+local _, ns = ...
+local DQA = ns
+local Planner = DQA:RegisterModule("Planner", {})
+
+local INF = math.huge
+local BIG = 1e12            -- stands in for math.huge in cost arithmetic (INF - INF is NaN)
+local LOG_MAX = 20
+local QUEST_STOP = { pickup = true, objective = true, handin = true }
+local ARRIVAL = { fly = true, boat = true, zeppelin = true, tram = true, hearth = true }
+
+------------------------------------------------------------------------
+-- Ordering (pure)
+------------------------------------------------------------------------
+
+function Planner:OrderStops(stops, costFn, startKey, finishKey)
+  local n = #stops
+  local present, deps = {}, {}
+  for _, s in ipairs(stops) do present[s.key] = true end
+  for _, s in ipairs(stops) do
+    local d = {}
+    for _, k in ipairs(s.deps or {}) do
+      if present[k] and k ~= s.key then d[#d + 1] = k end
+    end
+    deps[s.key] = d
+  end
+
+  local cache = {}
+  local function cost(a, b)
+    if a == nil or b == nil then return 0 end
+    local row = cache[a]
+    if not row then row = {}; cache[a] = row end
+    local c = row[b]
+    if c == nil then
+      c = costFn(a, b) or BIG
+      if c > BIG then c = BIG end
+      row[b] = c
+    end
+    return c
+  end
+
+  -- Greedy: always go to the cheapest stop whose dependencies are done.
+  local placed, order, cur = {}, {}, startKey
+  for _ = 1, n do
+    local best, bestCost
+    for _, s in ipairs(stops) do
+      if not placed[s.key] then
+        local ok = true
+        for _, d in ipairs(deps[s.key]) do
+          if not placed[d] then ok = false break end
+        end
+        if ok then
+          local c = cost(cur, s.key)
+          if not best or c < bestCost then best, bestCost = s, c end
+        end
+      end
+    end
+    if not best then
+      -- cyclic dependencies: keep the rest in input order rather than looping
+      for _, s in ipairs(stops) do
+        if not placed[s.key] then placed[s.key] = true; order[#order + 1] = s end
+      end
+      break
+    end
+    placed[best.key] = true
+    order[#order + 1] = best
+    cur = best.key
+  end
+
+  -- Or-opt: move segments of 1..3 stops to a cheaper position while every stop stays after its deps.
+  -- K[0] = start, K[1..n] = stops, K[n+1] = finish (nil finish costs nothing).
+  local function key(i)
+    if i == 0 then return startKey end
+    if i == n + 1 then return finishKey end
+    return order[i].key
+  end
+  local function dependsOn(a, b)   -- does stop a depend on stop b?
+    for _, d in ipairs(deps[a]) do
+      if d == b then return true end
+    end
+    return false
+  end
+  local improved, passes = true, 0
+  while improved and passes < 50 do
+    improved, passes = false, passes + 1
+    for L = 1, 3 do
+      local i = 1
+      while i + L - 1 <= n do
+        local e = i + L - 1
+        local removeGain = cost(key(i - 1), key(i)) + cost(key(e), key(e + 1)) - cost(key(i - 1), key(e + 1))
+        local bestJ, bestDelta = nil, 1e-6
+        for j = 0, n do
+          if j < i - 1 or j > e then
+            local add = cost(key(j), key(i)) + cost(key(e), key(j + 1)) - cost(key(j), key(j + 1))
+            local delta = removeGain - add
+            if delta > bestDelta then
+              -- precedence: moving forward past K[e+1..j], or backward before K[j+1..i-1]
+              local ok = true
+              local lo, hi = (j > e) and e + 1 or j + 1, (j > e) and j or i - 1
+              for m = lo, hi do
+                local km = order[m].key
+                for s = i, e do
+                  local ks = order[s].key
+                  if (j > e and dependsOn(km, ks)) or (j < i - 1 and dependsOn(ks, km)) then ok = false break end
+                end
+                if not ok then break end
+              end
+              if ok then bestJ, bestDelta = j, delta end
+            end
+          end
+        end
+        if bestJ then
+          local seg = {}
+          for s = i, e do seg[#seg + 1] = order[s] end
+          local rest = {}
+          for m = 1, n do
+            if m < i or m > e then rest[#rest + 1] = order[m] end
+            if m == bestJ then
+              for _, s in ipairs(seg) do rest[#rest + 1] = s end
+            end
+          end
+          if bestJ == 0 then
+            local front = {}
+            for _, s in ipairs(seg) do front[#front + 1] = s end
+            for _, s in ipairs(rest) do front[#front + 1] = s end
+            rest = front
+          end
+          order = rest
+          improved = true
+        else
+          i = i + 1
+        end
+      end
+    end
+  end
+  return order
+end
+
+------------------------------------------------------------------------
+-- Zone set: zones with a quest stop plus zones reached by flight, boat, zeppelin, tram or hearthstone
+------------------------------------------------------------------------
+
+function Planner:ZoneSet(route)
+  local set = {}
+  for _, s in ipairs(route.steps or {}) do
+    if QUEST_STOP[s.kind] or ARRIVAL[s.kind] then
+      local a = s.area or (s.pos and s.pos.area)
+      if a then set[a] = true end
+    end
+  end
+  return set
+end
+
+------------------------------------------------------------------------
+-- Helpers
+------------------------------------------------------------------------
+
+local function Dist(a, b)
+  if not a or not b then return 0 end
+  if a.continent ~= b.continent then return 1e8 end
+  return math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2)
+end
+
+local function ItemName(id)
+  if not id then return "the quest item" end
+  local name = C_Item and C_Item.GetItemNameByID and C_Item.GetItemNameByID(id)
+  if name and name ~= "" then return name end
+  return "item " .. tostring(id)
+end
+
+local LEG_VERB = { boat = "Take the boat", zeppelin = "Take the zeppelin", tram = "Take the tram" }
+
+local function LegText(leg)
+  if leg.kind == "walk" then return "Walk to " .. tostring(leg.to) end
+  if leg.kind == "fly" then return "Fly from " .. tostring(leg.from) .. " to " .. tostring(leg.to) end
+  if leg.kind == "hearth" then return "Use your Hearthstone to " .. tostring(leg.to) end
+  return (LEG_VERB[leg.kind] or leg.kind) .. " from " .. tostring(leg.from) .. " to " .. tostring(leg.to)
+end
+
+------------------------------------------------------------------------
+-- Plan
+------------------------------------------------------------------------
+
+function Planner:Plan(area, opts)
+  opts = opts or {}
+  local DB, QT, Travel, Chains = ns.Database, ns.QuestTracker, ns.Travel, ns.Chains
+  local data = opts.data or {}
+  local D = ns.Data or {}
+  local quests, steps = data.quests or D.quests or {}, data.steps or D.steps or {}
+  local travel = data.travel or ns.TravelData or {}
+  local npcs, objects = data.npcs or D.npcs or {}, data.objects or D.objects or {}
+  local realNames = npcs == D.npcs
+  local ctx = opts.ctx or Travel:GetContext()
+
+  local AddBlocked   -- forward declaration (defined with the blocked list below)
+  local route = { area = area, steps = {}, blocked = {}, noPos = {}, unreachable = {}, warnings = {},
+    seconds = 0, extra = {} }
+
+  local start = opts.start or (DQA.NPCScanner and DQA.NPCScanner:GetPlayerWorldPosition())
+  if not start then
+    route.noStart = true
+    route.warnings[1] = "Leave the instance to plan a route"
+    return route
+  end
+
+  local function Field(qid, k)
+    local s, q = steps[qid], quests[qid]
+    return (s and s[k]) or (q and q[k])
+  end
+  local function QName(qid)
+    local title = C_QuestLog and C_QuestLog.GetTitleForQuestID and C_QuestLog.GetTitleForQuestID(qid)
+    if title and title ~= "" then return title end
+    return Field(qid, "n") or ("Quest " .. tostring(qid))
+  end
+  local function GiverName(kind, id)
+    if realNames then return DB:GetGiverName(kind, id) end
+    local rec = (kind == "npc" and npcs[id]) or (kind == "object" and objects[id])
+    return (rec and rec.n) or ("#" .. tostring(id))
+  end
+  local function ZoneName(a) return a and DB:GetZoneName(a) or "" end
+  local function DungeonName(a) return DB:GetDungeonName(a) end
+
+  -- Spawn positions, resolved once per plan.
+  local spawnCache = {}
+  local function Spawns(kind, id)
+    local ck = kind .. id
+    local list = spawnCache[ck]
+    if list then return list end
+    list = {}
+    local rec = (kind == "npc" and npcs[id]) or (kind == "object" and objects[id])
+    for _, s in ipairs((rec and rec.s) or {}) do
+      local p = DB:ResolvePoint(s[1], s[2], s[3])
+      if p then list[#list + 1] = p end
+    end
+    spawnCache[ck] = list
+    return list
+  end
+  -- Nearest spawn among the listed npcs/objects; listed = true if any were listed at all.
+  local function Nearest(npcList, objList, ref)
+    local best, bestD, bestKind, bestID, listed
+    for _, pair in ipairs({ { "npc", npcList }, { "object", objList } }) do
+      for _, id in ipairs(pair[2] or {}) do
+        listed = true
+        for _, p in ipairs(Spawns(pair[1], id)) do
+          local d = Dist(ref, p)
+          if not best or d < bestD then best, bestD, bestKind, bestID = p, d, pair[1], id end
+        end
+      end
+    end
+    return best, bestKind, bestID, listed
+  end
+  local function Givers(qid)
+    local g, o = Field(qid, "g"), Field(qid, "o")
+    if (g and #g > 0) or (o and #o > 0) then return g, o, false end
+    return Field(qid, "gi"), Field(qid, "gio"), true
+  end
+  local function At(p, kind, id)
+    local name = GiverName(kind, id)
+    return { continent = p.continent, x = p.x, y = p.y, mapID = p.mapID, mapX = p.mapX, mapY = p.mapY,
+      area = p.area, name = name }, name
+  end
+
+  -- Quest state for Chains
+  local cctx = {
+    quests = quests, steps = steps, faction = ctx.faction,
+    level = ctx.level or QT.level or 0, classID = ctx.classID or QT.classID,
+    isDone = ctx.isDone or function(q) return QT:IsCompleted(q) end,
+    isActive = ctx.isActive or function(q) return QT:IsOnQuest(q) end,
+    isReady = ctx.isReady or function(q) return QT:IsReadyForTurnIn(q) end,
+    dungeonName = DungeonName,
+  }
+  cctx.distanceTo = function(qid)
+    local g, o = Givers(qid)
+    local p = Nearest(g, o, start)
+    return p and Dist(start, p) or 1e9
+  end
+  local function InRange(a)
+    if ctx.level then
+      local r = DB.LEVEL_RANGES[a]
+      return r ~= nil and ctx.level >= r[1] and ctx.level <= r[2]
+    end
+    return QT:GetDungeonSummary(a).inRange
+  end
+
+  -- Travel graph: built once per plan.
+  local graph = Travel:NewGraph(travel, ctx)
+  for _, w in ipairs(graph.warnings) do route.warnings[#route.warnings + 1] = w end
+  local trees = {}
+  local posOf = { start = start }
+  local function Tree(k)
+    local t = trees[k]
+    if not t then t = graph:From(posOf[k], k == "start"); trees[k] = t end
+    return t
+  end
+  local startTree = Tree("start")
+
+  local entrance
+  do
+    local e = travel.entrances and travel.entrances[area]
+    local p = e and DB:ResolvePoint(e[1], e[2], e[3])
+    if p then
+      entrance = { continent = p.continent, x = p.x, y = p.y, mapID = p.mapID, mapX = p.mapX, mapY = p.mapY,
+        area = p.area, name = DungeonName(area) }
+      if graph:Cost(startTree, entrance) == INF then
+        route.warnings[#route.warnings + 1] = "The entrance of " .. DungeonName(area) .. " is unreachable"
+        entrance = nil
+      end
+    else
+      route.warnings[#route.warnings + 1] = "No known entrance position for " .. DungeonName(area)
+    end
+  end
+  posOf.finish = entrance
+
+  -- Stops of one StepPlan: { plan, stops = {...}, bad = nil|"noPos"|"unreachable" }
+  local function BuildGroup(plan)
+    local qid = plan.qid
+    local g = { plan = plan, qid = qid, stops = {} }
+    local name = QName(qid)
+    local pickupPos, objPos
+    if plan.pickup then
+      local gn, go, item = Givers(qid)
+      local p, kind, id = Nearest(gn, go, start)
+      if not p then g.bad = "noPos" return g end
+      local pos, who = At(p, kind, id)
+      pickupPos = pos
+      g.stops[#g.stops + 1] = { key = qid .. ":p", kind = "pickup", qid = qid, owner = plan.owner, pos = pos,
+        text = item and ("Loot " .. ItemName(Field(qid, "it")) .. " from " .. who) or ("Pick up " .. name),
+        sub = who .. ", " .. ZoneName(pos.area) }
+    end
+    if plan.objective then
+      local t, to = Field(qid, "t"), Field(qid, "to")
+      local p, kind, id, listed = Nearest(t, to, pickupPos or start)
+      if listed and not p then g.bad = "noPos" return g end
+      if p then
+        local pos, who = At(p, kind, id)
+        objPos = pos
+        g.stops[#g.stops + 1] = { key = qid .. ":o", kind = "objective", qid = qid, owner = plan.owner, pos = pos,
+          text = "Complete " .. name, sub = who .. ", " .. ZoneName(pos.area) }
+      end
+    end
+    if plan.handin and not plan.target then
+      local p, kind, id = Nearest(Field(qid, "e"), Field(qid, "eo"), objPos or pickupPos or start)
+      if not p then g.bad = "noPos" return g end
+      local pos, who = At(p, kind, id)
+      g.stops[#g.stops + 1] = { key = qid .. ":h", kind = "handin", qid = qid, owner = plan.owner, pos = pos,
+        text = "Turn in " .. name, sub = who .. ", " .. ZoneName(pos.area) }
+    end
+    for _, s in ipairs(g.stops) do
+      if graph:Cost(startTree, s.pos) == INF then g.bad = "unreachable" return g end
+    end
+    -- dependencies inside the quest and on the previous chain step
+    local prev
+    for _, s in ipairs(g.stops) do
+      s.deps = { prev and prev.key or nil }
+      prev = s
+    end
+    if plan.after and g.stops[1] then
+      local d = g.stops[1].deps
+      d[#d + 1] = plan.after .. ":h"
+    end
+    return g
+  end
+
+  -- Main dungeon
+  local function AddUnique(list, v)
+    for _, x in ipairs(list) do
+      if x == v then return end
+    end
+    list[#list + 1] = v
+  end
+  local blockedSeen = {}
+  AddBlocked = function(qid, reason)
+    if blockedSeen[qid] then return end
+    blockedSeen[qid] = true
+    route.blocked[#route.blocked + 1] = { qid, reason, qid = qid, reason = reason }
+  end
+  local Block = AddBlocked
+  local runs = {}
+  local function AddRuns(list, owner)
+    for _, r in ipairs(list) do
+      runs[#runs + 1] = { qid = r.qid or r[1], dungeon = r.dungeon or r[2], owner = owner }
+    end
+  end
+
+  local exp = Chains:Expand(area, cctx)
+  for _, b in ipairs(exp.blocked) do AddBlocked(b.qid or b[1], b.reason or b[2]) end
+  AddRuns(exp.runs, area)
+
+  local groups, crumbs, badQ, inRoute = {}, {}, {}, {}
+  for _, plan in ipairs(exp.plans) do
+    local g = BuildGroup(plan)
+    if plan.breadcrumbFor then
+      if not g.bad then crumbs[#crumbs + 1] = g end
+    elseif g.bad or badQ[plan.after or false] then
+      badQ[plan.qid] = true
+      if g.bad == "noPos" then
+        route.noPos[#route.noPos + 1] = plan.qid
+      elseif g.bad == "unreachable" then
+        route.unreachable[#route.unreachable + 1] = plan.qid
+      else
+        Block(plan.qid, "needs " .. QName(plan.after))
+      end
+    else
+      groups[#groups + 1] = g
+      inRoute[plan.qid] = g
+    end
+  end
+
+  local function Collect(list)
+    local out = {}
+    for _, g in ipairs(list) do
+      for _, s in ipairs(g.stops) do out[#out + 1] = s; posOf[s.key] = s.pos end
+    end
+    return out
+  end
+  local function Cost(a, b)
+    local to = posOf[b]
+    if not to then return BIG end
+    return (graph:Cost(Tree(a), to))
+  end
+
+  local function Build(order)
+    local out, total = {}, 0
+    local minWalk = Travel.CONST.ARRIVE * Travel.CONST.DETOUR / Travel.CONST.RUN
+    local function addLegs(legs)
+      for _, l in ipairs(legs or {}) do
+        if l.kind ~= "walk" or l.cost == nil or l.cost >= minWalk then
+          out[#out + 1] = { kind = l.kind, text = LegText(l), sub = ZoneName(l.area), pos = l.pos, area = l.area,
+            from = l.from, to = l.to, cost = l.cost, done = false }
+        end
+      end
+    end
+    local prev = "start"
+    local skippedQ, skippedKey = {}, {}
+    for _, s in ipairs(order) do
+      local depSkipped
+      for _, d in ipairs(s.deps or {}) do
+        if skippedKey[d] then depSkipped = d break end
+      end
+      local c, legs
+      if not skippedQ[s.qid] and not depSkipped then c, legs = graph:Cost(Tree(prev), s.pos) end
+      if skippedQ[s.qid] then
+        skippedKey[s.key] = true
+      elseif depSkipped then
+        skippedKey[s.key], skippedQ[s.qid] = true, true
+        local dq = tonumber((depSkipped:match("^(%d+):")))
+        AddBlocked(s.qid, "needs " .. QName(dq or depSkipped))
+      elseif c == INF then
+        skippedKey[s.key], skippedQ[s.qid] = true, true
+        AddUnique(route.unreachable, s.qid)
+      else
+        addLegs(legs)
+        total = total + c
+        out[#out + 1] = { kind = s.kind, qid = s.qid, owner = s.owner, text = s.text, sub = s.sub, pos = s.pos,
+          area = s.pos.area, cost = c, done = false }
+        prev = s.key
+      end
+    end
+    for _, r in ipairs(runs) do
+      -- only runs of an instance other than the quest's owner dungeon: the owner's own objectives are what
+      -- that dungeon's run is for
+      if r.dungeon ~= r.owner then
+        out[#out + 1] = { kind = "run", qid = r.qid, owner = r.owner, sub = "", done = false,
+          text = "Run " .. DungeonName(r.dungeon) .. " for " .. QName(r.qid) }
+      end
+    end
+    if entrance then
+      local c, legs = graph:Cost(Tree(prev), entrance)
+      if c < INF then
+        addLegs(legs)
+        total = total + c
+        out[#out + 1] = { kind = "enter", owner = area, text = "Enter " .. DungeonName(area), sub = ZoneName(entrance.area),
+          pos = entrance, area = entrance.area, cost = c, done = false }
+      else
+        AddUnique(route.warnings, "The dungeon entrance is unreachable from the last stop")
+      end
+    end
+    return out, total
+  end
+
+  local function OrderAndBuild(list)
+    local stops = Collect(list)
+    local order = self:OrderStops(stops, Cost, "start", entrance and "finish" or nil)
+    route.steps, route.seconds = Build(order)
+  end
+
+  OrderAndBuild(groups)
+
+  -- Additions: breadcrumbs and (checkbox) other dungeons, only with every stop in the route's zone set.
+  local zones = self:ZoneSet(route)
+  local function AllIn(g)
+    for _, s in ipairs(g.stops) do
+      if not zones[s.pos.area] then return false end
+    end
+    return true
+  end
+  local added = false
+  local function AddCrumbs(list)
+    for _, c in ipairs(list) do
+      local target = inRoute[c.plan.breadcrumbFor]
+      local targetPickup = target and target.stops[1] and target.stops[1].kind == "pickup" and target.stops[1]
+      if targetPickup and not inRoute[c.qid] and #c.stops > 0 and AllIn(c) then
+        local d = targetPickup.deps
+        d[#d + 1] = c.stops[#c.stops].key
+        groups[#groups + 1] = c
+        inRoute[c.qid] = c
+        added = true
+      end
+    end
+  end
+  AddCrumbs(crumbs)
+
+  -- Never route two mutually exclusive quests: qid excludes a routed quest or a routed quest excludes qid.
+  local function Excludes(qid)
+    for _, x in ipairs(Field(qid, "x") or {}) do
+      if inRoute[x] then return true end
+    end
+    for r in pairs(inRoute) do
+      for _, x in ipairs(Field(r, "x") or {}) do
+        if x == qid then return true end
+      end
+    end
+    return false
+  end
+
+  if opts.includeOthers then
+    local others, seenArea = {}, { [area] = true }
+    for _, q in pairs(quests) do
+      if q.d and not seenArea[q.d] then seenArea[q.d] = true; others[#others + 1] = q.d end
+    end
+    table.sort(others)
+    for _, other in ipairs(others) do
+      if InRange(other) then
+        local ox = Chains:Expand(other, cctx)
+        local list, ocrumbs, ok, count = {}, {}, true, 0
+        for _, plan in ipairs(ox.plans) do
+          if not inRoute[plan.qid] then
+            local g = BuildGroup(plan)
+            if plan.breadcrumbFor then
+              if not g.bad and not Excludes(plan.qid) then ocrumbs[#ocrumbs + 1] = g end
+            elseif g.bad or not AllIn(g) or Excludes(plan.qid) then
+              ok = false
+              break
+            else
+              list[#list + 1] = g
+              if #g.stops > 0 then count = count + 1 end
+            end
+          end
+        end
+        if ok and count > 0 then
+          for _, g in ipairs(list) do
+            groups[#groups + 1] = g
+            inRoute[g.qid] = g
+          end
+          route.extra[other] = count
+          added = true
+          AddCrumbs(ocrumbs)
+          for _, b in ipairs(ox.blocked) do AddBlocked(b.qid or b[1], b.reason or b[2]) end
+          AddRuns(ox.runs, other)
+        end
+      end
+    end
+  end
+
+  if added then OrderAndBuild(groups) end
+
+  -- Quest log limit
+  local pickups = 0
+  for _, s in ipairs(route.steps) do
+    if s.kind == "pickup" then pickups = pickups + 1 end
+  end
+  if pickups > 0 and C_QuestLog and C_QuestLog.GetNumQuestLogEntries then
+    local entries, numQuests = C_QuestLog.GetNumQuestLogEntries()
+    local current = numQuests or entries or 0
+    if current + pickups > LOG_MAX then
+      route.warnings[#route.warnings + 1] = "Your quest log will be full (" .. (current + pickups) .. "/" .. LOG_MAX .. ")"
+    end
+  end
+
+  return route
+end

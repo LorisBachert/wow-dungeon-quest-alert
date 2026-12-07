@@ -160,6 +160,7 @@ C_QuestLog = {
   GetTitleForQuestID = function(id) return MOCK.titles[id] end,
   RequestLoadQuestByID = function() end,
   GetLogIndexForQuestID = function() return nil end,
+  GetNumQuestLogEntries = function() return MOCK.logCount or 0, MOCK.logCount or 0 end,
 }
 C_GossipInfo = { GetAvailableQuests = function() return MOCK.gossipQuests or {} end }
 function GetNumAvailableQuests() return 0 end

@@ -261,5 +261,331 @@ do
   check("C9 breadcrumb listed", plan(r, 9) ~= nil and plan(r, 9).breadcrumbFor == 3 and order(r) == "2,9,3", order(r))
 end
 
+-- Planner
+do
+  local Planner = DQA.Planner
+  local INF = math.huge
+  local QSTOP = { pickup = true, objective = true, handin = true }
+
+  -- OrderStops (pure)
+  local function line(posOf, finish)
+    return function(a, b)
+      local pa, pb = posOf[a], posOf[b]
+      if b == "finish" then pb = finish end
+      return math.abs(pa - pb)
+    end
+  end
+  local function keys(list)
+    local t = {}
+    for i, s in ipairs(list) do t[i] = s.key end
+    return table.concat(t, ",")
+  end
+  local o = Planner:OrderStops({ { key = "c", deps = { "b" } }, { key = "b", deps = { "a" } }, { key = "a", deps = {} } },
+    line({ start = 0, c = 1, b = 2, a = 3 }), "start", nil)
+  check("P1 OrderStops respects deps", keys(o) == "a,b,c", keys(o))
+  o = Planner:OrderStops({ { key = "d" }, { key = "b" }, { key = "a" }, { key = "c" } },
+    line({ start = 0, a = 1, b = 2, c = 3, d = 4 }), "start", nil)
+  check("P2 OrderStops greedy + improvement", keys(o) == "a,b,c,d", keys(o))
+  o = Planner:OrderStops({ { key = "r1" }, { key = "l" }, { key = "r5" }, { key = "r6" }, { key = "r7" } },
+    line({ start = 0, r1 = 1, l = -1.5, r5 = 5, r6 = 6, r7 = 7 }, 8), "start", "finish")
+  check("P2b OrderStops or-opt fixes greedy", keys(o) == "l,r1,r5,r6,r7", keys(o))
+
+  -- Synthetic world: flight nodes in Westfall (40) and Redridge (44), entrance of 1581 in Westfall.
+  local function TD(extra)
+    local d = {
+      flights = { [2001] = { n = "West Node", f = "A", a = 40, x = 10, y = 10 },
+                  [2002] = { n = "Red Node", f = "A", a = 44, x = 10, y = 10 } },
+      links = { { 2001, 2002 } }, transports = {}, inns = {},
+      entrances = { [1581] = { 40, 12, 12 } },
+    }
+    for k, v in pairs(extra or {}) do d[k] = v end
+    return d
+  end
+  local function pctx(t)
+    t = t or {}
+    local done, active, ready = t.done or {}, t.active or {}, t.ready or {}
+    return { faction = "A", known = t.known or { [0] = { [2001] = true, [2002] = true, [2003] = true } },
+      hearth = t.hearth, hearthName = t.hearthName, level = t.level or 20, classID = 1,
+      isDone = function(id) return done[id] and true or false end,
+      isActive = function(id) return active[id] and true or false end,
+      isReady = function(id) return ready[id] and true or false end }
+  end
+  local NPCS = {
+    [101] = { n = "Giver One", s = { { 40, 15, 10 } } },
+    [102] = { n = "Ender One", s = { { 44, 15, 10 } } },
+    [103] = { n = "Giver Two", s = { { 44, 10, 20 } } },
+  }
+  local function npcs(extra)
+    local t = {}
+    for k, v in pairs(NPCS) do t[k] = v end
+    for k, v in pairs(extra or {}) do t[k] = v end
+    return t
+  end
+  local CHAIN_Q = { [2] = { n = "Target Two", d = 1581, g = { 103 }, p = { 1 } } }
+  local CHAIN_S = { [1] = { n = "Step One", g = { 101 }, e = { 102 } } }
+  local function merge(a, b)
+    local t = {}
+    for k, v in pairs(a or {}) do t[k] = v end
+    for k, v in pairs(b or {}) do t[k] = v end
+    return t
+  end
+  local function plan(q, st, n, t)
+    t = t or {}
+    return Planner:Plan(t.area or 1581, { includeOthers = t.others, start = t.start or P(40, 20, 10),
+      data = { quests = q, steps = st, travel = t.travel or TD(), npcs = n, objects = t.objects or {} },
+      ctx = pctx(t) })
+  end
+  local function find(route, kind, qid)
+    for i, s in ipairs(route.steps) do
+      if s.kind == kind and s.qid == qid then return s, i end
+    end
+  end
+  local function has(list, qid)
+    for _, v in ipairs(list or {}) do if v == qid or (type(v) == "table" and (v.qid == qid or v[1] == qid)) then return true end end
+    return false
+  end
+  local function stepKinds(route)
+    local t = {}
+    for i, s in ipairs(route.steps) do t[i] = s.kind .. (s.qid and (":" .. s.qid) or "") end
+    return table.concat(t, ",")
+  end
+
+  -- stop positions
+  do
+    local n = npcs({
+      [201] = { n = "Far Giver", s = { { 40, 50, 50 }, { 40, 21, 11 } } },
+      [202] = { n = "Target Mob", s = { { 40, 85, 85 }, { 40, 52, 52 } } },
+      [203] = { n = "Ender", s = { { 40, 30, 30 } } },
+      [204] = { n = "Dropper", s = { { 40, 40, 40 } } },
+    })
+    local st = { [4] = { n = "Kill Things", g = { 201 }, t = { 202 }, e = { 203 } },
+                 [5] = { n = "Found Item", gi = { 204 }, it = 4444, e = { 203 } } }
+    local q = { [6] = { n = "Target", d = 1581, g = { 203 }, p = { 4 } },
+                [7] = { n = "Target B", d = 1581, g = { 203 }, p = { 5 } } }
+    -- start far from the pickup: the target spawn nearest to the start (85,85) differs from the one
+    -- nearest to the pickup (52,52)
+    local ok, r = pcall(plan, q, st, n, { start = P(40, 90, 90) })
+    check("P3 plan runs", ok, r)
+    if ok then
+      local pu, ob, hi, it = find(r, "pickup", 4), find(r, "objective", 4), find(r, "handin", 4), find(r, "pickup", 5)
+      check("P3 pickup at nearest giver spawn", pu and near(pu.pos.mapX, 0.50, 0.001), pu and pu.pos.mapX)
+      check("P3 objective at target spawn nearest to pickup", ob and near(ob.pos.mapX, 0.52, 0.001), ob and ob.pos.mapX)
+      check("P3 handin at ender", hi and near(hi.pos.mapX, 0.30, 0.001), hi and hi.pos.mapX)
+      check("P3 item-started quest", it and near(it.pos.mapX, 0.40, 0.001) and it.text == "Loot item 4444 from Dropper",
+        it and it.text)
+      check("P3 target is pickup only", find(r, "handin", 6) == nil and find(r, "pickup", 6) ~= nil, stepKinds(r))
+    end
+  end
+
+  -- route interleaves legs
+  do
+    local r = plan(CHAIN_Q, CHAIN_S, npcs())
+    local alternate, prevStop = not QSTOP[r.steps[1].kind], false
+    local fly = false
+    for _, s in ipairs(r.steps) do
+      if QSTOP[s.kind] then
+        if prevStop then alternate = false end
+        prevStop = true
+      else
+        prevStop = false
+      end
+      if s.kind == "fly" then fly = true end
+    end
+    local _, a = find(r, "pickup", 1)
+    local _, b = find(r, "handin", 1)
+    local _, c = find(r, "pickup", 2)
+    check("P4 route interleaves legs", alternate and fly and a and b and c and a < b and b < c, stepKinds(r))
+    check("P4 last step is enter", r.steps[#r.steps].kind == "enter", stepKinds(r))
+    check("P4 total time", r.seconds > 0 and r.seconds < INF, r.seconds)
+    local z = Planner:ZoneSet(r)
+    check("P4 zone set", z[40] and z[44], z)
+  end
+
+  -- arrival zone counts, flyover does not
+  do
+    local td = TD({ entrances = { [1581] = { 44, 20, 20 } } })
+    td.flights[2003] = { n = "Elwynn Node", f = "A", a = 12, x = 10, y = 10 }
+    td.links = { { 2001, 2003 }, { 2003, 2002 } }
+    local r = plan({ [11] = { n = "Only West", d = 1581, g = { 101 } } }, {}, npcs(), { travel = td })
+    local z = Planner:ZoneSet(r)
+    local fly
+    for _, s in ipairs(r.steps) do if s.kind == "fly" then fly = s end end
+    check("P5 flight to the entrance zone", fly and fly.area == 44, stepKinds(r))
+    check("P5 arrival zone counts, flyover does not", z[40] and z[44] and not z[12], stepKinds(r))
+    -- start next to the Elwynn node: the route walks inside Elwynn, flies to Westfall, then back over Elwynn
+    r = plan({ [11] = { n = "Only West", d = 1581, g = { 101 } } }, {}, npcs(), { travel = td, start = P(12, 15, 10) })
+    local walkedElwynn = false
+    for _, s in ipairs(r.steps) do if s.kind == "walk" and s.area == 12 then walkedElwynn = true end end
+    z = Planner:ZoneSet(r)
+    check("P5 zone only crossed between flights does not count", walkedElwynn and z[40] and z[44] and not z[12],
+      stepKinds(r))
+    z = Planner:ZoneSet({ steps = {
+      { kind = "walk", area = 12, pos = { area = 12 } },
+      { kind = "fly", area = 44, from = "Elwynn Node", pos = { area = 44 } },
+      { kind = "pickup", qid = 1, pos = { area = 40 } },
+      { kind = "enter", area = 11, pos = { area = 11 } } } })
+    check("P5 ZoneSet counts stops and arrivals only", z[40] and z[44] and not z[12] and not z[11])
+  end
+
+  -- other dungeons (rule A)
+  do
+    local n = npcs({ [301] = { n = "WC Giver", s = { { 44, 50, 50 } } },
+                     [302] = { n = "SFK Giver", s = { { 11, 50, 50 } } },
+                     [303] = { n = "Low Giver", s = { { 40, 30, 30 } } } })
+    local q = merge(CHAIN_Q, { [30] = { n = "WC Quest", d = 718, g = { 301 } },
+                               [31] = { n = "SFK Quest", d = 209, g = { 302 } },
+                               [32] = { n = "Low Quest", d = 2437, g = { 303 } } })
+    local r = plan(q, CHAIN_S, n, { others = true, level = 24 })
+    check("P6 in-range dungeon on the route is added", r.extra[718] == 1 and find(r, "pickup", 30) ~= nil
+      and find(r, "pickup", 30).owner == 718, stepKinds(r))
+    check("P6 dungeon in an unvisited zone is not added", r.extra[209] == nil and find(r, "pickup", 31) == nil)
+    check("P6 out-of-range dungeon never added", r.extra[2437] == nil and find(r, "pickup", 32) == nil)
+    local st = merge(CHAIN_S, { [60] = { n = "B", g = { 301 }, e = { 301 }, x = { 1 } } })
+    local qx = merge(q, { [30] = { n = "WC Quest", d = 718, g = { 301 }, p = { 60 } } })
+    local rx = plan(qx, st, n, { others = true, level = 24 })
+    check("P6 dungeon needing a quest exclusive with a routed one is not added", rx.extra[718] == nil
+      and find(rx, "pickup", 60) == nil and find(rx, "pickup", 1) ~= nil, stepKinds(rx))
+    local st2 = merge(CHAIN_S, { [1] = { n = "Step One", g = { 101 }, e = { 102 }, x = { 60 } },
+                                 [60] = { n = "B", g = { 301 }, e = { 301 } } })
+    rx = plan(qx, st2, n, { others = true, level = 24 })
+    check("P6 routed quest excluding the other dungeon's quest", rx.extra[718] == nil and find(rx, "pickup", 60) == nil,
+      stepKinds(rx))
+    -- accepted other dungeon: its runs and blocked entries are merged
+    local q3 = merge(CHAIN_Q, { [30] = { n = "WC Quest", d = 718, g = { 301 } },
+                                [33] = { n = "WC Locked", d = 718, g = { 301 }, m = 40 },
+                                [34] = { n = "WC Elsewhere", d = 718, g = { 301 }, p = { 61 } } })
+    local st3 = merge(CHAIN_S, { [61] = { n = "SFK Step", g = { 301 }, ins = 209 } })
+    rx = plan(q3, st3, n, { others = true, level = 24 })
+    local run = find(rx, "run", 61)
+    check("P6 accepted dungeon merges runs and blocked", rx.extra[718] ~= nil and has(rx.blocked, 33) and has(rx.blocked, 34)
+      and run and run.text == "Run Shadowfang Keep for SFK Step" and run.owner == 718, stepKinds(rx))
+    -- added dungeon's own target with objectives inside it: no run step
+    local q4 = merge(CHAIN_Q, { [35] = { n = "WC Inside", d = 718, g = { 301 }, ins = 718 } })
+    rx = plan(q4, CHAIN_S, n, { others = true, level = 24 })
+    check("P6 added dungeon's target produces no run step", rx.extra[718] == 1 and find(rx, "pickup", 35) ~= nil
+      and find(rx, "run", 35) == nil, stepKinds(rx))
+    local r2 = plan(q, CHAIN_S, n, { others = false, level = 24 })
+    check("P6 no others without the checkbox", next(r2.extra) == nil and find(r2, "pickup", 30) == nil)
+  end
+
+  -- breadcrumbs
+  do
+    local st = merge(CHAIN_S, { [9] = { n = "Crumb", bc = 2, g = { 105 }, e = { 103 } } })
+    local r = plan(CHAIN_Q, st, npcs({ [105] = { n = "Crumb Giver", s = { { 40, 25, 10 } } } }))
+    local _, hb = find(r, "handin", 9)
+    local _, p2 = find(r, "pickup", 2)
+    check("P7 breadcrumb on the route included", find(r, "pickup", 9) and hb and p2 and hb < p2, stepKinds(r))
+    r = plan(CHAIN_Q, st, npcs({ [105] = { n = "Crumb Giver", s = { { 11, 50, 50 } } } }))
+    check("P7 breadcrumb off the route excluded", find(r, "pickup", 9) == nil and find(r, "pickup", 2) ~= nil,
+      stepKinds(r))
+  end
+
+  -- no position (Review 3)
+  do
+    local ok, r = pcall(plan, CHAIN_Q, CHAIN_S, npcs({ [101] = { n = "Giver One", s = {} } }))
+    check("P8 no position", ok and has(r.noPos, 1) and has(r.blocked, 2) and find(r, "pickup", 2) == nil
+      and find(r, "handin", 1) == nil, ok and stepKinds(r) or r)
+  end
+
+  -- unreachable (Review 4)
+  do
+    local ok, r = pcall(plan, CHAIN_Q, CHAIN_S, npcs({ [102] = { n = "Ender One", s = { { 148, 50, 50 } } } }))
+    check("P9 unreachable", ok and has(r.unreachable, 1) and find(r, "pickup", 1) == nil
+      and find(r, "handin", 1) == nil and has(r.blocked, 2), ok and stepKinds(r) or r)
+  end
+
+  -- unreachable from the previous stop (only the start may use the hearthstone): rest of the quest and its
+  -- dependents are skipped, listed once
+  do
+    local n = npcs({ [102] = { n = "Ender One", s = { { 148, 52, 50 } } } })
+    local ok, r = pcall(plan, CHAIN_Q, CHAIN_S, n,
+      { start = P(148, 50, 50), hearth = P(40, 16, 10), hearthName = "Inn" })
+    local count = 0
+    for _, q in ipairs(ok and r.unreachable or {}) do if q == 1 then count = count + 1 end end
+    check("P9b unreachable after the hearth", ok and count == 1 and find(r, "handin", 1) == nil
+      and find(r, "pickup", 2) == nil and has(r.blocked, 2), ok and stepKinds(r) or r)
+  end
+  -- entrance (Darkshore) reachable from the start but not from the last stop (Westfall, reached by hearth)
+  do
+    local ok, r = pcall(plan, { [52] = { n = "West Target", d = 1581, g = { 101 } } }, {}, npcs(),
+      { start = P(148, 50, 50), hearth = P(40, 16, 10), hearthName = "Inn",
+        travel = TD({ entrances = { [1581] = { 148, 55, 55 } } }) })
+    local enter, w = false, false
+    for _, s in ipairs(ok and r.steps or {}) do if s.kind == "enter" then enter = true end end
+    for _, s in ipairs(ok and r.warnings or {}) do
+      if s == "The dungeon entrance is unreachable from the last stop" then w = true end
+    end
+    check("P9c entrance unreachable from the last stop", ok and find(r, "pickup", 52) ~= nil and not enter and w
+      and r.seconds < math.huge, ok and (stepKinds(r) .. " / " .. table.concat(r.warnings, " | ")) or r)
+  end
+
+  -- hearthstone: used once, as the first step
+  do
+    local r = plan({ [51] = { n = "Red Target", d = 1581, g = { 103 } } }, {}, npcs(),
+      { hearth = P(44, 10, 21), hearthName = "Lakeshire Inn" })
+    local hearths = 0
+    for _, s in ipairs(r.steps) do if s.kind == "hearth" then hearths = hearths + 1 end end
+    check("P15 hearth once and first", hearths == 1 and r.steps[1].kind == "hearth"
+      and r.steps[#r.steps].kind == "enter", stepKinds(r))
+  end
+
+  -- quest log warning (Review 5)
+  do
+    MOCK.logCount = 18
+    local q = { [41] = { n = "A", d = 1581, g = { 101 } }, [42] = { n = "B", d = 1581, g = { 103 } },
+                [43] = { n = "C", d = 1581, g = { 102 } } }
+    local r = plan(q, {}, npcs())
+    MOCK.logCount = nil
+    check("P10 quest log warning", has(r.warnings, "Your quest log will be full (21/20)"), table.concat(r.warnings, " | "))
+  end
+
+  -- nothing to collect
+  do
+    local r = plan(CHAIN_Q, CHAIN_S, npcs(), { done = { [1] = true, [2] = true } })
+    local onlyLegs = true
+    for _, s in ipairs(r.steps) do if QSTOP[s.kind] then onlyLegs = false end end
+    check("P11 nothing to collect", onlyLegs and #r.steps >= 1 and r.steps[#r.steps].kind == "enter", stepKinds(r))
+  end
+
+  -- speed: ~40 stops on two continents
+  do
+    local q, st, n = {}, {}, {}
+    for i = 1, 14 do
+      local area, x, y = 40, 5 + i * 4, 30 + (i % 3) * 10
+      if i > 7 then area, x, y = 148, 10 + i * 4, 20 + (i % 4) * 10 end
+      n[1000 + i] = { n = "G" .. i, s = { { area, x, y } } }
+      n[2000 + i] = { n = "E" .. i, s = { { area, x + 2, y + 3 } } }
+      st[1000 + i] = { n = "S" .. i, g = { 1000 + i }, e = { 2000 + i } }
+      q[3000 + i] = { n = "Q" .. i, d = 1581, g = { 2000 + i }, p = { 1000 + i } }
+    end
+    local td = TD({ transports = { { k = "boat", f = "A", cost = 240, a = { 40, 5, 20, "Dock" }, b = { 148, 50, 50, "Far Dock" } } } })
+    local t0 = os.clock()
+    local r = plan(q, st, n, { travel = td })
+    local dt = os.clock() - t0
+    local stops = 0
+    for _, s in ipairs(r.steps) do if QSTOP[s.kind] then stops = stops + 1 end end
+    print(string.format("      planner: %d stops in %.3fs", stops, dt))
+    check("P12 speed", stops == 42 and dt < 0.1 and #r.unreachable == 0, string.format("%d stops, %.3fs", stops, dt))
+  end
+
+  -- instance objectives: run step only for another instance
+  do
+    local r = plan(CHAIN_Q, { [1] = { n = "Step One", g = { 101 }, ins = 209 } }, npcs())
+    local run = find(r, "run", 1)
+    check("P14 run step for another instance", run and run.text == "Run Shadowfang Keep for Step One"
+      and find(r, "pickup", 1) ~= nil and has(r.blocked, 2) and r.steps[#r.steps].kind == "enter", stepKinds(r))
+    r = plan(CHAIN_Q, { [1] = { n = "Step One", g = { 101 }, ins = 1581 } }, npcs())
+    check("P14 no run step for the planned dungeon", find(r, "run", 1) == nil and find(r, "pickup", 1) ~= nil, stepKinds(r))
+  end
+
+  -- real data smoke test
+  do
+    local t0 = os.clock()
+    local ok, r = pcall(Planner.Plan, Planner, 1581, { start = P(40, 50, 50), includeOthers = true })
+    print(string.format("      real data Deadmines: %.3fs", os.clock() - t0))
+    check("P13 real data plan", ok and r.steps[#r.steps] and r.steps[#r.steps].kind == "enter", ok and stepKinds(r) or r)
+  end
+end
+
 print(string.format("\nroute: %d passed, %d failed", results.pass, results.fail))
 return results.fail
