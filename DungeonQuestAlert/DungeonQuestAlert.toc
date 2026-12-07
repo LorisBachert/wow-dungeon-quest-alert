@@ -16,6 +16,7 @@ Core.lua
 Utils.lua
 Database.lua
 Travel.lua
+Chains.lua
 QuestTracker.lua
 SoundManager.lua
 AlertManager.lua

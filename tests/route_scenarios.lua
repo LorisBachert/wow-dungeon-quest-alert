@@ -185,5 +185,81 @@ do
   MOCK.taxiNodes = {}
 end
 
+
+-- Chains
+do
+  local Chains = DQA.Chains
+  local AREA = 1584
+  local function cctx(q, st, o)
+    o = o or {}
+    local done, active, ready = o.done or {}, o.active or {}, o.ready or {}
+    return { quests = q, steps = st or {}, level = o.level or 60, faction = o.faction or "A", classID = o.classID,
+      isDone = function(id) return done[id] and true or false end,
+      isActive = function(id) return active[id] and true or false end,
+      isReady = function(id) return ready[id] and true or false end,
+      distanceTo = function(id) return (o.dist or {})[id] or 0 end,
+      dungeonName = function() return "Dungeon" end }
+  end
+  local function order(r)
+    local t = {}
+    for i, p in ipairs(r.plans) do t[i] = p.qid end
+    return table.concat(t, ",")
+  end
+  local function plan(r, qid) for _, p in ipairs(r.plans) do if p.qid == qid then return p end end end
+  local function blockedReason(r, qid) for _, b in ipairs(r.blocked) do if b[1] == qid then return b[2] end end end
+  local linear = { [3] = { n = "Three", d = AREA, p = { 2 } } }
+  local lsteps = { [1] = { n = "One" }, [2] = { n = "Two", p = { 1 } } }
+
+  local r = Chains:Expand(AREA, cctx(linear, lsteps))
+  check("C1 chain from first step", order(r) == "1,2,3" and plan(r, 3).target and plan(r, 3).handin == false
+    and plan(r, 2).after == 1 and plan(r, 1).after == nil and plan(r, 2).target == false, order(r))
+
+  r = Chains:Expand(AREA, cctx(linear, lsteps, { done = { [1] = true } }))
+  check("C2 skips finished steps", order(r) == "2,3", order(r))
+
+  r = Chains:Expand(AREA, cctx(linear, lsteps, { done = { [1] = true }, active = { [2] = true } }))
+  check("C3 active step", plan(r, 2).pickup == false and plan(r, 2).objective == true and plan(r, 2).handin == true)
+  r = Chains:Expand(AREA, cctx(linear, lsteps, { done = { [1] = true }, active = { [2] = true }, ready = { [2] = true } }))
+  check("C3b ready step", plan(r, 2).objective == false and plan(r, 2).handin == true)
+
+  local bq = { [3] = { n = "Three", d = AREA, p = { 1, 5 } } }
+  local bs = { [1] = { n = "One" }, [4] = { n = "Four" }, [5] = { n = "Five", p = { 4 } } }
+  r = Chains:Expand(AREA, cctx(bq, bs))
+  check("C4 cheapest branch", order(r) == "1,3", order(r))
+  bq = { [3] = { n = "Three", d = AREA, p = { 5, 6 } } }
+  bs = { [4] = { n = "Four" }, [5] = { n = "Five", p = { 4 } }, [7] = { n = "Seven" }, [6] = { n = "Six", p = { 7 } } }
+  r = Chains:Expand(AREA, cctx(bq, bs, { dist = { [7] = 10, [4] = 500 } }))
+  check("C4b tie broken by distance", order(r) == "7,6,3", order(r))
+  r = Chains:Expand(AREA, cctx(bq, bs, { dist = { [7] = 900, [4] = 5 } }))
+  check("C4c tie broken by distance (other)", order(r) == "4,5,3", order(r))
+
+  local xq = { [10] = { n = "Ten", d = AREA, x = { 11 } }, [11] = { n = "Eleven", d = AREA, x = { 10 } } }
+  r = Chains:Expand(AREA, cctx(xq, {}))
+  check("C5 exclusive pair blocks second target", order(r) == "10" and blockedReason(r, 11) == "excludes Ten", order(r))
+  r = Chains:Expand(AREA, cctx(xq, {}, { active = { [10] = true } }))
+  check("C5b exclusive with active quest", plan(r, 11) == nil and blockedReason(r, 11) == "excludes Ten")
+  local xb = { [3] = { n = "Three", d = AREA, p = { 1, 2 } } }
+  local xs = { [1] = { n = "One", x = { 99 } }, [2] = { n = "Two" }, [99] = { n = "NinetyNine" } }
+  r = Chains:Expand(AREA, cctx(xb, xs, { done = { [99] = true } }))
+  check("C5c exclusive branch not chosen", order(r) == "2,3", order(r))
+
+  local lv = { [3] = { n = "Three", d = AREA, p = { 2 } } }
+  r = Chains:Expand(AREA, cctx(lv, { [1] = { n = "One" }, [2] = { n = "Two", m = 30, p = { 1 } } }, { level = 20 }))
+  check("C6 level block", #r.plans == 0 and blockedReason(r, 2) == "requires level 30"
+    and blockedReason(r, 3) == "requires level 30")
+
+  r = Chains:Expand(AREA, cctx(lv, { [1] = { n = "One" }, [2] = { n = "Two", ins = 1584, p = { 1 } } }))
+  check("C7 instance objective", r.runs[1] and r.runs[1][1] == 2 and r.runs[1][2] == 1584
+    and blockedReason(r, 3) == "needs a Dungeon run" and order(r) == "1,2", order(r))
+
+  r = Chains:Expand(AREA, cctx({ [3] = { n = "Three", d = AREA, p = { 2 } } },
+    { [1] = { n = "One" }, [2] = { n = "Two", p = { 1 }, f = "H" } }))
+  check("C8 faction filtered silently", #r.plans == 0 and #r.blocked == 0, order(r))
+
+  r = Chains:Expand(AREA, cctx({ [3] = { n = "Three", d = AREA, p = { 2 } } },
+    { [2] = { n = "Two" }, [9] = { n = "Crumb", bc = 3 } }))
+  check("C9 breadcrumb listed", plan(r, 9) ~= nil and plan(r, 9).breadcrumbFor == 3 and order(r) == "2,9,3", order(r))
+end
+
 print(string.format("\nroute: %d passed, %d failed", results.pass, results.fail))
 return results.fail
