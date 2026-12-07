@@ -110,6 +110,8 @@ nearGryan(); MOCK.Tick()
 check("7 Gryan and Scout Riell both alert", alerts() == 2, alerts())
 check("7 one sound for simultaneous alerts", #MOCK.sounds == 1, #MOCK.sounds)
 check("7 popup lists both givers", #DQA.AlertManager.entries == 2)
+check("7 popup title is plural for several entries", DQA.AlertManager.popup.title._text == "Dungeon quests nearby",
+  DQA.AlertManager.popup.title._text)
 
 -- 8. Leaving the radius and coming back ---------------------------------------
 fresh(); DQA.Config:Set("radius", 20)
@@ -194,6 +196,33 @@ DQA.Database:ForgetLearned()
 fresh(); far(); MOCK.Tick(); nearGryan(); MOCK.Tick()
 DQA.AlertManager.popup.pin._scripts.OnClick()
 check("16 map pin placed on Westfall", MOCK.waypoint and MOCK.waypoint.mapID == 1436)
+check("16a pin icon in full colour when the giver has a position", DQA.AlertManager.popup.pin:IsEnabled()
+  and not DQA.AlertManager.popup.pin.icon._desaturated)
+DQA.AlertManager:HidePopup(); DQA.AlertManager:ShowTest()   -- the test entry has no position
+check("16b popup title", DQA.AlertManager.popup.title._text == "Dungeon quest nearby", DQA.AlertManager.popup.title._text)
+check("16b2 pin icon greyed out when disabled (no position)", not DQA.AlertManager.popup.pin:IsEnabled()
+  and DQA.AlertManager.popup.pin.icon._desaturated == true)
+do
+  local UI = DQA.RouteUI
+  local ok, err = pcall(function()
+    local b = DQA.AlertManager.popup.route
+    b._scripts.OnClick(b)
+  end)
+  check("16c popup Plan Route opens the route for the entry's dungeon",
+    ok and UI.frame and UI.frame:IsShown() and UI.route and UI.route.area == 1581 and not chatHas("Internal error"), err)
+  if UI.frame then UI.frame:Hide(); UI.frame._scripts.OnHide(UI.frame) end
+  ok, err = pcall(function()
+    DQA.AlertManager:ShowTest()
+    if DQA.Overview.frame then DQA.Overview.frame:Hide() end
+    DQA.Overview.selected = nil
+    local b = DQA.AlertManager.popup.overview
+    b._scripts.OnClick(b)
+  end)
+  check("16d popup Overview button opens the overview on the entry's dungeon",
+    ok and DQA.Overview.frame and DQA.Overview.frame:IsShown() and DQA.Overview.selected == 1581, err)
+  DQA.Overview:Create():Hide()
+  DQA.AlertManager:HidePopup()
+end
 
 -- 17. Dungeon overview states ---------------------------------------------------------
 local QS = DQA.QuestTracker.DUNGEON_STATE
@@ -217,8 +246,45 @@ DQA.Overview:Show()
 check("17 overview window renders", DQA.Overview.frame:IsShown() and not chatHas("Internal error"))
 check("17 overview summary line", DQA.Overview.frame.summary._text:find("ready", 1, true) ~= nil)
 DQA.Overview.selected = 1581; DQA.Overview:Refresh()
-check("17 overview detail renders the selected dungeon", DQA.Overview.frame.lines[1].title._text:find("The Deadmines", 1, true))
+local detailName = DQA.Overview.frame.detailName or {}
+check("17 overview detail renders the selected dungeon", (detailName._text or ""):find("The Deadmines", 1, true), detailName._text)
+local function ovLine(text)
+  for _, l in ipairs(DQA.Overview.frame.lines) do
+    if l._shown ~= false and l.title._text and l.title._text:find(text, 1, true) then return l end
+  end
+end
+check("17 Plan Route disabled for a completed dungeon", not DQA.Overview.frame.routeBtn:IsEnabled())
+check("17 Completed section collapsed by default", ovLine("Completed (5)") ~= nil and ovLine("The Defias Brotherhood") == nil,
+  (function() local t = {} for _, l in ipairs(DQA.Overview.frame.lines) do if l._shown ~= false then t[#t + 1] = l.title._text end end
+  return table.concat(t, " // ") end)())
+do
+  local h = ovLine("Completed (5)")
+  if h then h._scripts.OnClick(h) end
+  check("17 clicking the Completed header expands it", ovLine("The Defias Brotherhood") ~= nil)
+  h = ovLine("Completed (5)")
+  if h then h._scripts.OnClick(h) end
+  check("17 collapse state is remembered", ovLine("The Defias Brotherhood") == nil)
+end
 for _, id in ipairs({ 166, 167, 168, 214, 2040, 2041 }) do MOCK.completed[id] = nil end
+DQA.QuestTracker:Changed()
+do
+  local OV = DQA.Overview
+  OV.frame:Hide(); OV.selected = nil
+  OV:Show()
+  local sel = OV.selected
+  local ss = sel and DQA.QuestTracker:GetDungeonSummary(sel)
+  check("17 auto-select picks an in-range Ready/Open dungeon",
+    ss and ss.inRange and (ss.state == QS.READY or ss.state == QS.OPEN), tostring(sel))
+  check("17 Plan Route enabled for an open dungeon", OV.frame.routeBtn:IsEnabled())
+  OV.selected = 1581; OV:Refresh(); OV.frame:Hide(); OV:Show()
+  check("17 reopening keeps the last selected dungeon", OV.selected == 1581, tostring(OV.selected))
+  OV.frame:Hide(); OV:Show(717)
+  check("17 Show(area) selects that dungeon", OV.selected == 717, tostring(OV.selected))
+  OV:Show(2437)   -- Ragefire Chasm: Horde only, nothing for this Alliance character
+  check("17 empty state for a dungeon without quests for the character", OV.selected == 2437
+    and ovLine("No quests for your character in this dungeon.") ~= nil and not OV.frame.routeBtn:IsEnabled())
+  OV.frame:Hide()
+end
 
 -- 18. Slash commands -----------------------------------------------------------------
 fresh()
@@ -238,6 +304,127 @@ DQA.Config:ToggleWindow()
 check("19 options window opens", DQA.Config.window:IsShown() and not chatHas("Internal error"))
 DungeonQuestAlert_OnAddonCompartmentClick("DungeonQuestAlert", "LeftButton")
 check("19 addon compartment toggles the overview", not chatHas("Internal error"))
+check("19 options title", DQA.Config.window.TitleText._text == "Dungeon Quests - Options", DQA.Config.window.TitleText._text)
+do
+  local cb = DQA.Config.cycleButtons and DQA.Config.cycleButtons.radius
+  DQA.Config:Set("radius", 30)
+  if cb then cb._scripts.OnClick(cb, "RightButton") end
+  check("19 cycle right-click goes to the previous value", DQA.settings.radius == 20, DQA.settings.radius)
+  if cb then cb._scripts.OnClick(cb, "LeftButton") end
+  check("19 cycle left-click goes to the next value", DQA.settings.radius == 30, DQA.settings.radius)
+end
+
+do
+  local registered
+  Settings = { RegisterCanvasLayoutCategory = function(panel, name) return { panel = panel, name = name } end,
+               RegisterAddOnCategory = function(cat) registered = cat end }
+  local ok = pcall(DQA.Config.RegisterSettingsPanel, DQA.Config)
+  DQA.Config.window:Hide()
+  local b = DQA.Config.settingsOptionsButton
+  if b then b._scripts.OnClick(b) end
+  check("19 Game Menu AddOns entry registers and opens the options", ok and registered and registered.name == "DungeonQuestAlert"
+    and DQA.Config.window:IsShown())
+  DQA.Config.window:Hide()
+  Settings = nil
+end
+
+do
+  local Config, OV = DQA.Config, DQA.Overview
+  Config.window:Show(); OV:Create():Hide()
+  local b = Config.window.overviewButton
+  if b then b._scripts.OnClick(b) end
+  check("19 options 'Dungeon Overview' closes the options and opens the overview", b and not Config.window:IsShown()
+    and OV.frame:IsShown())
+  OV.frame:Hide()
+end
+
+-- 20. Minimap button ---------------------------------------------------------------------
+do
+  local MB, OV, Config = DQA.MinimapButton, DQA.Overview, DQA.Config
+  local b = MB and MB.button
+  local mm = DQA.settings.minimap
+  check("20 minimap settings default", type(mm) == "table" and mm.hide == false and mm.angle == 215
+    and mm ~= Config.DEFAULTS.minimap, tostring(mm))
+  check("20 minimap button exists", b ~= nil and b:IsShown())
+  local function click(button)
+    local ok, err = pcall(function() b._scripts.OnClick(b, button) end)
+    return ok, err
+  end
+  if b then
+    OV:Create():Hide()
+    click("LeftButton")
+    check("20 left-click opens the overview", OV.frame:IsShown())
+    click("LeftButton")
+    check("20 left-click again closes the overview", not OV.frame:IsShown())
+    Config:CreateWindow():Hide()
+    click("RightButton")
+    check("20 right-click opens the options", Config.window:IsShown())
+    click("RightButton")
+    check("20 right-click again closes the options", not Config.window:IsShown())
+
+    MOCK.shift = true
+    DQA.RouteUI.area = 1581
+    local ok, err = click("LeftButton")
+    local UI = DQA.RouteUI
+    check("20 shift-left-click reopens the last route", ok and UI.frame and UI.frame:IsShown() and UI.route and UI.route.area == 1581, err)
+    if UI.frame then UI.frame:Hide(); UI.frame._scripts.OnHide(UI.frame) end
+    UI.area = nil
+    OV.frame:Hide()
+    click("LeftButton")
+    check("20 shift-left-click without a route opens the overview", OV.frame:IsShown())
+    OV.frame:Hide()
+    MOCK.shift = false
+
+    local ok2 = pcall(function() b._scripts.OnEnter(b) end)
+    check("20 tooltip renders", ok2 and (MB:SummaryText() or ""):find("ready", 1, true) ~= nil, MB.SummaryText and MB:SummaryText())
+
+    local opt = Config.checkButtons and Config.checkButtons.minimap
+    Config.window:Show()
+    if opt then opt:SetChecked(false); opt._scripts.OnClick(opt) end
+    check("20 option hides the button", DQA.settings.minimap.hide == true and not b:IsShown())
+    SlashCmdList.DUNGEONQUESTALERT("minimap")
+    check("20 /dqa minimap toggles it back", DQA.settings.minimap.hide == false and b:IsShown())
+    SlashCmdList.DUNGEONQUESTALERT("minimap off")
+    check("20 /dqa minimap off hides it", DQA.settings.minimap.hide == true and not b:IsShown())
+    SlashCmdList.DUNGEONQUESTALERT("minimap on")
+    check("20 /dqa minimap on shows it", DQA.settings.minimap.hide == false and b:IsShown())
+    Config.window:Hide()
+
+    Minimap._cx, Minimap._cy = 500, 400
+    MOCK.cursorX, MOCK.cursorY = 500, 500   -- straight above the minimap centre
+    pcall(function()
+      b._scripts.OnDragStart(b)
+      MB:OnDragUpdate()
+      b._scripts.OnDragStop(b)
+    end)
+    check("20 drag saves the angle (90)", math.abs((DQA.settings.minimap.angle or -1) - 90) < 0.01, DQA.settings.minimap.angle)
+    MOCK.cursorX, MOCK.cursorY = 400, 400   -- left of the centre
+    pcall(function() MB:OnDragUpdate() end)
+    check("20 drag saves the angle (180)", math.abs((DQA.settings.minimap.angle or -1) - 180) < 0.01, DQA.settings.minimap.angle)
+    Minimap._cx, Minimap._cy = nil, nil
+    MOCK.cursorX, MOCK.cursorY = nil, nil
+
+    -- round vs square minimap (radius = mocked width 200 / 2 + 10 = 110)
+    local rx, ry = MB:Offset(45)
+    check("20 round minimap: button on the circle", math.abs(rx - 110 * math.cos(math.rad(45))) < 1e-6
+      and math.abs(ry - rx) < 1e-6, tostring(rx))
+    GetMinimapShape = function() return "SQUARE" end
+    local sx, sy = MB:Offset(45)
+    local ex, ey = MB:Offset(0)
+    check("20 square minimap: corner at 45 degrees, edge at 0 degrees", math.abs(sx - 110) < 1e-6 and math.abs(sy - 110) < 1e-6
+      and math.abs(ex - 110) < 1e-6 and math.abs(ey) < 1e-6, sx .. "," .. sy .. " / " .. ex .. "," .. ey)
+    GetMinimapShape = nil
+  end
+  check("20 no internal errors", not chatHas("Internal error"))
+  -- missing keys are migrated
+  DungeonQuestAlertDB.settings.minimap = { hide = true }
+  Config:InitSavedVariables()
+  check("20 minimap settings migration fills missing keys", DQA.settings.minimap.hide == true and DQA.settings.minimap.angle == 215)
+  DQA.settings.minimap.hide = false
+  check("20 slash help lists /dqa minimap", (function()
+    MOCK.Reset(); SlashCmdList.DUNGEONQUESTALERT("help"); return chatHas("/dqa minimap")
+  end)())
+end
 
 print(string.format("\n%d passed, %d failed", results.pass, results.fail))
 return results.fail

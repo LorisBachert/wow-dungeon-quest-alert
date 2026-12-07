@@ -29,6 +29,8 @@ Config.DEFAULTS = {
   ovShowCompleted = true,    -- Dungeon Overview filters
   ovOnlyRange     = false,
   routeOthers     = false,
+  routeAutoPin    = true,     -- route window: move the map pin to the current step
+  minimap         = { hide = false, angle = 215 },   -- minimap button (angle in degrees)
 }
 
 Config.RADII     = { 10, 20, 30, 40, 50, 100 }
@@ -50,7 +52,15 @@ function Config:InitSavedVariables()
   local db = DungeonQuestAlertDB
   local s = EnsureTable(db, "settings")
   for k, v in pairs(self.DEFAULTS) do
-    if s[k] == nil then s[k] = v end
+    if type(v) == "table" then
+      -- table defaults are copied (never shared) and missing keys are filled in
+      if type(s[k]) ~= "table" then s[k] = {} end
+      for k2, v2 in pairs(v) do
+        if s[k][k2] == nil then s[k][k2] = v2 end
+      end
+    elseif s[k] == nil then
+      s[k] = v
+    end
   end
   if not self:IsValidRadius(s.radius) then s.radius = self.DEFAULTS.radius end
   -- Positions learned by v1 (zone names) are not compatible with world coordinates.
@@ -100,130 +110,157 @@ local function CycleList(list, current, step)
 end
 
 local function IntervalText(m)
-  if not m or m <= 0 then return "once per session" end
+  if not m or m <= 0 then return "Once per session" end
   return m == 1 and "1 minute" or (m .. " minutes")
 end
 
 ------------------------------------------------------------------------
--- Options window
+-- Options window ("Dungeon Quests - Options"), two columns:
+--   General                              Detection
+--   [x] Enable addon                     Detection radius:  [40 yards]
+--   [x] Show minimap button              Repeat interval:   [5 minutes]
+--   [x] Show popup                       [x] Detect on target / mouseover
+--   [x] Play sound                       Faction filter:    [My faction only]
+--   [x] Sound even when muted            [x] Hide quests missing prerequisites
+--   [x] Chat message                     [x] Hide quests above my level
+--   Popup                                [ ] Alert for quests already accepted
+--   Popup duration:  [8 seconds]         Advanced
+--   Alert sound:     [Raid Warning]      [ ] Debug mode
+--   [Test Alert] [Reset popup position]
+--                                        [Dungeon Overview] [Close]
 ------------------------------------------------------------------------
 
+local WIN_W, WIN_H = 600, 400
+local COL_W = 262
+Config.checkButtons, Config.cycleButtons = {}, {}
 local checks, cycles = {}, {}
 
-local function AddTooltip(frame, title, text)
-  frame:SetScript("OnEnter", function(self)
-    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-    GameTooltip:SetText(title)
-    GameTooltip:AddLine(text, 1, 1, 1, true)
-    GameTooltip:Show()
-  end)
-  frame:SetScript("OnLeave", GameTooltip_Hide)
+-- A layout column: x offset and running y.
+local function Column(parent, x, y)
+  return { parent = parent, x = x, y = y }
 end
 
-local function CreateCheck(parent, label, key, y, tooltip)
-  local cb = CreateFrame("CheckButton", nil, parent, "UICheckButtonTemplate")
-  cb:SetSize(26, 26)
-  cb:SetPoint("TOPLEFT", 20, y)
-  local text = cb.Text or cb.text
-  if not text then
-    text = cb:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-    text:SetPoint("LEFT", cb, "RIGHT", 2, 0)
-  end
-  text:SetFontObject("GameFontHighlight")
-  text:SetText(label)
-  cb:SetScript("OnClick", function(self) Config:Set(key, self:GetChecked() and true or false) end)
-  AddTooltip(cb, label, tooltip)
-  table.insert(checks, { button = cb, key = key })
+local function Section(col, text)
+  local K = DQA.UIKit
+  if col.started then col.y = col.y - 8 end
+  col.started = true
+  local fs = col.parent:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+  fs:SetPoint("TOPLEFT", col.x, col.y)
+  fs:SetText(text)
+  local line = K.Divider(col.parent)
+  line:SetPoint("TOPLEFT", col.x, col.y - 16)
+  line:SetWidth(COL_W)
+  col.y = col.y - 22
 end
 
-local function CreateCycle(parent, y, getText, onCycle, tooltip)
-  local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
-  b:SetSize(340, 24)
-  b:SetPoint("TOP", 0, y)
+-- get/set (optional) replace the plain settings[key] boolean.
+local function Check(col, label, key, tip, get, set)
+  local K = DQA.UIKit
+  local cb = K.CheckButton(col.parent, label, function(self)
+    local v = self:GetChecked() and true or false
+    if set then set(v); Config:Refresh() else Config:Set(key, v) end
+  end, label, tip)
+  cb:SetPoint("TOPLEFT", col.x - 2, col.y)
+  Config.checkButtons[key] = cb
+  table.insert(checks, { button = cb, key = key, get = get })
+  col.y = col.y - 24
+end
+
+-- "Label:" + value button. Left-click: next value, right-click: previous value.
+local function Cycle(col, label, key, getText, onCycle, tip)
+  local K = DQA.UIKit
+  local fs = col.parent:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+  fs:SetPoint("TOPLEFT", col.x, col.y - 5)
+  fs:SetText(label .. ":")
+  local b = K.Button(col.parent, "", 144, 22, nil, label,
+    tip .. "\n\nLeft-click: next value\nRight-click: previous value")
+  b:SetPoint("TOPLEFT", col.x + COL_W - 144, col.y)
   b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
   b:SetScript("OnClick", function(_, button) onCycle(button == "RightButton" and -1 or 1) end)
-  AddTooltip(b, "Click to change", tooltip .. "\nLeft-click: next value. Right-click: previous value.")
+  Config.cycleButtons[key] = b
   table.insert(cycles, { button = b, getText = getText })
-end
-
-local function CreateButton(parent, text, width, onClick)
-  local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
-  b:SetSize(width, 24)
-  b:SetText(text)
-  b:SetScript("OnClick", onClick)
-  return b
+  col.y = col.y - 26
 end
 
 function Config:CreateWindow()
   if self.window then return self.window end
-  local f = CreateFrame("Frame", "DungeonQuestAlertConfigFrame", UIParent, "BasicFrameTemplateWithInset")
-  f:SetSize(400, 590)
+  local K = DQA.UIKit
+  local f = K.Window("DungeonQuestAlertConfigFrame", "Dungeon Quests - Options", WIN_W, WIN_H, "DIALOG")
+  f:ClearAllPoints()
   f:SetPoint("CENTER", 0, 30)
-  f:SetFrameStrata("DIALOG")
-  f:SetToplevel(true)
-  f:EnableMouse(true)
-  f:SetMovable(true)
-  f:SetClampedToScreen(true)
-  f:RegisterForDrag("LeftButton")
-  f:SetScript("OnDragStart", f.StartMoving)
-  f:SetScript("OnDragStop", f.StopMovingOrSizing)
   f:SetScript("OnShow", function() Config:Refresh() end)
-  f:Hide()
-  tinsert(UISpecialFrames, "DungeonQuestAlertConfigFrame")
-  if f.TitleText then f.TitleText:SetText("DungeonQuestAlert Options") end
 
   local sub = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-  sub:SetPoint("TOP", 0, -32)
-  sub:SetText("Version " .. DQA.version .. " - distances in yards (approximate)")
+  sub:SetPoint("TOP", 0, -30)
+  sub:SetText("Version " .. DQA.version .. K.DOT .. "distances in yards are approximate")
 
-  local y, step = -48, 25
-  local function check(label, key, tip) CreateCheck(f, label, key, y, tip); y = y - step end
-  check("Enable addon", "enabled", "Turns all detection and alerts on or off.")
-  check("Show popup", "popup", "Show an on-screen popup when a dungeon quest giver is nearby.")
-  check("Play sound", "sound", "Play an alert sound. Works independently of the popup.")
-  check("Play sound even when sound effects are muted", "soundMaster", "Uses the Master volume channel.")
-  check("Show chat message", "chat", "Also print the alert in the chat window.")
-  check("Detect quest givers on target / mouseover", "detectTarget",
-    "Alert when you target or mouse over a known quest giver. Works inside instances too.")
-  check("Hide quests with missing prerequisites", "hidePrereq",
-    "Do not alert for follow-up quests whose prerequisite quest is not completed.")
-  check("Hide quests above my level", "levelFilter", "Do not alert for quests whose minimum level is higher than yours.")
-  check("Also alert for quests already accepted", "alertAccepted", "By default, quests in your log do not trigger alerts.")
-  check("Debug mode", "debug", "Print diagnostic messages to the chat window.")
+  local left, right = Column(f, 20, -50), Column(f, 20 + COL_W + 28, -50)
+  local MB = function() return DQA.MinimapButton end
 
-  y = y - 14
-  local function cycle(getText, onCycle, tip) CreateCycle(f, y, getText, onCycle, tip); y = y - 30 end
-  cycle(function() return "Detection radius: " .. DQA.settings.radius .. " yards" end,
-    function(st) Config:Set("radius", CycleList(Config.RADII, DQA.settings.radius, st)) end,
-    "Distance at which a quest giver triggers an alert.")
-  cycle(function() return "Repeat interval: " .. IntervalText(DQA.settings.repeatMinutes) end,
-    function(st) Config:Set("repeatMinutes", CycleList(Config.INTERVALS, DQA.settings.repeatMinutes, st)) end,
-    "Minimum time before the same quest giver can alert again.")
-  cycle(function()
-      return DQA.settings.factionFilter == "all" and "Faction filter: all factions" or "Faction filter: my faction only"
-    end,
-    function(st) Config:Set("factionFilter", CycleList(Config.FACTIONS, DQA.settings.factionFilter, st)) end,
-    "Show only quests available to your faction, or quests of both factions.")
-  cycle(function() return "Alert sound: " .. DQA.SoundManager:GetSound(DQA.settings.soundKey).label end,
+  Section(left, "General")
+  Check(left, "Enable addon", "enabled", "Turns all detection and alerts on or off.")
+  Check(left, "Show minimap button", "minimap", "Show the DungeonQuestAlert button at the edge of the minimap. " ..
+    "Also: /dqa minimap.",
+    function() return not (DQA.settings.minimap and DQA.settings.minimap.hide) end,
+    function(v) MB():SetVisible(v) end)
+  Check(left, "Show popup", "popup", "Show an on-screen popup when a dungeon quest giver is nearby.")
+  Check(left, "Play sound", "sound", "Play an alert sound. Works independently of the popup.")
+  Check(left, "Sound even when muted", "soundMaster",
+    "Play the alert sound on the Master channel, so you hear it even with sound effects muted.")
+  Check(left, "Chat message", "chat", "Also print the alert in the chat window.")
+
+  Section(left, "Popup")
+  Cycle(left, "Popup duration", "popupDuration", function() return DQA.settings.popupDuration .. " seconds" end,
+    function(st) Config:Set("popupDuration", CycleList(Config.DURATIONS, DQA.settings.popupDuration, st)) end,
+    "How long the popup stays on screen before fading out.")
+  Cycle(left, "Alert sound", "soundKey", function() return DQA.SoundManager:GetSound(DQA.settings.soundKey).label end,
     function(st)
       Config:Set("soundKey", DQA.SoundManager:Cycle(DQA.settings.soundKey, st))
       DQA.SoundManager:Play(true)
     end,
     "Sound played with an alert. The selected sound is played as a preview.")
-  cycle(function() return "Popup duration: " .. DQA.settings.popupDuration .. " seconds" end,
-    function(st) Config:Set("popupDuration", CycleList(Config.DURATIONS, DQA.settings.popupDuration, st)) end,
-    "How long the popup stays on screen before fading out.")
-
-  local test = CreateButton(f, "Test Alert", 110, function() DQA.AlertManager:ShowTest() end)
-  test:SetPoint("BOTTOMLEFT", 16, 14)
-  local reset = CreateButton(f, "Reset Popup", 110, function()
+  local test = K.Button(f, "Test Alert", 100, 22, function() DQA.AlertManager:ShowTest() end,
+    "Test Alert", "Show a test popup and play the alert sound.")
+  test:SetPoint("TOPLEFT", left.x, left.y - 2)
+  local reset = K.Button(f, "Reset popup position", 168, 22, function()
     DQA.AlertManager:ResetPosition()
     DQA:Print("Popup position reset.")
-  end)
-  reset:SetPoint("BOTTOM", 0, 14)
-  local overview = CreateButton(f, "Dungeons", 110, function() DQA.Overview:Show() end)
-  overview:SetPoint("BOTTOMRIGHT", -16, 14)
+  end, "Reset popup position", "Move the popup back to its default place at the top of the screen.")
+  reset:SetPoint("LEFT", test, "RIGHT", 8, 0)
+  left.y = left.y - 28
 
+  Section(right, "Detection")
+  Cycle(right, "Detection radius", "radius", function() return DQA.settings.radius .. " yards" end,
+    function(st) Config:Set("radius", CycleList(Config.RADII, DQA.settings.radius, st)) end,
+    "Distance at which a quest giver triggers an alert.")
+  Cycle(right, "Repeat interval", "repeatMinutes", function() return IntervalText(DQA.settings.repeatMinutes) end,
+    function(st) Config:Set("repeatMinutes", CycleList(Config.INTERVALS, DQA.settings.repeatMinutes, st)) end,
+    "Minimum time before the same quest giver can alert again.")
+  Check(right, "Detect on target / mouseover", "detectTarget",
+    "Alert when you target or mouse over a known quest giver. Works inside instances too.")
+  Cycle(right, "Faction filter", "factionFilter", function()
+      return DQA.settings.factionFilter == "all" and "All factions" or "My faction only"
+    end,
+    function(st) Config:Set("factionFilter", CycleList(Config.FACTIONS, DQA.settings.factionFilter, st)) end,
+    "Show only quests available to your faction, or quests of both factions.")
+  Check(right, "Hide quests missing prerequisites", "hidePrereq",
+    "Do not alert for follow-up quests whose prerequisite quest is not completed.")
+  Check(right, "Hide quests above my level", "levelFilter",
+    "Do not alert for quests whose minimum level is higher than yours.")
+  Check(right, "Alert for quests already accepted", "alertAccepted",
+    "By default, quests in your log do not trigger alerts.")
+
+  Section(right, "Advanced")
+  Check(right, "Debug mode", "debug", "Print diagnostic messages to the chat window.")
+
+  local close = K.Button(f, "Close", 90, 24, function() f:Hide() end, "Close", "Close the options window.")
+  close:SetPoint("BOTTOMRIGHT", -16, 14)
+  -- The options window is DIALOG strata: close it so the Overview is not hidden behind it.
+  local overview = K.Button(f, "Dungeon Overview", 140, 24, function() f:Hide(); DQA.Overview:Show() end,
+    "Dungeon Overview", "Open the list of all dungeons and their quests.")
+  overview:SetPoint("RIGHT", close, "LEFT", -8, 0)
+
+  f.overviewButton = overview
   self.window = f
   return f
 end
@@ -231,7 +268,11 @@ end
 function Config:Refresh()
   if not self.window or not self.window:IsShown() then return end
   local s = DQA.settings
-  for _, c in ipairs(checks) do c.button:SetChecked(s[c.key] and true or false) end
+  for _, c in ipairs(checks) do
+    local v
+    if c.get then v = c.get() else v = s[c.key] end
+    c.button:SetChecked(v and true or false)
+  end
   for _, c in ipairs(cycles) do c.button:SetText(c.getText()) end
 end
 
@@ -255,13 +296,18 @@ function Config:RegisterSettingsPanel()
   desc:SetWidth(560)
   desc:SetJustifyH("LEFT")
   desc:SetText("Alerts you when you get close to a quest giver offering a dungeon quest you have not accepted yet.\n" ..
-    "Slash command: /dqa")
-  local opt = CreateButton(panel, "Open Options", 160, function() Config:ToggleWindow() end)
+    "Slash command: /dqa (/dqa help lists all commands). Minimap button: left-click for the Dungeon Overview, " ..
+    "right-click for the options.")
+  local K = DQA.UIKit
+  local opt = K.Button(panel, "Open Options", 160, 24, function() Config:ToggleWindow() end,
+    "Open Options", "Open the DungeonQuestAlert options window.")
   opt:SetPoint("TOPLEFT", desc, "BOTTOMLEFT", 0, -16)
-  local ov = CreateButton(panel, "Dungeon Overview", 160, function() DQA.Overview:Show() end)
+  local ov = K.Button(panel, "Dungeon Overview", 160, 24, function() DQA.Overview:Show() end,
+    "Dungeon Overview", "Open the list of all dungeons and their quests.")
   ov:SetPoint("LEFT", opt, "RIGHT", 8, 0)
   local category = Settings.RegisterCanvasLayoutCategory(panel, "DungeonQuestAlert")
   Settings.RegisterAddOnCategory(category)
+  self.settingsPanel, self.settingsOptionsButton = panel, opt
 end
 
 function Config:OnInitialize()

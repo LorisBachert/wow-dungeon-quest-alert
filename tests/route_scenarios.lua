@@ -786,6 +786,14 @@ do
     and Planner.active == UI.route and not chat("Internal error"), table.concat(MOCK.chat, " || "))
   check("U2 header text", UI.frame.TitleText._text == "Route: The Deadmines", UI.frame.TitleText._text)
   check("U3 summary line", UI.frame.summary._text:find("^~%d+ stops \194\183 %d+ quests") ~= nil, UI.frame.summary._text)
+  do
+    local cur, total = Planner:CurrentIndex(UI.route), #UI.route.steps
+    local pt = UI.frame.progress and UI.frame.progress._text or ""
+    check("U3b progress line 'Step X of N'", cur and pt:find("^Step " .. cur .. " of " .. total) ~= nil, pt)
+    check("U3c progress line shows minutes left", pt:find("min left", 1, true) ~= nil, pt)
+    check("U3d other-dungeons checkbox label", UI.frame.others.Text._text == "Include quests for other dungeons on the way",
+      UI.frame.others.Text._text)
+  end
 
   -- integration with real data
   local r = UI.route
@@ -813,6 +821,93 @@ do
   if pinned then pinned._scripts.OnClick(pinned) end
   check("U9 pin button sets the waypoint", pinned and MOCK.waypoint ~= nil)
 
+  -- auto-pin: the map pin follows the current step
+  do
+    check("U9a auto-pin defaults to on", DQA.Config.DEFAULTS.routeAutoPin == true and S.routeAutoPin == true)
+    local r = UI.route
+    local function advance()
+      local cur = Planner:CurrentIndex(r)
+      if cur then r.steps[cur].done = true end
+      UI:Refresh()
+      return Planner:CurrentIndex(r)
+    end
+    -- advance until the step after the current one has a map position, then advance onto it
+    local nxt
+    MOCK.waypoint = nil
+    for _ = 1, #r.steps do
+      local cur = Planner:CurrentIndex(r)
+      local after
+      for j = (cur or 0) + 1, #r.steps do if not r.steps[j].done then after = j break end end
+      if after and r.steps[after].pos and r.steps[after].pos.mapID then nxt = advance() break end
+      advance()
+      MOCK.waypoint = nil
+    end
+    local np = nxt and r.steps[nxt].pos
+    check("U9b auto-pin sets the pin to the new current step", np and MOCK.waypoint and MOCK.waypoint.mapID == np.mapID
+      and math.abs(MOCK.waypoint.x - np.mapX) < 1e-9 and math.abs(MOCK.waypoint.y - np.mapY) < 1e-9,
+      tostring(nxt) .. " " .. tostring(MOCK.waypoint and MOCK.waypoint.x))
+    MOCK.waypoint = nil
+    UI:Refresh()
+    check("U9c no re-pin while the current step is unchanged", MOCK.waypoint == nil)
+    local cb = UI.frame.autoPin
+    if cb then cb:SetChecked(false); cb._scripts.OnClick(cb) end
+    check("U9d auto-pin checkbox saves the setting", S.routeAutoPin == false)
+    MOCK.waypoint = nil
+    advance()
+    check("U9e no auto-pin when disabled", MOCK.waypoint == nil)
+    if cb then cb:SetChecked(true); cb._scripts.OnClick(cb) end
+    S.routeAutoPin = true
+    -- "Pin current step" button
+    local i = Planner:CurrentIndex(r)
+    while i and not (r.steps[i].pos and r.steps[i].pos.mapID) do r.steps[i].done = true; i = Planner:CurrentIndex(r) end
+    UI:Refresh()
+    MOCK.waypoint = nil
+    local pb = UI.frame.pinCurrent
+    if pb then pb._scripts.OnClick(pb) end
+    local cp = i and r.steps[i].pos
+    check("U9f Pin current step button", cp and MOCK.waypoint and MOCK.waypoint.mapID == cp.mapID
+      and math.abs(MOCK.waypoint.x - cp.mapX) < 1e-9)
+    local pt = UI.frame.progress and UI.frame.progress._text or ""
+    check("U9g progress follows the current step", i and pt:find("^Step " .. i .. " of " .. #r.steps) ~= nil, pt)
+
+    -- the next current step has no position: the old pin is cleared, not left on a done step
+    local cur2 = Planner:CurrentIndex(r)
+    local nextI
+    for j = cur2 + 1, #r.steps do if not r.steps[j].done then nextI = j break end end
+    if nextI then
+      local saved = r.steps[nextI].pos
+      r.steps[nextI].pos = nil
+      UI:PinCurrent(true)
+      local hadPin = MOCK.waypoint ~= nil
+      r.steps[cur2].done = true
+      UI:Refresh()
+      check("U9h auto-pin clears the pin when the new current step has no position", hadPin and MOCK.waypoint == nil)
+      r.steps[nextI].pos = saved
+    end
+  end
+
+  -- time left drops when travel legs are done (the leg cost is part of the next timed step)
+  do
+    local synth = { steps = {
+      { kind = "walk", cost = 120, done = false }, { kind = "fly", cost = 60, done = false },
+      { kind = "pickup", cost = 300, done = false },
+      { kind = "walk", cost = 50, done = false }, { kind = "handin", cost = 100, done = false },
+    } }
+    local t0 = UI:RemainingSeconds(synth)
+    synth.steps[1].done = true
+    local t1 = UI:RemainingSeconds(synth)
+    synth.steps[2].done = true
+    local t2 = UI:RemainingSeconds(synth)
+    synth.steps[3].done = true
+    local t3 = UI:RemainingSeconds(synth)
+    check("U9i time left: full before progress, drops on each arrival", t0 == 400 and t1 == 280 and t2 == 220 and t3 == 100,
+      t0 .. "/" .. t1 .. "/" .. t2 .. "/" .. t3)
+    synth.steps[1].done, synth.steps[2].done, synth.steps[3].done = false, false, false
+    synth.steps[1].cost = 500   -- a leg can never make the estimate negative
+    synth.steps[1].done = true
+    check("U9j time left never negative for a step", UI:RemainingSeconds(synth) == 100, UI:RemainingSeconds(synth))
+  end
+
   local before = UI.route
   UI.frame.others:SetChecked(true)
   UI.frame.others._scripts.OnClick(UI.frame.others)
@@ -828,8 +923,22 @@ do
   UI.route.warnings = { "Some warning" }
   UI.route.extra = { [717] = 2 }
   UI:Refresh()
+  local function lineWith(text)
+    for _, l in ipairs(UI.frame.lines) do
+      if l._shown ~= false and l.title._text and l.title._text:find(text, 1, true) then return l end
+    end
+  end
+  check("U12a notes collapsed by default", lineWith("Notes (3)") ~= nil and not anyLine("requires level 99")
+    and not anyLine("No known position"), table.concat(lineTexts(), " // "))
+  check("U12b warnings shown in the banner", UI.frame.warning and UI.frame.warning:IsShown()
+    and (UI.frame.warning.text._text or ""):find("Some warning", 1, true) ~= nil)
+  do
+    local h = lineWith("Notes (3)")
+    if h then h._scripts.OnClick(h) end
+  end
   check("U12 sections render", anyLine("Blocked") and anyLine("requires level 99") and anyLine("No known position")
-    and anyLine("Unreachable") and anyLine("Some warning"), table.concat(lineTexts(), " // "))
+    and anyLine("Unreachable") and UI.frame.warning and (UI.frame.warning.text._text or ""):find("Some warning", 1, true) ~= nil,
+    table.concat(lineTexts(), " // "))
   check("U13 extra dungeon in summary", UI.frame.summary._text:find("(+2 The Stockade)", 1, true) ~= nil, UI.frame.summary._text)
 
   UI.route.steps[1].owner = 717

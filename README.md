@@ -10,23 +10,35 @@ have not accepted yet, it shows a popup and plays a sound. It works in any clien
 - **Target/mouseover recognition** by NPC ID. This also works inside instances.
 - **Server-accurate quest status**. Accepted and completed quests never trigger alerts, including
   quests completed before you installed the addon.
-- **Dungeon Overview** window (`/dqa dungeons`) with every Vanilla dungeon:
+- **Minimap button**: left-click opens the Dungeon Overview, right-click the options,
+  shift-left-click reopens your last route. Drag it around the minimap; hide it in the options or
+  with `/dqa minimap`.
+- **Dungeon Overview** window ("Dungeon Quests", `/dqa dungeons`) with every Vanilla dungeon:
   - green highlight for **Ready** dungeons: in your level range, not completed, and every
     obtainable quest already in your log
-  - **Open** and **Completed** states, a progress bar, and the level range
-  - for the selected dungeon: quests in your log (with "ready to turn in"), quests still to pick
-    up (giver, zone, distance, **Map Pin** button), locked quests with the reason, and completed
-    quests
-- **Route Guide** (`/dqa route <dungeon>`, or the **Route** button in the Dungeon Overview): plans an
+  - **Open** and **Completed** states, a progress bar (completed / total quests), and the level range
+  - for the selected dungeon: a header with the level range, state and a **Plan Route** button, then
+    the quests to pick up (giver · zone · distance, map pin button), the quests in your quest log
+    (with "ready to turn in"), the quests not available yet with the reason, and the completed
+    quests (collapsed; click a section header to show or hide it)
+  - the **?** button explains the icons and colours
+- One colour scheme everywhere: green = to pick up, light blue = in your quest log, bright green =
+  ready to turn in, red = not available yet / blocked, grey = completed.
+- **Route Guide** (`/dqa route <dungeon>`, or **Plan Route** in the Dungeon Overview or the popup): plans an
   ordered route through every quest stop for a dungeon (pick-ups, objectives, hand-ins, full quest
   chains) and the travel between them (walking, flights, boats, zeppelins, trams, a hearthstone at
   the start if it is off cooldown), ending at the dungeon entrance.
   - Names are matched in your client language or English, case-insensitive; unique partial names work.
-  - Optional checkbox "Add quests for other dungeons": adds in-range dungeons whose quest stops all
-    lie in zones the route visits anyway.
-  - Done steps are ticked off live; the order only changes when you press **Recalculate**.
-  - Every stop has a **Pin** button. Quests that are too high-level, have no known position or are
-    unreachable are listed in separate sections.
+  - Optional checkbox "Include quests for other dungeons on the way": adds in-range dungeons whose
+    quest stops all lie in zones the route visits anyway.
+  - The top shows warnings (for example a full quest log), "Step X of N · ~M min left" and a
+    progress bar. Every step has an icon for its kind (pick up, turn in, objective, flight, boat...).
+  - Done steps are ticked off live and greyed out; the current step is highlighted and scrolled into
+    view. The order only changes when you press **Recalculate**.
+  - **Auto-pin next step** (on by default) moves the map pin to the current step whenever it
+    changes. **Pin current step** and the pin button on every step place it by hand.
+  - Quests that are too high-level, have no known position or are unreachable are listed under
+    **Notes** at the bottom (collapsed; click to show).
   - Flight paths: the addon learns which flight paths you know when you open a flight master. Until
     you have seen a continent's flight master, all flight points of your faction are assumed known
     and the route shows "Flight paths not verified for <continent> - open any flight master".
@@ -56,20 +68,21 @@ have not accepted yet, it shows a popup and plays a sound. It works in any clien
 Explore the world as usual. When a dungeon quest giver is near, you get:
 
 ```
-DUNGEON QUEST DETECTED!
-Quest: The Defias Brotherhood (level 22)
-Quest Giver: Gryan Stoutmantle
-Dungeon: The Deadmines
-Distance: about 25 yards (north-east)
-[Set Map Pin] [Dungeon Overview]
+Dungeon quest nearby                                  [x]
+The Defias Brotherhood (level 22)
+from Gryan Stoutmantle · about 25 yards (north-east)
+The Deadmines
+[pin] [Plan Route] [Overview]
 ```
 
-The popup fades after a few seconds. Drag it to move it, and right-click it to close it.
-Hovering keeps it open.
+The popup fades after a few seconds; hovering keeps it open. Drag it to move it; close it with the
+**x** or a right-click. **Plan Route** opens the Route Guide for that dungeon, **Overview** opens the
+Dungeon Overview with that dungeon selected.
 
-**Open the windows:** `/dqa` opens the options, and `/dqa dungeons` opens the Dungeon Overview.
-You can also use the addon compartment button next to the minimap (left-click for the overview,
-right-click for the options), or Game Menu → Options → AddOns → DungeonQuestAlert.
+**Open the windows:** the minimap button (left-click: Dungeon Overview, right-click: options,
+shift-left-click: last route), `/dqa` for the options, `/dqa dungeons` for the Dungeon Overview.
+The addon compartment button next to the minimap (left-click for the overview, right-click for the
+options) and Game Menu → Options → AddOns → DungeonQuestAlert work too.
 
 ### Commands
 
@@ -77,6 +90,7 @@ right-click for the options), or Game Menu → Options → AddOns → DungeonQue
 |---|---|
 | `/dqa` | Options window |
 | `/dqa dungeons` | Dungeon Overview |
+| `/dqa minimap [on\|off]` | Show or hide the minimap button |
 | `/dqa route <dungeon>` | Route Guide window for a dungeon |
 | `/dqa on` / `off` | Enable or disable the addon |
 | `/dqa popup [on\|off]`, `/dqa sound [on\|off]`, `/dqa chat [on\|off]` | Toggle outputs |
@@ -95,10 +109,18 @@ right-click for the options), or Game Menu → Options → AddOns → DungeonQue
 
 ### Options
 
-Enable addon · Show popup · Play sound · Play sound even when sound effects are muted ·
-Show chat message · Detect quest givers on target/mouseover · Hide quests with missing
-prerequisites · Hide quests above my level · Also alert for quests already accepted ·
-Debug mode · Detection radius · Repeat interval · Faction filter · Alert sound · Popup duration.
+The options window ("Dungeon Quests - Options") is grouped:
+
+- **General:** Enable addon · Show minimap button · Show popup · Play sound · Sound even when
+  muted · Chat message
+- **Detection:** Detection radius · Repeat interval · Detect on target/mouseover · Faction filter ·
+  Hide quests missing prerequisites · Hide quests above my level · Alert for quests already accepted
+- **Popup:** Popup duration · Alert sound · Test Alert · Reset popup position
+- **Advanced:** Debug mode
+
+Value buttons (radius, interval, ...): left-click for the next value, right-click for the previous
+one. Every option has a tooltip. The route window's "Include quests for other dungeons on the way"
+and "Auto-pin next step" checkboxes are saved too.
 
 All settings are saved (`DungeonQuestAlertDB`, account-wide). Ignored quests and dialog
 observations are saved per character (`DungeonQuestAlertCharDB`).

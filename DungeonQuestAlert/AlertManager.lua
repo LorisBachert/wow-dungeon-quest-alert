@@ -12,8 +12,6 @@ Alert.entries = {}      -- entries shown in the popup, newest first
 Alert.MAX_ENTRIES = 3
 Alert.FADE_TIME = 1.0
 
-local LABEL = "|cffffd100"
-
 ------------------------------------------------------------------------
 -- Cooldowns
 ------------------------------------------------------------------------
@@ -36,7 +34,15 @@ end
 
 ------------------------------------------------------------------------
 -- Popup
+--   (icon) Dungeon quest nearby                              [x]
+--   The Defias Brotherhood (level 22)
+--   from Gryan Stoutmantle - about 15 yards (north)
+--   The Deadmines
+--   [pin] [Plan Route] [Overview]
 ------------------------------------------------------------------------
+
+local POPUP_WIDTH = 400
+local BODY_TOP, BODY_BOTTOM = 40, 40
 
 local function DifficultyColor(level)
   if level and GetQuestDifficultyColor then
@@ -46,11 +52,19 @@ local function DifficultyColor(level)
   return "|cffffffff"
 end
 
+-- Dungeon area of the newest entry (its first quest), or nil.
+function Alert:FirstDungeon()
+  local e = self.entries[1]
+  local q = e and e.quests and DQA.Database:GetQuest(e.quests[1])
+  return q and q.d
+end
+
 function Alert:CreatePopup()
   if self.popup then return self.popup end
+  local UIKit = DQA.UIKit
   local f = CreateFrame("Frame", "DungeonQuestAlertPopup", UIParent, "BackdropTemplate")
   f:SetFrameStrata("DIALOG")
-  f:SetSize(440, 140)
+  f:SetSize(POPUP_WIDTH, 140)
   f:SetBackdrop({
     bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
     edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border",
@@ -72,6 +86,9 @@ function Alert:CreatePopup()
   f:SetScript("OnMouseUp", function(_, button)
     if button == "RightButton" then Alert:HidePopup() end
   end)
+  -- The usage hint lives in the frame tooltip instead of a text line.
+  UIKit.SetTooltip(f, "Dungeon quest alert",
+    { "Drag to move. Right-click to close.", "Stays open while the mouse is over it." }, "ANCHOR_BOTTOM")
   -- Keep the popup while the mouse is over it.
   f:SetScript("OnUpdate", function(self, elapsed)
     if self:IsMouseOver() then
@@ -88,43 +105,52 @@ function Alert:CreatePopup()
   end)
 
   local icon = f:CreateTexture(nil, "ARTWORK")
-  icon:SetSize(32, 32)
+  icon:SetSize(24, 24)
   icon:SetPoint("TOPLEFT", 14, -12)
   icon:SetTexture("Interface\\GossipFrame\\AvailableQuestIcon")
   f.icon = icon
 
-  local title = f:CreateFontString(nil, "OVERLAY", "GameFontNormalHuge")
-  title:SetTextColor(1, 0.55, 0)
-  title:SetPoint("LEFT", icon, "RIGHT", 8, 0)
+  local title = f:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+  title:SetTextColor(1, 0.65, 0.1)
+  title:SetPoint("LEFT", icon, "RIGHT", 6, 0)
   f.title = title
+
+  local close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
+  close:SetPoint("TOPRIGHT", -4, -4)
+  close:SetScript("OnClick", function() Alert:HidePopup() end)
+  f.close = close
 
   local body = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
   body:SetJustifyH("LEFT")
   body:SetJustifyV("TOP")
-  body:SetPoint("TOPLEFT", 18, -52)
-  body:SetWidth(404)
+  body:SetPoint("TOPLEFT", 18, -BODY_TOP)
+  body:SetWidth(POPUP_WIDTH - 36)
   body:SetSpacing(2)
   f.body = body
 
-  local pin = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-  pin:SetSize(120, 20)
-  pin:SetPoint("BOTTOMLEFT", 14, 10)
-  pin:SetText("Set Map Pin")
-  pin:SetScript("OnClick", function()
+  local pin = UIKit.IconButton(f, UIKit.ICON.pin, 22, function()
     local e = Alert.entries[1]
     if e then DQA.Utils.SetWaypoint(e.position, DQA.Database:GetGiverName(e.kind, e.id)) end
-  end)
+  end, "Map pin", "Place a map pin on the quest giver at the top of this popup.", "Pin")
+  pin:SetPoint("BOTTOMLEFT", 16, 12)
   f.pin = pin
 
-  local overview = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
-  overview:SetSize(120, 20)
-  overview:SetPoint("LEFT", pin, "RIGHT", 6, 0)
-  overview:SetText("Dungeon Overview")
-  overview:SetScript("OnClick", function() DQA.Overview:Show() end)
+  local route = UIKit.Button(f, "Plan Route", 100, 22, function()
+    local area = Alert:FirstDungeon()
+    if not area then return end
+    Alert:HidePopup()
+    DQA.RouteUI:Open(area)
+  end, "Plan Route", "Open a step-by-step route that collects all quests for this dungeon and ends at its entrance.")
+  route:SetPoint("LEFT", pin, "RIGHT", 8, 0)
+  f.route = route
 
-  local hint = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-  hint:SetPoint("BOTTOMRIGHT", -14, 14)
-  hint:SetText("Drag to move, right-click to close")
+  local overview = UIKit.Button(f, "Overview", 90, 22, function()
+    local area = Alert:FirstDungeon()
+    Alert:HidePopup()
+    DQA.Overview:Show(area)
+  end, "Dungeon Overview", "Open the Dungeon Overview with this dungeon selected.")
+  overview:SetPoint("LEFT", route, "RIGHT", 6, 0)
+  f.overview = overview
 
   f:Hide()
   self.popup = f
@@ -154,25 +180,26 @@ function Alert:HidePopup()
   if self.popup then self.popup:Hide() end
 end
 
+-- One entry: quest lines, then one "from <giver> - <distance>" line and the dungeon name(s).
 local function EntryLines(entry, lines)
-  local DB, QT = DQA.Database, DQA.QuestTracker
+  local DB, QT, UIKit = DQA.Database, DQA.QuestTracker, DQA.UIKit
   local dungeons, seen = {}, {}
-  for i, questID in ipairs(entry.quests) do
+  for _, questID in ipairs(entry.quests) do
     local q = DB:GetQuest(questID)
-    local prefix = i == 1 and (#entry.quests > 1 and LABEL .. "Quests:|r " or LABEL .. "Quest:|r ") or "      "
-    local line = prefix .. DifficultyColor(q and q.l) .. DB:GetQuestName(questID) .. "|r"
-    if q and q.l then line = line .. " |cff999999(level " .. q.l .. ")|r" end
+    local line = DifficultyColor(q and q.l) .. DB:GetQuestName(questID) .. "|r"
+    if q and q.l then line = line .. " " .. UIKit.Paint("muted", "(level " .. q.l .. ")") end
     local st = QT:GetStatus(questID)
-    if st ~= QT.STATUS.AVAILABLE then line = line .. " |cffff6060- " .. QT.STATUS_TEXT[st] .. "|r" end
+    if st ~= QT.STATUS.AVAILABLE then line = line .. " " .. UIKit.Paint("blocked", "- " .. QT.STATUS_TEXT[st]) end
     table.insert(lines, line)
     if q and not seen[q.d] then
       seen[q.d] = true
       table.insert(dungeons, DB:GetDungeonName(q.d))
     end
   end
-  table.insert(lines, LABEL .. "Quest Giver:|r " .. DB:GetGiverName(entry.kind, entry.id))
-  table.insert(lines, LABEL .. "Dungeon:|r " .. table.concat(dungeons, ", "))
-  if entry.distanceText then table.insert(lines, LABEL .. "Distance:|r " .. entry.distanceText) end
+  local from = UIKit.Paint("muted", "from ") .. DB:GetGiverName(entry.kind, entry.id)
+  if entry.distanceText then from = from .. UIKit.Paint("muted", UIKit.DOT .. entry.distanceText) end
+  table.insert(lines, from)
+  table.insert(lines, UIKit.Paint("completed", table.concat(dungeons, ", ")))
 end
 
 function Alert:RefreshPopup()
@@ -183,9 +210,10 @@ function Alert:RefreshPopup()
     EntryLines(e, lines)
   end
   f.body:SetText(table.concat(lines, "\n"))
-  f.title:SetText(#self.entries > 1 and "DUNGEON QUESTS DETECTED!" or "DUNGEON QUEST DETECTED!")
-  f:SetHeight(52 + f.body:GetStringHeight() + 44)
+  f.title:SetText(#self.entries > 1 and "Dungeon quests nearby" or "Dungeon quest nearby")
+  f:SetHeight(BODY_TOP + f.body:GetStringHeight() + BODY_BOTTOM + 6)
   f.pin:SetEnabled(self.entries[1] ~= nil and self.entries[1].position ~= nil)
+  f.route:SetEnabled(self:FirstDungeon() ~= nil)
 end
 
 function Alert:ShowEntry(entry)

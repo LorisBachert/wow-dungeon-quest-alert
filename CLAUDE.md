@@ -23,7 +23,8 @@ World of Warcraft addon for the **WoW: Forever** client. It alerts the player (p
 | `Data/ChainData.lua` | **Generated.** `ns.Data.steps`: every quest-chain step leading to a dungeon quest (~470) |
 | `Data/TravelData.lua` | **Hand-maintained.** `ns.TravelData`: flights, links, transports, inns, entrances, extra zones |
 | `Core.lua` | Namespace, `DQA:RegisterModule`, events (`DQA:RegisterEvent(event, obj, method)`), `SafeCall`, slash commands |
-| `Utils.lua` | Distance/direction, `SetWaypoint(entry, label)`, secret-value guards |
+| `Utils.lua` | Distance/direction, `SetWaypoint(entry, label, quiet)`, secret-value guards |
+| `UIKit.lua` | Shared UI helpers: colour palette (`COLOR`, `Paint`, `STATUS_COLOR`), `Window`, `Panel`, `CreateScroll`/`ScrollTo`, `SetTooltip`, `Button`/`IconButton`/`PinButton`/`CheckButton`, `ProgressBar`, pooled line list `NewList` (`Add`, collapsible `Header`) |
 | `Database.lua` | Indexes, zone→uiMap resolution, `WorldPos`, `DB:ResolvePoint(area, x%, y%) → Pos`, giver positions, names, `LEVEL_RANGES` |
 | `Travel.lua` | Travel graph, flight-path learning, hearthstone context |
 | `Chains.lua` | `Chains:Expand(area, ctx)`: quest-chain expansion (pure, everything via `ctx`) |
@@ -31,9 +32,10 @@ World of Warcraft addon for the **WoW: Forever** client. It alerts the player (p
 | `QuestTracker.lua` | Quest status (`GetStatus`: AVAILABLE/ACCEPTED/COMPLETED/PREREQ/LEVEL/FACTION/CLASS/EXCLUSIVE…), `GetDungeonSummary(area).inRange`, `OnChange` listeners |
 | `NPCScanner.lua` | Periodic `Tick` (proximity alerts and route progress), `GetPlayerWorldPosition()` |
 | `AlertManager.lua`, `SoundManager.lua` | Popup and sound |
-| `Overview.lua` | Dungeon Overview window, including the "Route" button |
-| `RouteUI.lua` | Route Guide window |
-| `Config.lua` | Options, defaults for `DungeonQuestAlertDB` (account) and `DungeonQuestAlertCharDB` (per character: ignored, notOffered, `flights`) |
+| `Overview.lua` | Dungeon Overview window ("Dungeon Quests"), `Overview:Show(area?)`, "Plan Route" button in the detail header |
+| `RouteUI.lua` | Route Guide window: warnings banner, "Step X of N" progress, step icons, Notes section, auto-pin |
+| `Config.lua` | Options window (grouped, two columns), defaults for `DungeonQuestAlertDB` (account; table defaults such as `minimap` are copied and missing keys filled) and `DungeonQuestAlertCharDB` (per character: ignored, notOffered, `flights`) |
+| `MinimapButton.lua` | Library-free minimap button (`settings.minimap = { hide, angle }`), `/dqa minimap` |
 
 Modules use `DQA:RegisterModule("Name", {})` with `OnInitialize` (runs after all files load) and `OnLogin`.
 
@@ -63,6 +65,17 @@ Modules use `DQA:RegisterModule("Name", {})` with `OnInitialize` (runs after all
   - `kind`: `pickup` | `objective` | `handin` | `run` | `enter` | `walk` | `fly` | `boat` | `zeppelin` | `tram` | `hearth`.
   - Step `text` already carries its verb ("Pick up X", "Turn in X", "Fly from A to B"). The UI shows it once, with no separate label column.
 - **Route** = `{ area, steps, blocked, noPos, unreachable, warnings, seconds, extra = {[area]=n}, noStart }`.
+
+## UI rules (2.2.0)
+
+- Build windows from `UIKit` helpers; don't copy panel/scroll/line code into a module.
+- One palette everywhere (`UIKit.COLOR`): to pick up = green, in quest log = light blue, ready to turn in = bright green plus "ready" text, completed = grey, blocked/locked = soft red, headers = gold.
+- Titles in normal case ("Dungeon Quests", "Route: <dungeon>", "Dungeon Quests - Options").
+- Every button and icon has a `GameTooltip` (`UIKit.SetTooltip`; disabled buttons explain why).
+- Minimap button supports square minimaps (`GetMinimapShape() == "SQUARE"`: position clamped to the square edge).
+- Collapsed sections are remembered per session: Overview "Completed" (`Overview.collapsed`), Route "Notes" (`RouteUI.notesOpen`).
+- Route time left = sum of `cost` of the not-done pickup/objective/handin/enter steps (their cost includes the legs before them); done legs are subtracted from the next timed step, so the estimate drops on arrival.
+- Auto-pin (`settings.routeAutoPin`, default on) pins the current step quietly whenever it changes, including when a route is opened or recalculated; if the new current step has no position the pin is cleared (`C_Map.ClearUserWaypoint`, guarded).
 
 ## Route Guide rules (from the approved spec)
 
@@ -134,7 +147,8 @@ Rules:
 
 ## Tests
 
-- `python -I tests/run_tests.py`: syntax and Lua 5.1 check, then `tests/scenarios.lua` (51 checks) and `tests/route_scenarios.lua` (145 checks).
+- `python -I tests/run_tests.py`: syntax and Lua 5.1 check, then `tests/scenarios.lua` (91 checks) and `tests/route_scenarios.lua` (160 checks).
+  - The Lua 5.1 check also scans `--[[ ]]` block comments line by line: don't put `~` in them.
   - Uses the `lupa` package and the mocked WoW API in `tests/wow_mock.lua` (global `MOCK`).
   - Mocked maps:
     - continent 0: 1436 Westfall, 1453 Stormwind, 1429 Elwynn, 1433 Redridge, 1437 Wetlands, 1455 Ironforge;
@@ -142,20 +156,20 @@ Rules:
   - Add maps there when a real-data test needs them, and restore any `MOCK` state a test changes.
 - `python -I tools/test_chains.py` and `python -I tools/test_travel_data.py` test the data tools and the travel data.
 - `build_and_install.bat` runs the tests, builds `dist/DungeonQuestAlert-<version>.zip` and mirrors the addon into the local WoW: Forever AddOns folder. It writes outside the repo, so ask before running it.
-- **Mocks can't catch** in-game rendering, real API availability or coordinate errors. Open in-game checks for 2.1.0:
-  - the texture markers and window layout;
+- **Mocks can't catch** in-game rendering, real API availability or coordinate errors. Open in-game checks for 2.1.0/2.2.0:
+  - the texture markers and window layout (2.2.0: all four windows, the minimap button, and the icon paths marked "in-game check" in `UIKit.lua`, `RouteUI.lua` and `MinimapButton.lua`);
   - flight-path learning at an Alliance and a Horde flight master;
   - planning time with "other dungeons" on;
   - the `-- verify` coordinates.
 
 ## Conventions
 
-- **Version:** lives in the TOC (`## Version:`), currently 2.1.0. Bump it for releases.
+- **Version:** lives in the TOC (`## Version:`), currently 2.2.0. Bump it for releases.
 - **Git:**
   - Remote `origin` = GitHub `LorisBachert/wow-dungeon-quest-alert`, branch `main`.
   - Git converts line endings to CRLF; the warnings about it are harmless.
   - `.gitignore` excludes `dist/`, `__pycache__/`, `tests/last_run.txt`, `.idea/workspace.xml` and `.superpowers/`.
-- **Pins:** reuse `Utils.SetWaypoint` for map pins and the Overview row pattern for new list UIs.
+- **Pins:** reuse `Utils.SetWaypoint` for map pins (`UIKit.PinButton`) and `UIKit.NewList` for new list UIs.
 
 ## Known limitations / deferred ideas
 

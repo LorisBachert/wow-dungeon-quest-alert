@@ -115,6 +115,7 @@ end
 local HELP = {
   "/dqa - open the options window",
   "/dqa dungeons - open the Dungeon Overview",
+  "/dqa minimap [on|off] - show or hide the minimap button",
   "/dqa on | off - enable or disable the addon",
   "/dqa popup [on|off] - toggle the popup",
   "/dqa sound [on|off] - toggle the alert sound",
@@ -210,6 +211,11 @@ local function HandleSlash(msg)
     else
       DQA:Print("Usage: /dqa faction mine | all")
     end
+  elseif cmd == "minimap" then
+    local MB = DQA.MinimapButton
+    MB:SetVisible(ParseToggle(arg, MB:IsVisible()))
+    Config:Refresh()
+    DQA:Print("Minimap button " .. OnOff(MB:IsVisible()))
   elseif cmd == "route" then
     if arg == "" then
       DQA:Print("Usage: /dqa route <dungeon name>")

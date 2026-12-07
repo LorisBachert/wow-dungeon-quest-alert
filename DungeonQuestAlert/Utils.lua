@@ -67,20 +67,25 @@ function Utils.FormatDistance(yards, dir)
 end
 
 -- Place the map pin on a giver position entry (from Database) and track it.
-function Utils.SetWaypoint(entry, label)
+-- quiet: no chat messages (used by the route window's auto-pin).
+function Utils.SetWaypoint(entry, label, quiet)
   if not entry or not entry.mapID then
-    DQA:Print("No map position known for this quest giver.")
+    if not quiet then DQA:Print("No map position known for this quest giver.") end
+    return false
+  end
+  if not (C_Map and C_Map.SetUserWaypoint and UiMapPoint and UiMapPoint.CreateFromCoordinates) then
+    if not quiet then DQA:Print("Map pins are not supported by this client.") end
     return false
   end
   if C_Map.CanSetUserWaypointOnMap and not C_Map.CanSetUserWaypointOnMap(entry.mapID) then
-    DQA:Print("A map pin cannot be placed on this map.")
+    if not quiet then DQA:Print("A map pin cannot be placed on this map.") end
     return false
   end
   C_Map.SetUserWaypoint(UiMapPoint.CreateFromCoordinates(entry.mapID, entry.mapX, entry.mapY))
   if C_SuperTrack and C_SuperTrack.SetSuperTrackedUserWaypoint then
     C_SuperTrack.SetSuperTrackedUserWaypoint(true)
   end
-  DQA:Print("Map pin set" .. (label and (": " .. label) or "") .. ".")
+  if not quiet then DQA:Print("Map pin set" .. (label and (": " .. label) or "") .. ".") end
   return true
 end
 

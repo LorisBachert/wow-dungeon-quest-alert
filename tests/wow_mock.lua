@@ -63,6 +63,18 @@ function FrameMT.SetChecked(self, v) self._checked = v end
 function FrameMT.GetChecked(self) return self._checked end
 function FrameMT.IsMouseOver() return false end
 function FrameMT.GetPoint() return "TOP", nil, "TOP", 0, -140 end
+function FrameMT.SetEnabled(self, v)
+  local was = self._enabled ~= false
+  self._enabled = v and true or false
+  local s = self._scripts[self._enabled and "OnEnable" or "OnDisable"]
+  if s and was ~= self._enabled then s(self) end
+end
+function FrameMT.Enable(self) self:SetEnabled(true) end
+function FrameMT.Disable(self) self:SetEnabled(false) end
+function FrameMT.SetDesaturated(self, v) self._desaturated = v and true or false end
+function FrameMT.IsEnabled(self) return self._enabled ~= false end
+function FrameMT.GetCenter(self) return self._cx or 0, self._cy or 0 end
+function FrameMT.SetVerticalScroll(self, v) self._scroll = v end
 local function NewFrame()
   local f = setmetatable({ _scripts = {}, _events = {}, _shown = true }, FrameMT)
   return f
@@ -80,6 +92,7 @@ function CreateFrame(kind, name, parent, template)
 end
 UIParent = NewFrame()
 GameTooltip = NewFrame()
+Minimap = NewFrame()
 GameTooltip_Hide = function() end
 UISpecialFrames = {}
 SlashCmdList = {}
@@ -87,6 +100,8 @@ DEFAULT_CHAT_FRAME = { AddMessage = function(_, msg) table.insert(MOCK.chat, msg
 
 -- Misc API
 function GetTime() return MOCK.time end
+function GetCursorPosition() return MOCK.cursorX or 0, MOCK.cursorY or 0 end
+function IsShiftKeyDown() return MOCK.shift == true end
 function GetLocale() return MOCK.locale end
 SOUNDKIT = { RAID_WARNING = 8959 }
 function PlaySound(kit, channel) table.insert(MOCK.sounds, { kit = kit, channel = channel }) end
@@ -150,6 +165,7 @@ C_Map = {
   end,
   CanSetUserWaypointOnMap = function() return true end,
   SetUserWaypoint = function(p) MOCK.waypoint = p end,
+  ClearUserWaypoint = function() MOCK.waypoint = nil end,
 }
 
 -- Travel
