@@ -1,0 +1,219 @@
+"""Build DungeonQuestAlert's QuestData.lua from pfQuest's vanilla database (MIT, (c) Shagu).
+
+usage: python -I build.py <pf.pickle> <output QuestData.lua> <output ChainData.lua> [report]
+"""
+import sys, os, pickle
+from collections import Counter, defaultdict
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from classify import classify, lst
+from curation import CURATED, EXCLUDE, ZONE_MAPS, UNIT_DUNGEON
+from chains import collect_steps, quest_faction
+
+DUNGEON_AREA = {
+    "Ragefire Chasm": 2437, "Wailing Caverns": 718, "The Deadmines": 1581, "Shadowfang Keep": 209,
+    "Blackfathom Deeps": 719, "The Stockade": 717, "Gnomeregan": 721, "Razorfen Kraul": 491,
+    "Scarlet Monastery": 796, "Razorfen Downs": 722, "Uldaman": 1337, "Zul'Farrak": 1176,
+    "Maraudon": 2100, "Sunken Temple": 1477, "Blackrock Depths": 1584, "Blackrock Spire": 1583,
+    "Dire Maul": 2557, "Stratholme": 2017, "Scholomance": 2057,
+}
+
+def lua_str(s):
+    return '"' + s.replace('\\', '\\\\').replace('"', '\\"') + '"'
+
+
+def main():
+    d = pickle.load(open(sys.argv[1], 'rb'))
+    report = len(sys.argv) > 4
+    Q = d[('quests', 'data')]; QN = d[('quests', 'enUS')]
+    U = d[('units', 'data')]; UN = d[('units', 'enUS')]
+    O = d[('objects', 'data')]; ON = d[('objects', 'enUS')]
+    ZN = d[('zones', 'enUS')]
+
+    chosen, origin = {}, {}
+    auto, _ = classify(d)
+    for qid, dn in auto.items():
+        chosen[qid] = dn; origin[qid] = 'auto'
+
+    # Curated: match title + start NPC name
+    by_title = defaultdict(list)
+    for qid, t in QN.items():
+        by_title[t.get('T')].append(qid)
+    misses = []
+    for title, giver, dn in CURATED:
+        matches = [qid for qid in by_title.get(title, [])
+                   if giver in [UN.get(u) for u in lst((Q.get(qid, {}).get('start') or {}).get('U'))]]
+        if len(matches) > 1:
+            # Quest chains often reuse one title for several steps (e.g. "The Defias Brotherhood").
+            # Keep the step already detected as a dungeon quest, otherwise the highest-level step.
+            auto_hits = [qid for qid in matches if origin.get(qid) == 'auto']
+            if auto_hits:
+                matches = auto_hits
+            else:
+                matches = [max(matches, key=lambda qid: (Q[qid].get('lvl') or 0, qid))]
+        for qid in matches:
+            chosen[qid] = dn; origin[qid] = 'curated' if qid not in origin else 'both'
+        found = bool(matches)
+        if not found:
+            misses.append((title, giver, [(q, [UN.get(u) for u in lst((Q.get(q, {}).get('start') or {}).get('U'))]) for q in by_title.get(title, [])]))
+    for qid in EXCLUDE:
+        chosen.pop(qid, None)
+
+    npcs, objs, quests = {}, {}, {}
+    for qid, dn in chosen.items():
+        q = Q[qid]
+        start = q.get('start') or {}
+        givers = lst(start.get('U'))
+        gobjs = lst(start.get('O'))
+        for u in givers:
+            npcs[u] = U.get(u, {})
+        for o in gobjs:
+            objs[o] = O.get(o, {})
+        fac = quest_faction(q, U)
+        quests[qid] = dict(
+            name=QN[qid]['T'], dungeon=DUNGEON_AREA[dn], lvl=q.get('lvl'), min=q.get('min'),
+            fac=fac, cls=q.get('class') or 0, g=givers, o=gobjs,
+            pre=lst(q.get('pre')), close=lst(q.get('close')))
+
+    steps = collect_steps(d, {qid: DUNGEON_AREA[dn] for qid, dn in chosen.items()},
+                          {u: DUNGEON_AREA[n] for u, n in UNIT_DUNGEON.items() if n in DUNGEON_AREA})
+    for st in steps.values():
+        for key in ('g', 'gi', 'e', 't'):
+            for u in st.get(key, []):
+                npcs.setdefault(u, U.get(u, {}))
+        for key in ('o', 'gio', 'eo', 'to'):
+            for o in st.get(key, []):
+                objs.setdefault(o, O.get(o, {}))
+
+    used_zones = Counter()
+
+    def spawns(rec):
+        out, seen = [], set()
+        for c in lst(rec.get('coords')):
+            key = (c[3], round(c[1]), round(c[2]))
+            if key in seen:
+                continue
+            seen.add(key)
+            out.append((c[3], c[1], c[2]))
+            used_zones[c[3]] += 1
+        return out[:8]
+
+    npc_sp = {nid: spawns(npcs[nid]) for nid in npcs}
+    obj_sp = {oid: spawns(objs[oid]) for oid in objs}
+
+    L = []
+    L.append('-- GENERATED FILE - do not edit by hand. Regenerate with tools/build.py.')
+    L.append('-- Data source: pfQuest vanilla database (https://github.com/shagu/pfQuest),')
+    L.append('-- MIT License, Copyright (c) 2017-2021 Eric Mauser (Shagu). See LICENSE-pfQuest.txt.')
+    L.append('-- Names are enUS fallbacks only; the addon matches by ID and shows client-localized names.')
+    L.append('local _, ns = ...')
+    L.append('local D = {}')
+    L.append('ns.Data = D')
+    L.append('')
+    L.append('-- dungeon areaID -> enUS fallback name (localized at runtime via C_Map.GetAreaInfo)')
+    L.append('D.dungeons = {')
+    for dn, a in sorted(DUNGEON_AREA.items(), key=lambda x: x[1]):
+        L.append('  [%d] = %s,' % (a, lua_str(dn)))
+    L.append('}')
+    L.append('')
+    L.append('-- zone areaID -> { enUS fallback name, Classic-era uiMapID, modern uiMapID (0 = none) }')
+    L.append('D.zones = {')
+    for a in sorted(used_zones):
+        if a not in ZONE_MAPS:
+            print('WARNING: zone without map ids', a, ZN.get(a))
+            continue
+        n, c, m = ZONE_MAPS[a]
+        L.append('  [%d] = { %s, %d, %d },' % (a, lua_str(n), c, m))
+    L.append('}')
+    L.append('')
+    L.append('-- quest id -> { n = enUS name, d = dungeon areaID, l = level, m = min level,')
+    L.append('--   f = "A"/"H"/"N", c = class mask, g = { giver NPC ids }, o = { giver object ids },')
+    L.append('--   p = { prerequisite quest ids, any one required }, x = { mutually exclusive quest ids } }')
+    L.append('D.quests = {')
+    for qid in sorted(quests):
+        q = quests[qid]
+        parts = ['n = %s' % lua_str(q['name']), 'd = %d' % q['dungeon']]
+        if q['lvl']: parts.append('l = %d' % q['lvl'])
+        if q['min']: parts.append('m = %d' % q['min'])
+        parts.append('f = "%s"' % q['fac'])
+        if q['cls']: parts.append('c = %d' % q['cls'])
+        if q['g']: parts.append('g = { %s }' % ', '.join(map(str, q['g'])))
+        if q['o']: parts.append('o = { %s }' % ', '.join(map(str, q['o'])))
+        if q['pre']: parts.append('p = { %s }' % ', '.join(map(str, q['pre'])))
+        if q['close']: parts.append('x = { %s }' % ', '.join(map(str, [c for c in q['close'] if c != qid])))
+        L.append('  [%d] = { %s },' % (qid, ', '.join(parts)))
+    L.append('}')
+    L.append('')
+    L.append('-- NPC id -> { n = enUS name, s = { { areaID, x, y }, ... } } (x/y in percent of the zone map)')
+    L.append('D.npcs = {')
+    for nid in sorted(npcs):
+        sp = npc_sp[nid]
+        sps = ', '.join('{ %d, %s, %s }' % (z, x, y) for z, x, y in sp)
+        L.append('  [%d] = { n = %s, s = { %s } },' % (nid, lua_str(UN.get(nid, '?')), sps))
+    L.append('}')
+    L.append('')
+    L.append('-- object id -> { n = enUS name, s = { { areaID, x, y }, ... } }')
+    L.append('D.objects = {')
+    for oid in sorted(objs):
+        sp = obj_sp[oid]
+        sps = ', '.join('{ %d, %s, %s }' % (z, x, y) for z, x, y in sp)
+        L.append('  [%d] = { n = %s, s = { %s } },' % (oid, lua_str(ON.get(oid, '?')), sps))
+    L.append('}')
+    open(sys.argv[2], 'w', encoding='utf-8', newline='\n').write('\n'.join(L) + '\n')
+
+    C = []
+    C.append('-- GENERATED FILE - do not edit by hand. Regenerate with tools/build.py.')
+    C.append('-- Data source: pfQuest vanilla database (https://github.com/shagu/pfQuest),')
+    C.append('-- MIT License, Copyright (c) 2017-2021 Eric Mauser (Shagu). See LICENSE-pfQuest.txt.')
+    C.append('-- Quest chains leading to dungeon quests. NPC/object positions live in Data.npcs / Data.objects.')
+    C.append('local _, ns = ...')
+    C.append('local D = ns.Data')
+    C.append('')
+    C.append('-- quest id -> { n = enUS name, l = level, m = min level, f = "A"/"H"/"N", c = class mask,')
+    C.append('--   g = { giver NPCs }, o = { giver objects }, gi/gio = { NPCs / objects that drop the starting item },')
+    C.append('--   e = { end NPCs }, eo = { end objects }, p = { prerequisites, any one }, x = { exclusive quests },')
+    C.append('--   t = { objective NPCs (item objectives resolved to droppers) }, to = { objective objects },')
+    C.append('--   ins = dungeon areaID when all objectives are inside that instance, bc = quest this is a breadcrumb for }')
+    C.append('D.steps = {')
+
+    def ids(v):
+        return '{ %s }' % ', '.join(map(str, v))
+    for qid in sorted(steps):
+        st = steps[qid]
+        parts = ['n = %s' % lua_str(st['n'])]
+        for key in ('l', 'm'):
+            if key in st: parts.append('%s = %d' % (key, st[key]))
+        parts.append('f = "%s"' % st['f'])
+        if 'c' in st: parts.append('c = %d' % st['c'])
+        for key in ('g', 'o', 'gi', 'gio', 'e', 'eo', 'p', 'x', 't', 'to'):
+            if key in st: parts.append('%s = %s' % (key, ids(st[key])))
+        if 'ins' in st: parts.append('ins = %d' % st['ins'])
+        if 'bc' in st: parts.append('bc = %d' % st['bc'])
+        C.append('  [%d] = { %s },' % (qid, ', '.join(parts)))
+    C.append('}')
+    open(sys.argv[3], 'w', encoding='utf-8', newline='\n').write('\n'.join(C) + '\n')
+
+    nopos = 0
+    for st in steps.values():
+        pts = [(npc_sp, u) for k in ('g', 'gi', 'e', 't') for u in st.get(k, [])] + \
+              [(obj_sp, o) for k in ('o', 'gio', 'eo', 'to') for o in st.get(k, [])]
+        if not any(sp.get(i) for sp, i in pts):
+            nopos += 1
+    print('steps', len(steps), 'steps without any position', nopos, 'with ins flag',
+          sum(1 for st in steps.values() if 'ins' in st))
+    print('file sizes: QuestData %d bytes, ChainData %d bytes' %
+          (os.path.getsize(sys.argv[2]), os.path.getsize(sys.argv[3])))
+
+    print('quests', len(quests), 'npcs', len(npcs), 'objects', len(objs))
+    print(Counter(chosen.values()))
+    print('curated misses:', len(misses))
+    for m in misses:
+        print('  MISS', m)
+    print('zones used:', sorted((z, ZN.get(z), n) for z, n in used_zones.items()))
+    if report:
+        for qid in sorted(chosen, key=lambda q: (chosen[q], q)):
+            q = quests[qid]
+            print('%-18s %5d %-45s %-3s L%-3s %s %s' % (chosen[qid][:18], qid, q['name'][:45], q['fac'], q['lvl'],
+                  origin[qid], ','.join(UN.get(g, '?') for g in q['g']) + ','.join(ON.get(o, '?') for o in q['o'])))
+
+
+main()

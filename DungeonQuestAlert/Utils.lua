@@ -1,0 +1,89 @@
+--[[
+  DungeonQuestAlert - Utils.lua
+  GUID parsing, secret-value guards, distance and direction formatting.
+]]
+
+local _, ns = ...
+local DQA = ns
+local Utils = DQA:RegisterModule("Utils", {})
+
+-- Midnight/Forever "secret values": some API results cannot be read by addons in
+-- restricted situations. Treat them as unavailable.
+function Utils.IsSecret(v)
+  return issecretvalue ~= nil and v ~= nil and issecretvalue(v) == true
+end
+
+function Utils.Readable(v)
+  if v == nil or Utils.IsSecret(v) then return nil end
+  return v
+end
+
+-- Parse a unit GUID. Returns kind ("npc" / "object") and the numeric ID, or nil.
+-- Creature-0-[server]-[instance]-[zone]-[npcID]-[spawnUID]
+function Utils.ParseGUID(guid)
+  guid = Utils.Readable(guid)
+  if type(guid) ~= "string" then return nil end
+  local unitType, _, _, _, _, id = strsplit("-", guid)
+  id = tonumber(id)
+  if not id then return nil end
+  if unitType == "Creature" or unitType == "Vehicle" then return "npc", id end
+  if unitType == "GameObject" then return "object", id end
+  return nil
+end
+
+function Utils.UnitID(unit)
+  if not UnitExists(unit) then return nil end
+  return Utils.ParseGUID(UnitGUID(unit))
+end
+
+-- World coordinates: x points north, y points west (yards).
+function Utils.Distance(ax, ay, bx, by)
+  local dx, dy = bx - ax, by - ay
+  return math.sqrt(dx * dx + dy * dy)
+end
+
+local DIRECTIONS = { "north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west" }
+
+function Utils.Direction(ax, ay, bx, by)
+  local north = bx - ax
+  local east = -(by - ay)
+  if math.abs(north) < 0.5 and math.abs(east) < 0.5 then return nil end
+  local deg = math.deg(math.atan2(east, north))   -- 0 = north, 90 = east
+  if deg < 0 then deg = deg + 360 end
+  return DIRECTIONS[math.floor((deg + 22.5) / 45) % 8 + 1]
+end
+
+-- Distances come from map data; they are estimates, never labelled as exact.
+function Utils.FormatDistance(yards, dir)
+  if not yards then return "unknown" end
+  local text
+  if yards < 5 then
+    text = "very close"
+  else
+    text = "about " .. (math.floor(yards / 5 + 0.5) * 5) .. " yards"
+  end
+  if dir and yards >= 5 then text = text .. " (" .. dir .. ")" end
+  return text
+end
+
+-- Place the map pin on a giver position entry (from Database) and track it.
+function Utils.SetWaypoint(entry, label)
+  if not entry or not entry.mapID then
+    DQA:Print("No map position known for this quest giver.")
+    return false
+  end
+  if C_Map.CanSetUserWaypointOnMap and not C_Map.CanSetUserWaypointOnMap(entry.mapID) then
+    DQA:Print("A map pin cannot be placed on this map.")
+    return false
+  end
+  C_Map.SetUserWaypoint(UiMapPoint.CreateFromCoordinates(entry.mapID, entry.mapX, entry.mapY))
+  if C_SuperTrack and C_SuperTrack.SetSuperTrackedUserWaypoint then
+    C_SuperTrack.SetSuperTrackedUserWaypoint(true)
+  end
+  DQA:Print("Map pin set" .. (label and (": " .. label) or "") .. ".")
+  return true
+end
+
+function Utils.Join(list, sep)
+  return table.concat(list, sep or ", ")
+end

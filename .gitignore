@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+.superpowers/
+tests/last_run.txt
+.idea/workspace.xml
+dist/

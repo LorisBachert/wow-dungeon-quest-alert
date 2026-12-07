@@ -1,0 +1,172 @@
+-- Minimal WoW client API mock for offline tests of DungeonQuestAlert.
+-- Only what the addon uses is modelled; the state lives in the global table MOCK.
+
+MOCK = {
+  time = 1000, chat = {}, sounds = {}, timers = {}, tickers = {}, events = {}, eventFrames = {},
+  completed = {}, onQuest = {}, questComplete = {}, secretGUID = false, combat = false,
+  player = { faction = "Alliance", classID = 1, level = 20, mapID = 1436, x = 0.10, y = 0.10 },
+  units = {}, waypoint = nil, locale = "enUS", titles = {},
+}
+
+-- Map sizes in yards for the mocked maps (continent 0 = Eastern Kingdoms, 1 = Kalimdor)
+local MAPS = {
+  [1436] = { name = "Westfall", continent = 0, w = 3500, h = 2333, ox = 0, oy = 0 },
+  [1453] = { name = "Stormwind City", continent = 0, w = 1344, h = 896, ox = 5000, oy = 5000 },
+  [1454] = { name = "Orgrimmar", continent = 1, w = 1402, h = 935, ox = 0, oy = 0 },
+}
+
+-- Lua 5.1 compatibility helpers used by WoW code
+math.atan2 = math.atan2 or math.atan
+bit = { band = function(a, b) return a & b end, lshift = function(a, n) return a << n end }
+function wipe(t) for k in pairs(t) do t[k] = nil end return t end
+tinsert = table.insert
+function tContains(t, v) for _, x in ipairs(t) do if x == v then return true end end return false end
+function strsplit(sep, s)
+  local out = {}
+  for part in (s .. sep):gmatch("(.-)" .. sep:gsub("%p", "%%%0")) do out[#out + 1] = part end
+  return table.unpack(out)
+end
+issecretvalue = function(v) return MOCK.secretGUID and type(v) == "string" and v:find("^Creature") ~= nil end
+
+-- Frames: every method exists; a few return useful values.
+local FrameMT = {}
+FrameMT.__index = function(t, k)
+  local m = rawget(FrameMT, k)
+  if m then return m end
+  if type(k) == "string" and (k:sub(1, 1) == "_" or k:match("^%l")) then return nil end  -- fields
+  return function() return nil end
+end
+function FrameMT.Show(self) self._shown = true; local s = self._scripts.OnShow if s then s(self) end end
+function FrameMT.Hide(self) self._shown = false end
+function FrameMT.SetShown(self, v) if v then self:Show() else self:Hide() end end
+function FrameMT.IsShown(self) return self._shown == true end
+function FrameMT.IsVisible(self) return self._shown == true end
+function FrameMT.SetScript(self, name, f) self._scripts[name] = f end
+function FrameMT.GetScript(self, name) return self._scripts[name] end
+function FrameMT.RegisterEvent(self, ev) MOCK.eventFrames[self] = true; self._events[ev] = true end
+function FrameMT.SetText(self, t) self._text = t end
+function FrameMT.GetText(self) return self._text end
+function FrameMT.GetStringHeight(self) return 14 end
+function FrameMT.GetWidth(self) return 200 end
+function FrameMT.GetHeight(self) return 20 end
+function FrameMT.SetChecked(self, v) self._checked = v end
+function FrameMT.GetChecked(self) return self._checked end
+function FrameMT.IsMouseOver() return false end
+function FrameMT.GetPoint() return "TOP", nil, "TOP", 0, -140 end
+local function NewFrame()
+  local f = setmetatable({ _scripts = {}, _events = {}, _shown = true }, FrameMT)
+  return f
+end
+function FrameMT.CreateFontString() return NewFrame() end
+function FrameMT.CreateTexture() return NewFrame() end
+function CreateFrame(kind, name, parent, template)
+  local f = NewFrame()
+  template = template or ""
+  if template:find("BasicFrameTemplate") then f.TitleText = NewFrame() end
+  if template:find("CheckButton") then f.Text = NewFrame() end
+  if kind ~= "Frame" or name then f._shown = true end
+  if name then _G[name] = f end
+  return f
+end
+UIParent = NewFrame()
+GameTooltip = NewFrame()
+GameTooltip_Hide = function() end
+UISpecialFrames = {}
+SlashCmdList = {}
+DEFAULT_CHAT_FRAME = { AddMessage = function(_, msg) table.insert(MOCK.chat, msg) end }
+
+-- Misc API
+function GetTime() return MOCK.time end
+function GetLocale() return MOCK.locale end
+SOUNDKIT = { RAID_WARNING = 8959 }
+function PlaySound(kit, channel) table.insert(MOCK.sounds, { kit = kit, channel = channel }) end
+C_AddOns = { GetAddOnMetadata = function() return "2.0.0" end }
+C_Timer = {
+  After = function(_, f) table.insert(MOCK.timers, f) end,
+  NewTicker = function(interval, f)
+    local t = { f = f, Cancel = function(self) self.cancelled = true end }
+    table.insert(MOCK.tickers, t)
+    return t
+  end,
+}
+function GetQuestDifficultyColor() return { r = 1, g = 1, b = 0 } end
+Enum = { UIMapType = { Zone = 3 } }
+Settings = nil
+
+-- Units
+function UnitFactionGroup() return MOCK.player.faction end
+function UnitClass() return "Warrior", "WARRIOR", MOCK.player.classID end
+function UnitLevel() return MOCK.player.level end
+function UnitAffectingCombat() return MOCK.combat end
+function UnitExists(u) return MOCK.units[u] ~= nil end
+function UnitGUID(u) return MOCK.units[u] and MOCK.units[u].guid end
+function UnitName(u) return MOCK.units[u] and MOCK.units[u].name end
+function UnitIsPlayer(u) return MOCK.units[u] and MOCK.units[u].isPlayer or false end
+
+-- Maps
+local Vec = {}
+Vec.__index = Vec
+function Vec:GetXY() return self.x, self.y end
+function CreateVector2D(x, y) return setmetatable({ x = x, y = y }, Vec) end
+UiMapPoint = { CreateFromCoordinates = function(mapID, x, y) return { mapID = mapID, x = x, y = y } end }
+C_SuperTrack = { SetSuperTrackedUserWaypoint = function() end }
+C_Map = {
+  GetBestMapForUnit = function() return MOCK.player.mapID end,
+  GetPlayerMapPosition = function(mapID)
+    if not MOCK.player.mapID or mapID ~= MOCK.player.mapID then return nil end
+    return CreateVector2D(MOCK.player.x, MOCK.player.y)
+  end,
+  GetWorldPosFromMapPos = function(mapID, v)
+    local m = MAPS[mapID]
+    if not m then return nil end
+    -- world x points north, y points west
+    return m.continent, CreateVector2D(m.ox - v.y * m.h, m.oy - v.x * m.w)
+  end,
+  GetMapInfo = function(mapID)
+    local m = MAPS[mapID]
+    return m and { mapID = mapID, name = m.name, mapType = 3 }
+  end,
+  GetMapChildrenInfo = function()
+    local out = {}
+    for id, m in pairs(MAPS) do out[#out + 1] = { mapID = id, name = m.name, mapType = 3 } end
+    return out
+  end,
+  GetAreaInfo = function(area)
+    local names = { [40] = "Westfall", [1519] = "Stormwind City", [1637] = "Orgrimmar", [1581] = "The Deadmines" }
+    return names[area]
+  end,
+  CanSetUserWaypointOnMap = function() return true end,
+  SetUserWaypoint = function(p) MOCK.waypoint = p end,
+}
+
+-- Quests
+C_QuestLog = {
+  IsQuestFlaggedCompleted = function(id) return MOCK.completed[id] == true end,
+  IsOnQuest = function(id) return MOCK.onQuest[id] == true end,
+  IsComplete = function(id) return MOCK.questComplete[id] == true end,
+  GetTitleForQuestID = function(id) return MOCK.titles[id] end,
+  RequestLoadQuestByID = function() end,
+  GetLogIndexForQuestID = function() return nil end,
+}
+C_GossipInfo = { GetAvailableQuests = function() return MOCK.gossipQuests or {} end }
+function GetNumAvailableQuests() return 0 end
+function GetAvailableQuestInfo() return nil end
+function GetQuestID() return MOCK.detailQuestID end
+
+-- Test helpers
+function MOCK.Fire(event, ...)
+  for f in pairs(MOCK.eventFrames) do
+    if f._events[event] and f._scripts.OnEvent then f._scripts.OnEvent(f, event, ...) end
+  end
+end
+function MOCK.RunTimers()
+  local list = MOCK.timers
+  MOCK.timers = {}
+  for _, f in ipairs(list) do f() end
+end
+function MOCK.Tick()
+  for _, t in ipairs(MOCK.tickers) do if not t.cancelled then t.f() end end
+end
+function MOCK.Reset()
+  MOCK.chat, MOCK.sounds = {}, {}
+end

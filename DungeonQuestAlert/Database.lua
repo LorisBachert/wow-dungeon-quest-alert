@@ -1,0 +1,307 @@
+--[[
+  DungeonQuestAlert - Database.lua
+  Indexes over the generated quest data (Data/QuestData.lua), zone map resolution,
+  world positions of quest givers, learned positions and client-localized names.
+
+  Everything is keyed by numeric IDs (quest ID, NPC ID, object ID, area ID, uiMap ID).
+  English names in the data file are fallbacks only.
+]]
+
+local _, ns = ...
+local DQA = ns
+local DB = DQA:RegisterModule("Database", {})
+
+-- Recommended level range per dungeon (area ID).
+DB.LEVEL_RANGES = {
+  [2437] = { 13, 18 }, [718] = { 17, 24 }, [1581] = { 17, 26 }, [209] = { 22, 30 },
+  [719] = { 24, 32 }, [717] = { 24, 32 }, [721] = { 29, 38 }, [491] = { 29, 38 },
+  [796] = { 30, 45 }, [722] = { 37, 46 }, [1337] = { 41, 51 }, [1176] = { 44, 54 },
+  [2100] = { 46, 55 }, [1477] = { 50, 56 }, [1584] = { 52, 60 }, [1583] = { 55, 60 },
+  [2557] = { 55, 60 }, [2017] = { 58, 60 }, [2057] = { 58, 60 },
+}
+
+DB.byGiver = {}      -- "npc:<id>" / "object:<id>" -> { questID, ... }
+DB.byDungeon = {}    -- dungeon area ID -> { questID, ... } (sorted by level)
+DB.dungeonOrder = {} -- dungeon area IDs sorted by level range
+DB.zoneMap = {}      -- zone area ID -> uiMapID (resolved at login)
+DB.byContinent = {}  -- continent ID -> { giver position entries }
+
+local Data
+
+local function GiverKey(kind, id) return kind .. ":" .. id end
+DB.GiverKey = GiverKey
+
+------------------------------------------------------------------------
+-- Indexes
+------------------------------------------------------------------------
+
+function DB:OnInitialize()
+  Data = ns.Data
+  for questID, q in pairs(Data.quests) do
+    if q.g then
+      for _, npcID in ipairs(q.g) do
+        local key = GiverKey("npc", npcID)
+        self.byGiver[key] = self.byGiver[key] or {}
+        table.insert(self.byGiver[key], questID)
+      end
+    end
+    if q.o then
+      for _, objID in ipairs(q.o) do
+        local key = GiverKey("object", objID)
+        self.byGiver[key] = self.byGiver[key] or {}
+        table.insert(self.byGiver[key], questID)
+      end
+    end
+    self.byDungeon[q.d] = self.byDungeon[q.d] or {}
+    table.insert(self.byDungeon[q.d], questID)
+  end
+  for area, list in pairs(self.byDungeon) do
+    table.sort(list, function(a, b)
+      local qa, qb = Data.quests[a], Data.quests[b]
+      if (qa.l or 0) ~= (qb.l or 0) then return (qa.l or 0) < (qb.l or 0) end
+      return a < b
+    end)
+    table.insert(self.dungeonOrder, area)
+  end
+  table.sort(self.dungeonOrder, function(a, b)
+    local ra, rb = self.LEVEL_RANGES[a] or { 99 }, self.LEVEL_RANGES[b] or { 99 }
+    if ra[1] ~= rb[1] then return ra[1] < rb[1] end
+    return a < b
+  end)
+end
+
+function DB:OnLogin()
+  self:ResolveZones()
+  self:BuildPositions()
+end
+
+function DB:GetCounts()
+  local quests, givers = 0, 0
+  for _ in pairs(Data.quests) do quests = quests + 1 end
+  for _ in pairs(self.byGiver) do givers = givers + 1 end
+  return quests, givers
+end
+
+function DB:GetQuest(questID) return questID and Data.quests[questID] end
+function DB:GetQuestsForGiver(kind, id) return self.byGiver[GiverKey(kind, id)] end
+function DB:IsGiver(kind, id) return kind ~= nil and self.byGiver[GiverKey(kind, id)] ~= nil end
+function DB:GetDungeonQuests(area) return self.byDungeon[area] or {} end
+
+------------------------------------------------------------------------
+-- Localized names (client language), with English fallbacks
+------------------------------------------------------------------------
+
+local requested = {}
+
+function DB:GetQuestName(questID)
+  local title = C_QuestLog.GetTitleForQuestID and C_QuestLog.GetTitleForQuestID(questID)
+  if title and title ~= "" then return title end
+  if not requested[questID] and C_QuestLog.RequestLoadQuestByID then
+    requested[questID] = true
+    C_QuestLog.RequestLoadQuestByID(questID)   -- answered by QUEST_DATA_LOAD_RESULT
+  end
+  local q = Data.quests[questID]
+  return q and q.n or ("Quest " .. tostring(questID))
+end
+
+function DB:GetDungeonName(area)
+  local name = C_Map.GetAreaInfo and C_Map.GetAreaInfo(area)
+  if name and name ~= "" then return name end
+  return Data.dungeons[area] or ("Area " .. tostring(area))
+end
+
+function DB:GetZoneName(area)
+  local name = C_Map.GetAreaInfo and C_Map.GetAreaInfo(area)
+  if name and name ~= "" then return name end
+  local z = Data.zones[area]
+  return z and z[1] or ("Area " .. tostring(area))
+end
+
+-- NPC names have no ID lookup API; the localized name is remembered when the NPC is seen.
+function DB:GetGiverName(kind, id)
+  local names = DQA.savedDB and DQA.savedDB.names
+  local seen = names and names[GetLocale()] and names[GetLocale()][GiverKey(kind, id)]
+  if seen then return seen end
+  local rec = (kind == "npc" and Data.npcs[id]) or (kind == "object" and Data.objects[id])
+  return rec and rec.n or ("#" .. tostring(id))
+end
+
+function DB:RememberGiverName(kind, id, name)
+  name = DQA.Utils.Readable(name)
+  if not name or not DQA.savedDB then return end
+  local loc = GetLocale()
+  DQA.savedDB.names[loc] = DQA.savedDB.names[loc] or {}
+  DQA.savedDB.names[loc][GiverKey(kind, id)] = name
+end
+
+------------------------------------------------------------------------
+-- Zone resolution: area ID -> uiMapID
+------------------------------------------------------------------------
+
+local function MapName(mapID)
+  if not mapID or mapID == 0 then return nil end
+  local info = C_Map.GetMapInfo(mapID)
+  return info and info.name
+end
+
+function DB:ResolveZones()
+  -- Index of all zone maps by their (client-localized) name.
+  local byName = {}
+  for _, root in ipairs({ 947, 946 }) do
+    local ok, children = pcall(C_Map.GetMapChildrenInfo, root, nil, true)
+    if ok and children then
+      for _, info in ipairs(children) do
+        if info.mapType == Enum.UIMapType.Zone and info.name and not byName[info.name] then
+          byName[info.name] = info.mapID
+        end
+      end
+    end
+  end
+  self.zoneMap = {}
+  for area, z in pairs(Data.zones) do
+    local areaName = C_Map.GetAreaInfo(area)
+    local classic, modern = z[2], z[3]
+    local mapID
+    if areaName and MapName(classic) == areaName then
+      mapID = classic
+    elseif areaName and MapName(modern) == areaName then
+      mapID = modern
+    elseif areaName and byName[areaName] then
+      mapID = byName[areaName]
+    elseif MapName(classic) then
+      mapID = classic
+    elseif MapName(modern) then
+      mapID = modern
+    end
+    self.zoneMap[area] = mapID
+    if not mapID then DQA:Debug("No map found for zone " .. tostring(areaName or z[1])) end
+  end
+end
+
+function DB:GetZoneResolution()
+  local total, resolved = 0, 0
+  for area in pairs(Data.zones) do
+    total = total + 1
+    if self.zoneMap[area] then resolved = resolved + 1 end
+  end
+  return resolved, total
+end
+
+------------------------------------------------------------------------
+-- Giver positions in world coordinates (yards)
+------------------------------------------------------------------------
+
+local function WorldPos(mapID, x, y)
+  local continent, pos = C_Map.GetWorldPosFromMapPos(mapID, CreateVector2D(x, y))
+  if not continent or not pos then return nil end
+  local wx, wy = pos:GetXY()
+  return continent, wx, wy
+end
+DB.WorldPos = WorldPos
+
+-- Entry: { kind, id, continent, x, y, mapID, mapX, mapY, learned }
+function DB:BuildPositions()
+  self.byContinent = {}
+  local learned = DQA.savedDB and DQA.savedDB.learned or {}
+  local function add(e)
+    self.byContinent[e.continent] = self.byContinent[e.continent] or {}
+    table.insert(self.byContinent[e.continent], e)
+  end
+  local function addSpawns(kind, id, spawns)
+    local l = learned[GiverKey(kind, id)]
+    if l and l.continent then
+      add({ kind = kind, id = id, continent = l.continent, x = l.x, y = l.y,
+            mapID = l.mapID, mapX = l.mapX, mapY = l.mapY, learned = true })
+      return
+    end
+    for _, s in ipairs(spawns or {}) do
+      local mapID = self.zoneMap[s[1]]
+      if mapID then
+        local mx, my = s[2] / 100, s[3] / 100
+        local continent, wx, wy = WorldPos(mapID, mx, my)
+        if continent then
+          add({ kind = kind, id = id, continent = continent, x = wx, y = wy,
+                mapID = mapID, mapX = mx, mapY = my })
+        end
+      end
+    end
+  end
+  for id, rec in pairs(Data.npcs) do addSpawns("npc", id, rec.s) end
+  for id, rec in pairs(Data.objects) do addSpawns("object", id, rec.s) end
+  -- Learned givers whose static data had no usable position (e.g. inside Blackrock Mountain).
+  for key, l in pairs(learned) do
+    local kind, id = key:match("^(%a+):(%d+)$")
+    id = tonumber(id)
+    if kind and id and l.continent and self.byGiver[key] then
+      local found = false
+      for _, e in ipairs(self.byContinent[l.continent] or {}) do
+        if e.kind == kind and e.id == id then found = true break end
+      end
+      if not found then
+        add({ kind = kind, id = id, continent = l.continent, x = l.x, y = l.y,
+              mapID = l.mapID, mapX = l.mapX, mapY = l.mapY, learned = true })
+      end
+    end
+  end
+end
+
+function DB:GetGiversOnContinent(continent)
+  return self.byContinent[continent] or {}
+end
+
+-- Nearest known spawn of a giver to a world position (or the first spawn if pos is nil).
+function DB:GetNearestSpawn(kind, id, pos)
+  local best, bestDist
+  for _, list in pairs(self.byContinent) do
+    for _, e in ipairs(list) do
+      if e.kind == kind and e.id == id then
+        local d = (pos and e.continent == pos.continent) and DQA.Utils.Distance(pos.x, pos.y, e.x, e.y) or math.huge
+        if not best or d < bestDist then best, bestDist = e, d end
+      end
+    end
+  end
+  return best, bestDist ~= math.huge and bestDist or nil
+end
+
+-- Store the exact position of a giver (the player is standing next to it).
+function DB:Learn(kind, id, pos)
+  if not DQA.savedDB or not pos or not self:IsGiver(kind, id) then return end
+  local key = GiverKey(kind, id)
+  local old = DQA.savedDB.learned[key]
+  if old and old.continent == pos.continent and DQA.Utils.Distance(old.x, old.y, pos.x, pos.y) < 3 then return end
+  DQA.savedDB.learned[key] = { continent = pos.continent, x = pos.x, y = pos.y,
+                               mapID = pos.mapID, mapX = pos.mapX, mapY = pos.mapY }
+  self:BuildPositions()
+  DQA:Debug("Learned position of " .. self:GetGiverName(kind, id))
+end
+
+function DB:ForgetLearned()
+  if DQA.savedDB then DQA.savedDB.learned = {} end
+  self:BuildPositions()
+end
+
+-- Where to pick up a quest: nearest giver entry and its zone text.
+function DB:GetPickupInfo(questID, pos)
+  local q = Data.quests[questID]
+  if not q then return nil end
+  local best, bestDist, bestKind, bestID
+  for _, kindList in ipairs({ { "npc", q.g }, { "object", q.o } }) do
+    for _, id in ipairs(kindList[2] or {}) do
+      local e, d = self:GetNearestSpawn(kindList[1], id, pos)
+      local better = not bestKind
+        or (e and not best)
+        or (e and best and d and (not bestDist or d < bestDist))
+      if better then
+        best, bestDist, bestKind, bestID = e, d, kindList[1], id
+      end
+    end
+  end
+  if not bestKind then return nil end
+  local zoneText
+  if best and best.mapID then
+    local info = C_Map.GetMapInfo(best.mapID)
+    zoneText = info and info.name
+  end
+  return { kind = bestKind, id = bestID, entry = best, distance = bestDist,
+           zoneText = zoneText or "inside the dungeon / Blackrock Mountain" }
+end
