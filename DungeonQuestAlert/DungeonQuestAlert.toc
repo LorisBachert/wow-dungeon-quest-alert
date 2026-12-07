@@ -11,6 +11,7 @@
 
 Data\QuestData.lua
 Data\ChainData.lua
+Data\TravelData.lua
 Core.lua
 Utils.lua
 Database.lua
