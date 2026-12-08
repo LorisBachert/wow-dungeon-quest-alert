@@ -318,7 +318,7 @@ function Config:CreateWindow()
   local close = K.Button(f, "Close", 90, 24, function() f:Hide() end, "Close", "Close the options window.")
   close:SetPoint("BOTTOMRIGHT", -16, 14)
   -- The options window is DIALOG strata: close it so the Overview is not hidden behind it.
-  local overview = K.Button(f, "Dungeon Overview", 140, 24, function() f:Hide(); DQA.Overview:Show() end,
+  local overview = K.Button(f, "Dungeon Overview", 140, 24, function() f:Hide(); DQA.MainWindow:Show("dungeons") end,
     "Dungeon Overview", "Open the list of all dungeons and their quests.")
   overview:SetPoint("RIGHT", close, "LEFT", -8, 0)
 
@@ -370,7 +370,7 @@ function Config:RegisterSettingsPanel()
   local opt = K.Button(panel, "Open Options", 160, 24, function() Config:ToggleWindow() end,
     "Open Options", "Open the DungeonQuestAlert options window.")
   opt:SetPoint("TOPLEFT", desc, "BOTTOMLEFT", 0, -16)
-  local ov = K.Button(panel, "Dungeon Overview", 160, 24, function() DQA.Overview:Show() end,
+  local ov = K.Button(panel, "Dungeon Overview", 160, 24, function() DQA.MainWindow:Show() end,
     "Dungeon Overview", "Open the list of all dungeons and their quests.")
   ov:SetPoint("LEFT", opt, "RIGHT", 8, 0)
   local category = Settings.RegisterCanvasLayoutCategory(panel, "DungeonQuestAlert")
@@ -387,6 +387,6 @@ function DungeonQuestAlert_OnAddonCompartmentClick(_, button)
   if button == "RightButton" then
     Config:ToggleWindow()
   else
-    DQA.Overview:Toggle()
+    DQA.MainWindow:Toggle()
   end
 end

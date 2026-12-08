@@ -177,8 +177,7 @@ local function Send(msg)
 end
 
 local function RefreshOverview()
-  local OV = DQA.Overview
-  if OV and OV.frame and OV.frame:IsShown() then OV:Refresh() end
+  if DQA.MainWindow then DQA.MainWindow:Refresh() end
 end
 
 ------------------------------------------------------------------------

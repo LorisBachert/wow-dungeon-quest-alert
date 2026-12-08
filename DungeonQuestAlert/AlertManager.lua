@@ -38,7 +38,7 @@ end
 --   The Defias Brotherhood (level 22)
 --   from Gryan Stoutmantle - about 15 m (north)
 --   The Deadmines
---   [pin] [Plan Route] [Overview]
+--   [pin] [Plan route] [Show]
 ------------------------------------------------------------------------
 
 local POPUP_WIDTH = 400
@@ -144,11 +144,11 @@ function Alert:CreatePopup()
   route:SetPoint("LEFT", pin, "RIGHT", 8, 0)
   f.route = route
 
-  local overview = UIKit.Button(f, "Overview", 90, 22, function()
+  local overview = UIKit.Button(f, "Show", 90, 22, function()
     local area = Alert:FirstDungeon()
     Alert:HidePopup()
-    DQA.Overview:Show(area)
-  end, "Dungeon Overview", "Open the Dungeon Overview with this dungeon selected.")
+    DQA.MainWindow:Show("dungeons", area)
+  end, "Show", "Open Dungeon Quests on the Dungeons tab with this dungeon selected.")
   overview:SetPoint("LEFT", route, "RIGHT", 6, 0)
   f.overview = overview
 

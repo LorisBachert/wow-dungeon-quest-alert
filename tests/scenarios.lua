@@ -229,14 +229,14 @@ do
   if UI.frame then UI.frame:Hide() end
   ok, err = pcall(function()
     DQA.AlertManager:ShowTest()
-    if DQA.Overview.frame then DQA.Overview.frame:Hide() end
-    DQA.Overview.selected = nil
+    DQA.MainWindow:Hide()
+    DQA.DungeonsPage.selected = nil
     local b = DQA.AlertManager.popup.overview
     b._scripts.OnClick(b)
   end)
-  check("16d popup Overview button opens the overview on the entry's dungeon",
-    ok and DQA.Overview.frame and DQA.Overview.frame:IsShown() and DQA.Overview.selected == 1581, err)
-  DQA.Overview:Create():Hide()
+  check("16d (D2) popup Show button opens the Dungeons tab on the entry's dungeon",
+    ok and DQA.DungeonsPage:IsShown() and DQA.DungeonsPage.selected == 1581, err)
+  DQA.MainWindow:Hide()
   DQA.AlertManager:HidePopup()
 end
 
@@ -258,20 +258,20 @@ DQA.QuestTracker:Changed()
 s = DQA.QuestTracker:GetDungeonSummary(1581)
 check("17 Deadmines COMPLETED when all quests are done", s.state == QS.COMPLETED, s.state)
 MOCK.player.level = 20; DQA.QuestTracker:RefreshPlayer()
-DQA.Overview:Show()
-check("17 overview window renders", DQA.Overview.frame:IsShown() and not chatHas("Internal error"))
-check("17 overview summary line", DQA.Overview.frame.summary._text:find("ready", 1, true) ~= nil)
-DQA.Overview.selected = 1581; DQA.Overview:Refresh()
-local detailName = DQA.Overview.frame.detailName or {}
+DQA.DungeonsPage:Show()
+check("17 overview window renders", DQA.DungeonsPage:IsShown() and not chatHas("Internal error"))
+check("17 overview summary line", DQA.DungeonsPage.frame.summary._text:find("ready", 1, true) ~= nil)
+DQA.DungeonsPage.selected = 1581; DQA.DungeonsPage:Refresh()
+local detailName = DQA.DungeonsPage.frame.detailName or {}
 check("17 overview detail renders the selected dungeon", (detailName._text or ""):find("The Deadmines", 1, true), detailName._text)
 local function ovLine(text)
-  for _, l in ipairs(DQA.Overview.frame.lines) do
+  for _, l in ipairs(DQA.DungeonsPage.frame.lines) do
     if l._shown ~= false and l.title._text and l.title._text:find(text, 1, true) then return l end
   end
 end
-check("17 Plan Route disabled for a completed dungeon", not DQA.Overview.frame.routeBtn:IsEnabled())
+check("17 Plan Route disabled for a completed dungeon", not DQA.DungeonsPage.frame.routeBtn:IsEnabled())
 check("17 Completed section collapsed by default", ovLine("Completed (5)") ~= nil and ovLine("The Defias Brotherhood") == nil,
-  (function() local t = {} for _, l in ipairs(DQA.Overview.frame.lines) do if l._shown ~= false then t[#t + 1] = l.title._text end end
+  (function() local t = {} for _, l in ipairs(DQA.DungeonsPage.frame.lines) do if l._shown ~= false then t[#t + 1] = l.title._text end end
   return table.concat(t, " // ") end)())
 do
   local h = ovLine("Completed (5)")
@@ -284,22 +284,22 @@ end
 for _, id in ipairs({ 166, 167, 168, 214, 2040, 2041 }) do MOCK.completed[id] = nil end
 DQA.QuestTracker:Changed()
 do
-  local OV = DQA.Overview
-  OV.frame:Hide(); OV.selected = nil
+  local OV = DQA.DungeonsPage
+  DQA.MainWindow:Hide(); OV.selected = nil
   OV:Show()
   local sel = OV.selected
   local ss = sel and DQA.QuestTracker:GetDungeonSummary(sel)
   check("17 auto-select picks an in-range Ready/Open dungeon",
     ss and ss.inRange and (ss.state == QS.READY or ss.state == QS.OPEN), tostring(sel))
   check("17 Plan Route enabled for an open dungeon", OV.frame.routeBtn:IsEnabled())
-  OV.selected = 1581; OV:Refresh(); OV.frame:Hide(); OV:Show()
+  OV.selected = 1581; OV:Refresh(); DQA.MainWindow:Hide(); OV:Show()
   check("17 reopening keeps the last selected dungeon", OV.selected == 1581, tostring(OV.selected))
-  OV.frame:Hide(); OV:Show(717)
+  DQA.MainWindow:Hide(); OV:Show(717)
   check("17 Show(area) selects that dungeon", OV.selected == 717, tostring(OV.selected))
   OV:Show(2437)   -- Ragefire Chasm: Horde only, nothing for this Alliance character
   check("17 empty state for a dungeon without quests for the character", OV.selected == 2437
     and ovLine("No quests for your character in this dungeon.") ~= nil and not OV.frame.routeBtn:IsEnabled())
-  OV.frame:Hide()
+  DQA.MainWindow:Hide()
 end
 
 -- 18. Slash commands -----------------------------------------------------------------
@@ -348,18 +348,18 @@ do
 end
 
 do
-  local Config, OV = DQA.Config, DQA.Overview
-  Config.window:Show(); OV:Create():Hide()
+  local Config, OV = DQA.Config, DQA.DungeonsPage
+  Config.window:Show(); DQA.MainWindow:Hide()
   local b = Config.window.overviewButton
   if b then b._scripts.OnClick(b) end
   check("19 options 'Dungeon Overview' closes the options and opens the overview", b and not Config.window:IsShown()
-    and OV.frame:IsShown())
-  OV.frame:Hide()
+    and OV:IsShown())
+  DQA.MainWindow:Hide()
 end
 
 -- 20. Minimap button ---------------------------------------------------------------------
 do
-  local MB, OV, Config = DQA.MinimapButton, DQA.Overview, DQA.Config
+  local MB, OV, Config = DQA.MinimapButton, DQA.DungeonsPage, DQA.Config
   local b = MB and MB.button
   local mm = DQA.settings.minimap
   check("20 minimap settings default", type(mm) == "table" and mm.hide == false and mm.angle == 215
@@ -370,11 +370,11 @@ do
     return ok, err
   end
   if b then
-    OV:Create():Hide()
+    DQA.MainWindow:Hide()
     click("LeftButton")
-    check("20 left-click opens the overview", OV.frame:IsShown())
+    check("20 left-click opens the overview", OV:IsShown())
     click("LeftButton")
-    check("20 left-click again closes the overview", not OV.frame:IsShown())
+    check("20 left-click again closes the overview", not OV:IsShown())
     Config:CreateWindow():Hide()
     click("RightButton")
     check("20 right-click opens the options", Config.window:IsShown())
@@ -388,10 +388,10 @@ do
     check("20 shift-left-click reopens the last route", ok and UI.frame and UI.frame:IsShown() and UI.route and UI.route.area == 1581, err)
     if UI.frame then UI.frame:Hide() end
     UI.area = nil
-    OV.frame:Hide()
+    DQA.MainWindow:Hide()
     click("LeftButton")
-    check("20 shift-left-click without a route opens the overview", OV.frame:IsShown())
-    OV.frame:Hide()
+    check("20 shift-left-click without a route opens the overview", OV:IsShown())
+    DQA.MainWindow:Hide()
     MOCK.shift = false
 
     local ok2 = pcall(function() b._scripts.OnEnter(b) end)
@@ -447,7 +447,7 @@ end
 
 -- 22. Hidden dungeons (per character: no alerts, not in the Overview, not added to routes) ----------
 do
-  local QT, OV = DQA.QuestTracker, DQA.Overview
+  local QT, OV = DQA.QuestTracker, DQA.DungeonsPage
   local DM = 1581   -- The Deadmines (Gryan Stoutmantle, Scout Riell)
   MOCK.completed[155] = true
   DQA.settings.radiusMeters = 20
@@ -487,7 +487,7 @@ do
   SlashCmdList.DUNGEONQUESTALERT("unhide deadmines")
   check("22 /dqa unhide <dungeon>", not QT:IsDungeonHidden(DM) and not chatHas("Internal error"))
   DQA.settings.ovShowHidden = false
-  OV.frame:Hide()
+  DQA.MainWindow:Hide()
   fresh()
 end
 

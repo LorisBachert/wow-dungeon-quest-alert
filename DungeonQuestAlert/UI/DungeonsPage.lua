@@ -1,10 +1,10 @@
 --[[
-  DungeonQuestAlert - Overview.lua
-  Dungeon Overview window ("Dungeon Quests"):
+  DungeonQuestAlert - UI/DungeonsPage.lua
+  Dungeons tab of the main window: all dungeons (left) and the selected dungeon's quests (right).
 
     Level 20 - 2 ready - 5 open - 3 completed   [ ] Show hidden (1)  [ ] Only my level range  [x] Show completed  [?]
     +- dungeons ---------------+ +- details ------------------------------------------------+
-    | (icon) The Deadmines 17-26| | The Deadmines                       [Hide] [Plan Route] |
+    | (icon) The Deadmines 17-26| | The Deadmines             [Plan route] [Turn in] [...]  |
     |   [=====-------]          | | Level 17-26 (your level range) - Open                   |
     | (icon) Wailing Caverns ...| | 2 to pick up - 1 in your log - 3 completed               |
     |                           | |----------------------------------------------------------|
@@ -15,21 +15,22 @@
     |                           | | [+] Completed (3)            (collapsed by default)      |
     +---------------------------+ +----------------------------------------------------------+
 
+  "..." opens a small menu: Hide / Unhide (this character) and Check party.
   "Ready" = dungeon in your level range, not completed, and every quest you can currently
   obtain for it is already in your quest log. Ready dungeons are highlighted.
 
-  Hidden dungeons (per character, QuestTracker:SetDungeonHidden; right-click a row or the Hide button):
+  Hidden dungeons (per character, QuestTracker:SetDungeonHidden; right-click a row or the menu):
   not listed unless "Show hidden" is on (then greyed with "(hidden)"), not counted in the summary,
   no alerts, never added to a route as an "other dungeon".
 ]]
 
 local _, ns = ...
 local DQA = ns
-local Overview = DQA:RegisterModule("Overview", {})
+local Overview = DQA:RegisterModule("DungeonsPage", {})
 
 local ROW_HEIGHT = 30
 local LIST_WIDTH = 280
-local WIDTH, HEIGHT = 800, 560
+local WIDTH = 780   -- page width inside the main window
 local DETAIL_TOP = 74      -- height of the fixed detail header block
 
 local ICONS = {
@@ -78,19 +79,18 @@ local function LegendLines()
   }
 end
 
-function Overview:Create()
-  if self.frame then return self.frame end
+-- Builds the page into the main window's content frame (MainWindow sets self.frame = parent first).
+function Overview:Build(parent)
   local K = UIKit()
-  local f = K.Window("DungeonQuestAlertOverview", "Dungeon Quests", WIDTH, HEIGHT)
-  f:SetScript("OnShow", function() Overview:Refresh() end)
+  local f = parent
 
   -- Header: summary line, filters and the legend button
   local summary = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-  summary:SetPoint("TOPLEFT", 18, -36)
+  summary:SetPoint("TOPLEFT", 6, -6)
   f.summary = summary
 
   local help = K.Button(f, "?", 24, 22, nil, "Legend", LegendLines())
-  help:SetPoint("TOPRIGHT", -14, -30)
+  help:SetPoint("TOPRIGHT", -2, 0)
   f.help = help
 
   local function filter(label, key, tip)
@@ -116,8 +116,8 @@ function Overview:Create()
 
   -- Left: dungeon list
   local left = K.Panel(f)
-  left:SetPoint("TOPLEFT", 12, -60)
-  left:SetPoint("BOTTOMLEFT", 12, 12)
+  left:SetPoint("TOPLEFT", 0, -28)
+  left:SetPoint("BOTTOMLEFT", 0, 0)
   left:SetWidth(LIST_WIDTH)
   local listScroll, list = K.CreateScroll(left)
   listScroll:SetPoint("TOPLEFT", 6, -6)
@@ -129,12 +129,12 @@ function Overview:Create()
   -- Right: detail header block (fixed) and the scrolling quest sections
   local right = K.Panel(f)
   right:SetPoint("TOPLEFT", left, "TOPRIGHT", 8, 0)
-  right:SetPoint("BOTTOMRIGHT", -12, 12)
+  right:SetPoint("BOTTOMRIGHT", 0, 0)
   f.right = right
 
   local name = right:CreateFontString(nil, "OVERLAY", "GameFontHighlightLarge")
   name:SetPoint("TOPLEFT", 14, -12)
-  name:SetPoint("RIGHT", -302, 0)
+  name:SetPoint("RIGHT", -262, 0)
   name:SetJustifyH("LEFT")
   name:SetWordWrap(false)
   f.detailName = name
@@ -151,13 +151,30 @@ function Overview:Create()
   counts:SetJustifyH("LEFT")
   f.detailCounts = counts
 
-  local routeBtn = K.Button(right, "Plan Route", 120, 26, function()
+  local more = K.Button(right, "...", 30, 26, function() Overview:ToggleMenu() end, "More",
+    "Hide this dungeon or check your party.")
+  more:SetPoint("TOPRIGHT", -12, -10)
+  f.moreBtn = more
+
+  local turnInBtn = K.Button(right, "Turn in", 80, 26, function()
+    if Overview.selected then DQA.RouteUI:Open(Overview.selected, true) end
+  end, "Turn in")
+  turnInBtn:SetPoint("RIGHT", more, "LEFT", -6, 0)
+  f.turnInBtn = turnInBtn
+
+  local routeBtn = K.Button(right, "Plan route", 120, 26, function()
     if Overview.selected then DQA.RouteUI:Open(Overview.selected) end
-  end, "Plan Route")
-  routeBtn:SetPoint("TOPRIGHT", -12, -10)
+  end, "Plan route")
+  routeBtn:SetPoint("RIGHT", turnInBtn, "LEFT", -6, 0)
   f.routeBtn = routeBtn
 
-  local hideBtn = K.Button(right, "Hide", 70, 26, function()
+  -- "..." menu: Hide / Unhide, Check party
+  local menu = K.Panel(right)
+  menu:SetSize(150, 66)
+  menu:SetPoint("TOPRIGHT", more, "BOTTOMRIGHT", 0, -2)
+  menu:SetFrameLevel((right:GetFrameLevel() or 1) + 10)
+  local hideBtn = K.Button(menu, "Hide", 134, 24, function()
+    menu:Hide()
     local area = Overview.selected
     if area then DQA.QuestTracker:SetDungeonHidden(area, not DQA.QuestTracker:IsDungeonHidden(area)) end
   end, "Hide dungeon", function()
@@ -169,14 +186,16 @@ function Overview:Create()
     return "Hide this dungeon for this character: it is no longer listed, its quest givers no longer " ..
       "alert, and routes never add it. \"Show hidden\" lists it again."
   end)
-  hideBtn:SetPoint("RIGHT", routeBtn, "LEFT", -6, 0)
+  hideBtn:SetPoint("TOP", 0, -8)
   f.hideBtn = hideBtn
-
-  local turnInBtn = K.Button(right, "Turn in", 80, 26, function()
-    if Overview.selected then DQA.RouteUI:Open(Overview.selected, true) end
-  end, "Turn in")
-  turnInBtn:SetPoint("RIGHT", hideBtn, "LEFT", -6, 0)
-  f.turnInBtn = turnInBtn
+  local partyBtn = K.Button(menu, "Check party", 134, 24, function()
+    menu:Hide()
+    if Overview.selected then DQA.MainWindow:Show("party", Overview.selected) end
+  end, "Check party", "Open the Party tab for this dungeon: which of its quests your group members have.")
+  partyBtn:SetPoint("TOP", hideBtn, "BOTTOM", 0, -2)
+  f.partyBtn = partyBtn
+  menu:Hide()
+  f.menu = menu
 
   local divider = K.Divider(right)
   divider:SetPoint("TOPLEFT", 10, -DETAIL_TOP + 4)
@@ -191,11 +210,12 @@ function Overview:Create()
   f.detailList = K.NewList(detail, { subIndent = 14 })
   f.lines = f.detailList.lines
 
-  self.frame = f
-  DQA.QuestTracker:OnChange(function()
-    if Overview.frame and Overview.frame:IsShown() then Overview:Refresh() end
-  end)
   return f
+end
+
+function Overview:ToggleMenu()
+  local m = self.frame and self.frame.menu
+  if m then m:SetShown(not m:IsShown()) end
 end
 
 ------------------------------------------------------------------------
@@ -608,17 +628,26 @@ function Overview:Refresh()
   end
 end
 
--- Opens the window; area (optional) selects that dungeon.
-function Overview:Show(area)
-  local f = self:Create()
+-- Main window tab hook: arg (optional) selects that dungeon.
+function Overview:OnShow(area)
   if area then
     self.selected, self.requested = area, area
     self.scrollToSelected = true
   end
-  if f:IsShown() then self:Refresh() else f:Show() end
+  if self.frame and self.frame.menu then self.frame.menu:Hide() end
 end
 
-function Overview:Toggle()
-  local f = self:Create()
-  f:SetShown(not f:IsShown())
+-- Opens the main window on this tab; area (optional) selects that dungeon.
+function Overview:Show(area)
+  DQA.MainWindow:Show("dungeons", area)
 end
+
+function Overview:IsShown()
+  return DQA.MainWindow:IsShown() and DQA.MainWindow.current == "dungeons"
+end
+
+function Overview:OnInitialize()
+  DQA.QuestTracker:OnChange(function() DQA.MainWindow:Refresh("dungeons") end)
+end
+
+DQA.MainWindow:AddPage("dungeons", "Dungeons", Overview)

@@ -114,7 +114,7 @@ end
 
 local HELP = {
   "/dqa - open the options window",
-  "/dqa dungeons - open the Dungeon Overview",
+  "/dqa dungeons - open the Dungeons tab",
   "/dqa minimap [on|off] - show or hide the minimap button",
   "/dqa on | off - enable or disable the addon",
   "/dqa popup [on|off] - toggle the popup",
@@ -184,7 +184,7 @@ local function HandleSlash(msg)
   if cmd == "" or cmd == "config" or cmd == "options" then
     Config:ToggleWindow()
   elseif cmd == "dungeons" or cmd == "overview" or cmd == "ui" then
-    DQA.Overview:Toggle()
+    DQA.MainWindow:Show("dungeons")
   elseif cmd == "help" or cmd == "?" then
     DQA:Print("Commands:")
     for _, line in ipairs(HELP) do DEFAULT_CHAT_FRAME:AddMessage("  |cffffff00" .. line .. "|r") end
@@ -226,9 +226,9 @@ local function HandleSlash(msg)
     DQA:Print("Minimap button " .. OnOff(MB:IsVisible()))
   elseif cmd == "party" then
     local area, matches
-    if arg == "" then area = DQA.Overview.selected else area, matches = FindDungeon(arg) end
+    if arg == "" then area = DQA.DungeonsPage.selected else area, matches = FindDungeon(arg) end
     if area then
-      DQA.Overview:Show(area)
+      DQA.DungeonsPage:Show(area)
       local ok, err = DQA.PartyCheck:Request(area)
       if not ok then DQA:Print(DQA.PartyCheck.ERROR_TEXT[err] or err) end
     elseif matches and #matches > 1 then

@@ -1034,9 +1034,9 @@ do
   SlashCmdList.DUNGEONQUESTALERT("route")
   check("U18b usage without a name", chat("Usage") and not UI.frame:IsShown())
 
-  DQA.Overview:Show()
-  DQA.Overview.selected = 1581; DQA.Overview:Refresh()
-  local rb = DQA.Overview.frame.routeBtn
+  DQA.DungeonsPage:Show()
+  DQA.DungeonsPage.selected = 1581; DQA.DungeonsPage:Refresh()
+  local rb = DQA.DungeonsPage.frame.routeBtn
   check("U19 overview has a Route button", rb ~= nil)
   if rb then rb._scripts.OnClick(rb) end
   check("U20 Route button opens the selected dungeon", UI.route and UI.route.area == 1581 and UI.frame:IsShown())
@@ -1501,7 +1501,7 @@ do
   QT:SetDungeonHidden(1581, false)
 
   -- Overview button and slash command
-  local OV = DQA.Overview
+  local OV = DQA.DungeonsPage
   OV:Show(1581)
   local b = OV.frame.turnInBtn
   check("X7 Overview Turn in button enabled with a ready quest", b ~= nil and b:IsEnabled())
@@ -1513,7 +1513,7 @@ do
   OV:Refresh()
   check("X7c Turn in button disabled when nothing is ready", b ~= nil and not b:IsEnabled()
     and tostring(b.tooltipText):find("ready", 1, true) ~= nil, b and tostring(b.tooltipText))
-  OV.frame:Hide()
+  DQA.MainWindow:Hide()
   MOCK.Reset()
   SlashCmdList.DUNGEONQUESTALERT("turnin deadmines")
   check("X8 /dqa turnin with nothing ready explains", UI.route == nil
@@ -1682,7 +1682,7 @@ do
     PC.results, PC.lastRequest = {}, {}
 
     -- Z: Overview Party section and /dqa party
-    local OV = DQA.Overview
+    local OV = DQA.DungeonsPage
     PC.results, PC.lastRequest = {}, {}
     MOCK.party, MOCK.sent, MOCK.unitQuests = { "Sam", "Alex" }, {}, { Alex = { [166] = true } }
     OV:Show(1581)
@@ -1721,7 +1721,7 @@ do
     SlashCmdList.DUNGEONQUESTALERT("party deadmines")
     check("Z5 /dqa party <dungeon> requests and selects it", #MOCK.sent == 1 and OV.selected == 1581
       and MOCK.sent[1].msg:find("^1|R|1581|") ~= nil)
-    OV.frame:Hide()
+    DQA.MainWindow:Hide()
     PC.results, PC.lastRequest = {}, {}
 
     MOCK.party, MOCK.sent, MOCK.unitQuests = {}, {}, {}
@@ -1786,6 +1786,28 @@ do
     MW.pages.route = nil
     S.mainTab, S.introSeen = saveTab, saveIntro
   end
+end
+
+-- Dungeons page ----------------------------------------------------------------------------------------
+do
+  local MW, DP = DQA.MainWindow, DQA.DungeonsPage
+  local saveIntro = DQA.settings.introSeen
+  DQA.settings.introSeen = true
+  check("D3 the old Overview module is gone", DQA.Overview == nil and DP ~= nil)
+  MW:Show("dungeons", 1581)
+  local f = DP.frame
+  check("D0 Dungeons tab shows the selected dungeon", MW.current == "dungeons" and DP.selected == 1581
+    and f.detailName:GetText() == "The Deadmines")
+  check("D0b header buttons: Plan route, Turn in, ...", f.routeBtn:GetText() == "Plan route"
+    and f.turnInBtn:GetText() == "Turn in" and f.moreBtn:GetText() == "...")
+  f.moreBtn._scripts.OnClick(f.moreBtn)
+  check("D1a ... opens the menu with Hide and Check party", f.menu:IsShown() and f.hideBtn:GetText() == "Hide"
+    and f.partyBtn:GetText() == "Check party")
+  f.partyBtn._scripts.OnClick(f.partyBtn)
+  check("D1 menu Check party opens the Party tab", MW.current == "party" and not f.menu:IsShown())
+  -- D2: the alert popup's Show button
+  MW:Hide()
+  DQA.settings.introSeen = saveIntro
 end
 
 -- Route controller without frames ---------------------------------------------------------------------
