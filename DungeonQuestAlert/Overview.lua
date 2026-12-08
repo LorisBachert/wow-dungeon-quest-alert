@@ -474,7 +474,7 @@ function Overview:RenderParty(area, questTitle)
     list:Add(22, K.Paint("ready", res and "Check party again" or "Check party"), { indent = 8,
       onClick = function()
         local ok, err = PC:Request(area)
-        if not ok then DQA:Print(err == "not in a group" and "Join a party first." or "Addon messages are not available.") end
+        if not ok then DQA:Print(DQA.PartyCheck.ERROR_TEXT[err] or err) end
       end,
       tooltipTitle = "Check party",
       tooltipText = "Asks your party members which quests of this dungeon they have. Members with " ..

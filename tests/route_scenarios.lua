@@ -1659,6 +1659,28 @@ do
     for _, qid in ipairs(saveQ) do DQA.Data.quests[qid] = nil end
     DQA.Database.byDungeon[4242] = nil
 
+    -- Y12 a quick second check for another dungeon is still answered (rate limit per dungeon)
+    PC.results, PC.lastRequest = {}, {}
+    MOCK.party, MOCK.sent = { "Sam" }, {}
+    fire("1|R|1581|aa", "Sam")
+    fire("1|R|718|bb", "Sam")
+    check("Y12 requests for two dungeons within 2 s are both answered", #MOCK.sent == 2, #MOCK.sent)
+    -- Y12b the requester does not ask again for a dungeon while the answers are pending
+    MOCK.sent = {}
+    local ok1 = PC:Request(1581)
+    local ok2, err2 = PC:Request(1581)
+    check("Y12b second check while pending is refused", ok1 == true and ok2 == false and err2 == "pending"
+      and #MOCK.sent == 1)
+    -- Y13 secret values are ignored without an error
+    local saveSecret = issecretvalue
+    issecretvalue = function(v) return v == "SECRET" or v == "Sam-SecretRealm" end
+    MOCK.sent, PC.lastRequest = {}, {}
+    local okS = pcall(fire, "1|R|1581|cc", "Sam-SecretRealm")
+    local okM = pcall(fire, "SECRET", "Sam")
+    issecretvalue = saveSecret
+    check("Y13 secret sender / message ignored", okS and okM and #MOCK.sent == 0)
+    PC.results, PC.lastRequest = {}, {}
+
     -- Z: Overview Party section and /dqa party
     local OV = DQA.Overview
     PC.results, PC.lastRequest = {}, {}

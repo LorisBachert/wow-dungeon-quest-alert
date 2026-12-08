@@ -21,8 +21,13 @@ local PC = DQA:RegisterModule("PartyCheck", {})
 PC.PREFIX = "DQAP"
 PC.TIMEOUT = 2
 PC.MAX_LEN = 250
+PC.ERROR_TEXT = {
+  ["not in a group"] = "Join a party first.",
+  ["no addon messages"] = "Addon messages are not available.",
+  pending = "Still waiting for your party's answers - try again in a moment.",
+}
 PC.results = {}       -- [area] = { area, nonce, pending, players = { [name] = { unit, codes, level, addon } } }
-PC.lastRequest = {}   -- [sender] = time of the last answered request
+PC.lastRequest = {}   -- [sender .. ":" .. area] = time of the last answered request
 
 PC.CODES = {
   AVAILABLE = "A", ACCEPTED = "Q", READY = "R", COMPLETED = "C", PREREQ = "P", LEVEL = "L",
@@ -148,7 +153,7 @@ function PC:Members()
   local me = UnitName and UnitName("player")
   for i = 1, raid and n or (n - 1) do
     local unit = (raid and "raid" or "party") .. i
-    local name = UnitName(unit)
+    local name = DQA.Utils.Readable(UnitName(unit))
     if name and name ~= me then out[#out + 1] = { name = name, unit = unit } end
   end
   return out
@@ -179,9 +184,11 @@ end
 ------------------------------------------------------------------------
 -- Requests
 
--- Asks the group; returns true or false plus "not in a group" / "no addon messages".
+-- Asks the group; returns true or false plus "not in a group" / "no addon messages" / "pending"
+-- (a check for this dungeon is still waiting for answers).
 function PC:Request(area)
   if not CanSend() then return false, "no addon messages" end
+  if self.results[area] and self.results[area].pending then return false, "pending" end
   local members = self:Members()
   if #members == 0 then return false, "not in a group" end
   nonceCounter = nonceCounter + 1
@@ -227,16 +234,19 @@ function PC:Finish(area, nonce)
 end
 
 function PC:OnAddonMessage(_, prefix, msg, _, sender)
-  if prefix ~= self.PREFIX then return end
+  local U = DQA.Utils
+  prefix, msg, sender = U.Readable(prefix), U.Readable(msg), U.Readable(sender)
+  if prefix ~= self.PREFIX or not msg then return end
   local name = StripRealm(sender)
   if not name or name == (UnitName and UnitName("player")) or not IsMember(name) then return end
   local d = self:Decode(msg)
   if not d then return end
   if d.kind == "R" then
     local now = GetTime and GetTime() or 0
-    local last = self.lastRequest[name]
+    local key = name .. ":" .. d.area
+    local last = self.lastRequest[key]
     if last and now - last < self.TIMEOUT then return end
-    self.lastRequest[name] = now
+    self.lastRequest[key] = now
     for _, m in ipairs(self:EncodeReply(d.area, d.nonce, UnitLevel and UnitLevel("player"))) do Send(m) end
     return
   end

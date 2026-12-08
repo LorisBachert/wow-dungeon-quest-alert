@@ -230,7 +230,7 @@ local function HandleSlash(msg)
     if area then
       DQA.Overview:Show(area)
       local ok, err = DQA.PartyCheck:Request(area)
-      if not ok then DQA:Print(err == "not in a group" and "Join a party first." or "Addon messages are not available.") end
+      if not ok then DQA:Print(DQA.PartyCheck.ERROR_TEXT[err] or err) end
     elseif matches and #matches > 1 then
       DQA:Print("Ambiguous dungeon name: " .. table.concat(matches, ", "))
     else
