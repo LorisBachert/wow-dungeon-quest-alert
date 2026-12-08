@@ -47,7 +47,12 @@ FrameMT.__index = function(t, k)
   return function() return nil end
 end
 function FrameMT.Show(self) self._shown = true; local s = self._scripts.OnShow if s then s(self) end end
-function FrameMT.Hide(self) self._shown = false end
+function FrameMT.Hide(self)
+  local was = self._shown
+  self._shown = false
+  local s = self._scripts.OnHide
+  if was and s then s(self) end
+end
 function FrameMT.SetShown(self, v) if v then self:Show() else self:Hide() end end
 function FrameMT.IsShown(self) return self._shown == true end
 function FrameMT.IsVisible(self) return self._shown == true end

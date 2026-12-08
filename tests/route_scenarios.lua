@@ -774,7 +774,7 @@ do
     for _, t in ipairs(lineTexts()) do if t:find(text, 1, true) then return true end end
     return false
   end
-  local function close() UI.frame:Hide(); UI.frame._scripts.OnHide(UI.frame) end
+  local function close() UI.frame:Hide() end
   MOCK.player = { faction = "Alliance", classID = 1, level = 20, mapID = 1436, x = 0.55, y = 0.45 }
   MOCK.completed, MOCK.onQuest, MOCK.questComplete = {}, {}, {}
   S.routeOthers = false
@@ -1156,6 +1156,92 @@ do
   TomTom = nil
   check("T7 not available without TomTom; Set/Clear safe", U.TomTom ~= nil
     and U.TomTom.Available() == false and U.TomTom.Set(p1, "x") == false and pcall(U.TomTom.Clear))
+end
+
+-- Mini tracker and TomTom navigation --------------------------------------------------------------
+do
+  local UI, Planner, S = DQA.RouteUI, DQA.Planner, DQA.settings
+  local savePlayer = MOCK.player
+  MOCK.player = { faction = "Alliance", classID = 1, level = 20, mapID = 1436, x = 0.55, y = 0.45 }
+  MOCK.completed, MOCK.onQuest, MOCK.questComplete = {}, {}, {}
+  S.routeOthers, S.routeAutoPin = false, true
+  DQA.QuestTracker:Changed()
+  local adds, removes, n = {}, {}, 0
+  TomTom = {
+    AddWaypoint = function(self, m, x, y, o) n = n + 1; local uid = { id = n }
+      table.insert(adds, { m = m, x = x, y = y, o = o, uid = uid }); return uid end,
+    RemoveWaypoint = function(self, uid) table.insert(removes, uid) end,
+  }
+  -- mark the current step done until the new current step has a position; returns its index
+  local function advanceToPositioned(r)
+    for _ = 1, #r.steps do
+      local cur = Planner:CurrentIndex(r)
+      if not cur then return nil end
+      r.steps[cur].done = true
+      UI:Refresh()
+      local nxt = Planner:CurrentIndex(r)
+      if nxt and r.steps[nxt].pos and r.steps[nxt].pos.mapID then return nxt end
+    end
+  end
+
+  SlashCmdList.DUNGEONQUESTALERT("route deadmines")
+  local r = UI.route
+  check("M0 route opened", r ~= nil and UI.frame:IsShown())
+  if r then
+    UI:Collapse()
+    check("M1 collapse: mini shown, full hidden", UI.mini and UI.mini:IsShown() and not UI.frame:IsShown()
+      and UI.mode == "mini")
+    check("M3 route still active after collapse", Planner.active == r and UI.route == r)
+    local cur = Planner:CurrentIndex(r)
+    local mt = UI.mini and UI.mini.text._text or ""
+    local mp = UI.mini and UI.mini.progress._text or ""
+    check("M2 mini shows the current step", cur and mt:find(r.steps[cur].text, 1, true) ~= nil
+      and mp:find("^Step " .. cur .. " of " .. #r.steps) ~= nil, mt .. " | " .. mp)
+    r.steps[cur].done = true
+    UI:Refresh()
+    local cur2 = Planner:CurrentIndex(r)
+    mp = UI.mini and UI.mini.progress._text or ""
+    check("M4 mini follows progress", cur2 and mp:find("^Step " .. cur2 .. " ") ~= nil, mp)
+
+    SlashCmdList.DUNGEONQUESTALERT("route deadmines")
+    r = UI.route
+    check("M7 reopen in mini mode shows only the mini tracker", UI.mini:IsShown() and not UI.frame:IsShown())
+    UI.mini:Hide()
+    check("M6 hiding the mini frame (UI hidden) keeps the route", Planner.active == r and UI.route == r)
+    UI.mini:Show()
+
+    UI:Expand()
+    check("M8 expand: full shown, mini hidden", UI.frame:IsShown() and not UI.mini:IsShown() and UI.mode == "full")
+    check("M12 collapse button exists", UI.frame.collapse ~= nil and UI.frame.collapse._scripts.OnClick ~= nil)
+
+    local before = #adds
+    local nxt = advanceToPositioned(r)
+    local np = nxt and r.steps[nxt].pos
+    local last = adds[#adds]
+    check("M9 TomTom waypoint follows the current step", np and #adds > before and last.m == np.mapID
+      and last.x == np.mapX and last.y == np.mapY and last.o.title == r.steps[nxt].text)
+    S.routeTomTom = false
+    before = #adds
+    advanceToPositioned(r)
+    check("M10 no TomTom waypoint when disabled", #adds == before)
+    S.routeTomTom = true
+    advanceToPositioned(r)
+    local ourUid = adds[#adds] and adds[#adds].uid
+    UI.frame:Hide()
+    check("M5 closing the full window ends the route and clears our TomTom waypoint",
+      Planner.active == nil and UI.route == nil and ourUid and removes[#removes] == ourUid)
+
+    SlashCmdList.DUNGEONQUESTALERT("route deadmines")
+    UI:Collapse()
+    UI.mini.close._scripts.OnClick(UI.mini.close)
+    check("M11 mini close ends the route", Planner.active == nil and UI.route == nil and not UI.mini:IsShown())
+  end
+  check("M13 routeTomTom defaults to on", DQA.Config.DEFAULTS.routeTomTom == true)
+  UI.mode = "full"
+  TomTom = nil
+  DQA.Utils.TomTom.uid = nil
+  MOCK.player = savePlayer
+  DQA.QuestTracker:Changed()
 end
 
 print(string.format("\nroute: %d passed, %d failed", results.pass, results.fail))

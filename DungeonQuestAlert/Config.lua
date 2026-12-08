@@ -30,6 +30,8 @@ Config.DEFAULTS = {
   ovOnlyRange     = false,
   routeOthers     = false,
   routeAutoPin    = true,     -- route window: move the map pin to the current step
+  routeTomTom     = true,     -- route: TomTom waypoint on the current step, if TomTom is loaded
+  -- routeMiniPos (no default): saved position of the mini route tracker { point, relPoint, x, y }
   minimap         = { hide = false, angle = 215 },   -- minimap button (angle in degrees)
 }
 

@@ -210,7 +210,7 @@ do
   end)
   check("16c popup Plan Route opens the route for the entry's dungeon",
     ok and UI.frame and UI.frame:IsShown() and UI.route and UI.route.area == 1581 and not chatHas("Internal error"), err)
-  if UI.frame then UI.frame:Hide(); UI.frame._scripts.OnHide(UI.frame) end
+  if UI.frame then UI.frame:Hide() end
   ok, err = pcall(function()
     DQA.AlertManager:ShowTest()
     if DQA.Overview.frame then DQA.Overview.frame:Hide() end
@@ -367,7 +367,7 @@ do
     local ok, err = click("LeftButton")
     local UI = DQA.RouteUI
     check("20 shift-left-click reopens the last route", ok and UI.frame and UI.frame:IsShown() and UI.route and UI.route.area == 1581, err)
-    if UI.frame then UI.frame:Hide(); UI.frame._scripts.OnHide(UI.frame) end
+    if UI.frame then UI.frame:Hide() end
     UI.area = nil
     OV.frame:Hide()
     click("LeftButton")

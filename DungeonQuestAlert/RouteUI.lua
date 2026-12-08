@@ -17,6 +17,17 @@
     +---------------------------------------------------------+
     [x] Auto-pin next step              [Pin current step] [Recalculate]
 
+  Mini tracker (RouteUI.mode = "mini", collapse button [-] in the title bar; click it to expand):
+
+    +--------------------------------------------------+
+    | (icon) Pick up The Defias Brotherhood   [pin][x] |
+    |        Step 3 of 35 - ~21 min left               |
+    +--------------------------------------------------+
+
+  Both views read RouteUI.route. The route ends (RouteUI:End) only via the full window's
+  Escape / close button or the mini tracker's [x]; switching views keeps it.
+  RouteUI:Navigate moves the map pin (routeAutoPin) and the TomTom waypoint (routeTomTom).
+
   The order is only recomputed by Recalculate (or by toggling the other-dungeons checkbox);
   progress (done / current step) updates live through Planner:RefreshActive.
   Time left = sum of the `cost` of the steps not done yet that carry the travel time from the previous
@@ -29,6 +40,7 @@ local DQA = ns
 local RouteUI = DQA:RegisterModule("RouteUI", {})
 
 local WIDTH, HEIGHT = 540, 600
+local MINI_WIDTH = 260
 -- Inline textures: the check mark / triangle glyphs are missing from WoW's default fonts.
 local CHECK = "|TInterface\\Buttons\\UI-CheckBox-Check:14|t"
 local CURRENT = "|TInterface\\ChatFrame\\ChatFrameExpandArrow:14|t"
@@ -66,10 +78,15 @@ function RouteUI:Create()
   local f = K.Window("DungeonQuestAlertRoute", "Route", WIDTH, HEIGHT)
   f:ClearAllPoints()
   f:SetPoint("CENTER", 120, 0)
+  -- Escape / X ends the route; hiding it to switch to the mini tracker does not.
   f:SetScript("OnHide", function()
-    if DQA.Planner.active == RouteUI.route then DQA.Planner.active = nil end
-    RouteUI.route = nil
+    if not RouteUI.switching then RouteUI:End() end
   end)
+
+  local collapse = K.IconButton(f, K.ICON.minus, 16, function() RouteUI:Collapse() end, "Collapse",
+    "Shrink the route to a small tracker that shows only the next step.", "-")
+  collapse:SetPoint("TOPRIGHT", -26, -3)   -- left of the template's close button; in-game check
+  f.collapse = collapse
 
   local cb = K.CheckButton(f, "Include quests for other dungeons on the way", function(self)
     DQA.settings.routeOthers = self:GetChecked() and true or false
@@ -141,6 +158,113 @@ function RouteUI:Create()
   return f
 end
 
+-- Mini tracker: only the current step. Click expands to the full window; [x] ends the route.
+-- It has no OnHide handler on purpose: hiding the whole UI (Alt-Z) must not end the route.
+function RouteUI:CreateMini()
+  if self.mini then return self.mini end
+  local K = DQA.UIKit
+  local m = CreateFrame("Button", "DungeonQuestAlertRouteMini", UIParent, "BackdropTemplate")
+  m:SetSize(MINI_WIDTH, 44)
+  m:SetFrameStrata("MEDIUM")
+  m:SetClampedToScreen(true)
+  m:SetMovable(true)
+  m:EnableMouse(true)
+  if m.SetBackdrop then
+    m:SetBackdrop({
+      bgFile = "Interface\\Buttons\\WHITE8X8",
+      edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+      edgeSize = 12, insets = { left = 3, right = 3, top = 3, bottom = 3 },
+    })
+    m:SetBackdropColor(0.04, 0.04, 0.05, 0.85)
+    m:SetBackdropBorderColor(0.5, 0.45, 0.35, 0.9)
+  end
+  local p = DQA.settings and DQA.settings.routeMiniPos
+  m:ClearAllPoints()
+  if type(p) == "table" and p.point then
+    m:SetPoint(p.point, UIParent, p.relPoint or p.point, p.x or 0, p.y or 0)
+  else
+    m:SetPoint("TOP", UIParent, "TOP", 0, -180)
+  end
+  m:RegisterForDrag("LeftButton")
+  m:RegisterForClicks("LeftButtonUp")
+  m:SetScript("OnDragStart", function(self) self.dragging = true; self:StartMoving() end)
+  m:SetScript("OnDragStop", function(self)
+    self:StopMovingOrSizing()
+    local point, _, relPoint, x, y = self:GetPoint()
+    if point then DQA.settings.routeMiniPos = { point = point, relPoint = relPoint, x = x, y = y } end
+  end)
+  -- a drag ends with a click on some clients: ignore the click that ends a drag
+  m:SetScript("OnClick", function(self)
+    if self.dragging then self.dragging = nil return end
+    RouteUI:Expand()
+  end)
+  m:SetScript("OnMouseDown", function(self) self.dragging = nil end)
+
+  local close = CreateFrame("Button", nil, m, "UIPanelCloseButton")
+  close:SetSize(20, 20)
+  close:SetPoint("TOPRIGHT", -2, -2)
+  close:SetScript("OnClick", function() RouteUI:End() end)
+  K.SetTooltip(close, "Close route", "Stop following this route.")
+  m.close = close
+
+  local pin = K.PinButton(m, 16)
+  pin:SetPoint("RIGHT", close, "LEFT", -2, 0)
+  m.pin = pin
+
+  local text = m:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+  text:SetPoint("TOPLEFT", 8, -7)
+  text:SetPoint("RIGHT", pin, "LEFT", -4, 0)
+  text:SetJustifyH("LEFT")
+  m.text = text
+
+  local progress = m:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  progress:SetPoint("TOPLEFT", text, "BOTTOMLEFT", 0, -3)
+  progress:SetJustifyH("LEFT")
+  progress:SetTextColor(K.RGB("muted"))
+  m.progress = progress
+
+  K.SetTooltip(m, function()
+    local area = RouteUI.route and RouteUI.route.area
+    return area and ("Route: " .. DQA.Database:GetDungeonName(area)) or "Route"
+  end, "Click to expand the route. Drag to move.")
+  m:Hide()
+  self.mini = m
+  return m
+end
+
+-- Progress text shared by both views: "Step X of N · ~M min left" / all done / nothing to do.
+function RouteUI:ProgressText(route, current)
+  local K = DQA.UIKit
+  local total = #route.steps
+  if current then
+    local text = string.format("Step %d of %d", current, total)
+    local left = self:RemainingSeconds(route)
+    if route.seconds and route.seconds < 24 * 3600 and left > 0 then
+      text = text .. string.format(K.DOT .. "~%d min left", math.ceil(left / 60))
+    end
+    return text
+  elseif total > 0 then
+    return K.Paint("ready", "All " .. total .. " steps done")
+  end
+  return K.Paint("muted", "Nothing to do for this dungeon")
+end
+
+function RouteUI:RefreshMini(route, current)
+  local m = self.mini
+  local DB = DQA.Database
+  local step = current and route.steps[current]
+  if step then
+    m.text:SetText(StepIcon(step.kind) .. " " .. (step.text or ""))
+  else
+    m.text:SetText(DB:GetDungeonName(route.area))
+  end
+  m.progress:SetText(self:ProgressText(route, current))
+  m.pin.entry, m.pin.label = step and step.pos or nil, step and step.text or nil
+  m.pin:SetShown(step and step.pos and step.pos.mapID and true or false)
+  local h = (m.text:GetStringHeight() or 14) + (m.progress:GetStringHeight() or 12) + 20
+  m:SetHeight(math.max(44, h))
+end
+
 -- Lays out the header block (banner, progress, summary) and anchors the step panel below it.
 local function LayoutTop(f, warnings)
   local y = -54
@@ -201,9 +325,9 @@ function RouteUI:PinCurrent(quiet)
   return false
 end
 
-function RouteUI:Refresh()
-  local f, route = self.frame, self.route
-  if not f or not route then return end
+-- Full window contents; returns the list y of the current step's line (for scrolling).
+function RouteUI:RefreshFull(route, current)
+  local f = self.frame
   local DB, K, S = DQA.Database, DQA.UIKit, DQA.settings
   if f.TitleText then f.TitleText:SetText("Route: " .. DB:GetDungeonName(route.area)) end
   f.others:SetChecked(S.routeOthers and true or false)
@@ -212,20 +336,10 @@ function RouteUI:Refresh()
 
   local total, done = #route.steps, 0
   for _, s in ipairs(route.steps) do if s.done then done = done + 1 end end
-  local current = DQA.Planner:CurrentIndex(route)
   local finite = route.seconds and route.seconds < 24 * 3600
 
   -- Progress line and bar
-  if current then
-    local text = string.format("Step %d of %d", current, total)
-    local left = self:RemainingSeconds(route)
-    if finite and left > 0 then text = text .. string.format(K.DOT .. "~%d min left", math.ceil(left / 60)) end
-    f.progress:SetText(text)
-  elseif total > 0 then
-    f.progress:SetText(K.Paint("ready", "All " .. total .. " steps done"))
-  else
-    f.progress:SetText(K.Paint("muted", "Nothing to do for this dungeon"))
-  end
+  f.progress:SetText(self:ProgressText(route, current))
   K.SetProgress(f.progressBar, done, total, current and "accepted" or "ready")
 
   -- Summary line
@@ -288,19 +402,81 @@ function RouteUI:Refresh()
     end
   end
   list:Finish()
+  return currentTop
+end
 
-  -- Current step changed (or a new route): scroll it into view and, if enabled, pin it.
-  local step = current and route.steps[current] or nil
-  if step ~= self.lastStep then
-    self.lastStep = step
-    if currentTop then K.ScrollTo(f.scroll, currentTop - 40) end
-    if S.routeAutoPin and step and step.pos and step.pos.mapID then
-      DQA.Utils.SetWaypoint(step.pos, step.text, true)
-    elseif S.routeAutoPin and C_Map and C_Map.ClearUserWaypoint then
-      -- the new current step has no position: don't leave the pin on a step that is done
+-- Moves the map pin (settings.routeAutoPin) and our TomTom waypoint (settings.routeTomTom) to a step.
+-- A step without a position clears them, so no pin is left on a step that is done.
+function RouteUI:Navigate(step)
+  local S = DQA.settings
+  local pos = step and step.pos
+  local has = pos and pos.mapID and true or false
+  if S.routeAutoPin then
+    if has then
+      DQA.Utils.SetWaypoint(pos, step.text, true)
+    elseif C_Map and C_Map.ClearUserWaypoint then
       C_Map.ClearUserWaypoint()
     end
   end
+  if S.routeTomTom and has then
+    DQA.Utils.TomTom.Set(pos, step.text)
+  else
+    DQA.Utils.TomTom.Clear()
+  end
+end
+
+-- Updates whichever view is shown. The "current step changed" handling runs once, for either view.
+function RouteUI:Refresh()
+  local route = self.route
+  if not route then return end
+  local current = DQA.Planner:CurrentIndex(route)
+  local full = self.frame and self.frame:IsShown()
+  local currentTop
+  if full then currentTop = self:RefreshFull(route, current) end
+  if self.mini and self.mini:IsShown() then self:RefreshMini(route, current) end
+
+  local step = current and route.steps[current] or nil
+  local changed = step ~= self.lastStep
+  if (changed or self.scrollPending) and full then
+    self.scrollPending = nil
+    if currentTop then DQA.UIKit.ScrollTo(self.frame.scroll, currentTop - 40) end
+  end
+  if changed then
+    self.lastStep = step
+    self:Navigate(step)
+  end
+end
+
+-- Ends the route: progress ticking stops, our TomTom waypoint is removed, both views close.
+function RouteUI:End()
+  if DQA.Planner.active == self.route then DQA.Planner.active = nil end
+  self.route, self.lastStep = nil, nil
+  DQA.Utils.TomTom.Clear()
+  if self.mini then self.mini:Hide() end
+  if self.frame and self.frame:IsShown() then self.frame:Hide() end
+end
+
+function RouteUI:Collapse()
+  if not self.route then return end
+  local m = self:CreateMini()
+  self.mode = "mini"
+  if self.frame then
+    self.switching = true
+    self.frame:Hide()
+    self.switching = nil
+  end
+  m:Show()
+  self:Refresh()
+end
+
+function RouteUI:Expand()
+  if not self.route then return end
+  local f = self:Create()
+  self.mode = "full"
+  if self.mini then self.mini:Hide() end
+  self.scrollPending = true
+  f:Show()
+  self:Refresh()
 end
 
 -- Plans and shows the route; returns false (after telling the player) when there is no start position.
@@ -322,10 +498,20 @@ function RouteUI:Recalculate()
   if self:Replan(self.area) then self:Refresh() end
 end
 
+-- Opens the view used last this session (RouteUI.mode), never both.
 function RouteUI:Open(area)
   if not area then return end
   local f = self:Create()
   if not self:Replan(area) then return end
-  f:Show()
+  self.lastStep = nil   -- a new route: pin / TomTom / scroll to its current step
+  if self.mode == "mini" then
+    self.switching = true
+    f:Hide()
+    self.switching = nil
+    self:CreateMini():Show()
+  else
+    if self.mini then self.mini:Hide() end
+    f:Show()
+  end
   self:Refresh()
 end
