@@ -31,3 +31,4 @@ DungeonChecklist.lua
 PartyCheck.lua
 Config.lua
 MinimapButton.lua
+UI\MainWindow.lua

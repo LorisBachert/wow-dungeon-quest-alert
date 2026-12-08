@@ -1731,6 +1731,63 @@ do
   end
 end
 
+-- Main window shell ------------------------------------------------------------------------------------
+do
+  local MW, S = DQA.MainWindow, DQA.settings
+  check("W0 main window module loaded", MW ~= nil)
+  if MW then
+    local saveTab, saveIntro = S.mainTab, S.introSeen
+    -- a test page that counts builds and refreshes
+    local probe = { builds = 0, refreshes = 0 }
+    function probe:Build(parent) self.builds = self.builds + 1; self.built = parent end
+    function probe:Refresh() self.refreshes = self.refreshes + 1 end
+    MW:AddPage("route", "Route", probe)
+    S.mainTab, S.introSeen = nil, false
+    DQA.Config:InitSavedVariables()
+    MW:Show()
+    local f = MW.frame
+    local keys, titles = {}, {}
+    for i, t in ipairs(MW.tabs) do keys[i] = t.key; titles[i] = t:GetText() end
+    check("W1 window 'Dungeon Quests' with five tabs in order", f and f.TitleText:GetText() == "Dungeon Quests"
+      and table.concat(keys, ",") == "now,dungeons,route,party,options"
+      and table.concat(titles, ",") == "Now,Dungeons,Route,Party,Options", table.concat(keys, ","))
+    check("W2 first open: Now tab and the intro", MW.current == "now" and MW.intro and MW.intro:IsShown())
+    MW.intro.gotIt._scripts.OnClick(MW.intro.gotIt)
+    check("W3 Got it hides the intro and remembers it", not MW.intro:IsShown() and S.introSeen == true)
+    MW:Select("party")
+    MW:Hide()
+    MW:Show()
+    check("W4 reopens on the last tab", MW.current == "party" and S.mainTab == "party" and f:IsShown()
+      and not MW.intro:IsShown())
+    -- W6: refreshing a hidden page does nothing; the visible one is built once and refreshed
+    MW:Refresh("route")
+    check("W6 refresh of a page that is not visible is skipped", probe.builds == 0 and probe.refreshes == 0)
+    MW:Select("route")
+    MW:Refresh("route")
+    MW:Refresh()
+    check("W6b visible page built once and refreshed", probe.builds == 1 and probe.refreshes >= 2)
+    -- W5: closing the window keeps the route
+    MOCK.player = { faction = "Alliance", classID = 1, level = 20, mapID = 1436, x = 0.55, y = 0.45 }
+    DQA.Route:Open(1581)
+    local r = DQA.Route.route
+    MW:Hide()
+    check("W5 closing the main window keeps the route", r ~= nil and DQA.Route.route == r)
+    check("W5b Escape closes it (UISpecialFrames)", (function()
+      for _, n in ipairs(UISpecialFrames) do if n == "DungeonQuestAlertMain" then return true end end
+    end)() == true)
+    DQA.Route:End()
+    -- W7: 2.x saved variables
+    S.mainTab, S.trackerPos = nil, nil
+    S.routeMiniPos = { point = "TOPLEFT", relPoint = "TOPLEFT", x = 10, y = -20 }
+    DQA.Config:InitSavedVariables()
+    S = DQA.settings
+    check("W7 upgrade: defaults filled, tracker position migrated", S.mainTab == "now" and S.introSeen ~= nil
+      and S.trackerPos and S.trackerPos.x == 10 and S.trackerPos.point == "TOPLEFT")
+    MW.pages.route = nil
+    S.mainTab, S.introSeen = saveTab, saveIntro
+  end
+end
+
 -- Route controller without frames ---------------------------------------------------------------------
 do
   local Route = DQA.Route

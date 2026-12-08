@@ -188,6 +188,43 @@ function UIKit.TrackerFrame(name, width, posKey, defaultPoint)
   return m
 end
 
+-- Tab strip: flat buttons in a row. defs = { { key, title, tip } }. onSelect(key) on click.
+-- Returns the tab buttons (button.key); UIKit.SelectTab(tabs, key) marks the active one.
+function UIKit.Tabs(parent, defs, onSelect)
+  local tabs, prev = {}, nil
+  for i, d in ipairs(defs) do
+    local b = CreateFrame("Button", nil, parent, "BackdropTemplate")
+    b:SetSize(96, 24)
+    if prev then b:SetPoint("LEFT", prev, "RIGHT", 4, 0) else b:SetPoint("TOPLEFT", 12, -28) end
+    if b.SetBackdrop then
+      b:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+        edgeSize = 10, insets = { left = 2, right = 2, top = 2, bottom = 2 } })
+    end
+    local fs = b:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    fs:SetPoint("CENTER")
+    b:SetFontString(fs)
+    b:SetText(d[2])
+    b.key = d[1]
+    b:SetScript("OnClick", function() onSelect(d[1]) end)
+    UIKit.SetTooltip(b, d[2], d[3])
+    tabs[i], prev = b, b
+  end
+  return tabs
+end
+
+function UIKit.SelectTab(tabs, key)
+  for _, b in ipairs(tabs) do
+    local on = b.key == key
+    if b.SetBackdropColor then
+      if on then b:SetBackdropColor(0.23, 0.18, 0.11, 0.95) else b:SetBackdropColor(0.10, 0.08, 0.06, 0.85) end
+      b:SetBackdropBorderColor(on and 0.85 or 0.45, on and 0.70 or 0.38, on and 0.30 or 0.25, 1)
+    end
+    local fs = b.GetFontString and b:GetFontString()
+    if fs and fs.SetTextColor then fs:SetTextColor(UIKit.RGB(on and "header" or "muted")) end
+    b.selected = on
+  end
+end
+
 function UIKit.CreateScroll(parent)
   local ok, scroll = pcall(CreateFrame, "ScrollFrame", nil, parent, "ScrollFrameTemplate")
   if not ok then scroll = CreateFrame("ScrollFrame", nil, parent, "UIPanelScrollFrameTemplate") end

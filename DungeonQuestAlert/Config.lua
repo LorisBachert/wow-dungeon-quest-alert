@@ -34,7 +34,10 @@ Config.DEFAULTS = {
   checklist       = true,
   routeTurnIn     = true,     -- open the turn-in route when leaving a dungeon with ready quests     -- quest checklist inside dungeons (DungeonChecklist)
   routeTomTom     = true,     -- route: TomTom waypoint on the current step, if TomTom is loaded
-  -- routeMiniPos (no default): saved position of the mini route tracker { point, relPoint, x, y }
+  -- routeMiniPos (2.x, no default): old mini route tracker position, migrated to trackerPos
+  -- trackerPos / mainPos (no default): saved positions { point, relPoint, x, y }
+  mainTab         = "now",    -- main window: tab shown when it opens (the last one used)
+  introSeen       = false,    -- main window: first-run intro shown and dismissed
   minimap         = { hide = false, angle = 215 },   -- minimap button (angle in degrees)
 }
 
@@ -69,6 +72,8 @@ function Config:InitSavedVariables()
   end
   -- 2.4.0: radii are in meters. The old yard value ("radius") is dropped, not reinterpreted.
   s.radius = nil
+  -- 3.0.0: one tracker replaces the mini route tracker; keep its position
+  if type(s.trackerPos) ~= "table" and type(s.routeMiniPos) == "table" then s.trackerPos = s.routeMiniPos end
   if not self:IsValidRadius(s.radiusMeters) then s.radiusMeters = self.DEFAULTS.radiusMeters end
   if not self:IsValidRadius(s.cityRadiusMeters) then s.cityRadiusMeters = self.DEFAULTS.cityRadiusMeters end
   -- Positions learned by v1 (zone names) are not compatible with world coordinates.
