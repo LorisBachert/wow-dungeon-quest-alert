@@ -22,6 +22,8 @@
   is "To the dungeon". All stages start open; they can be folded by clicking (per route, this session).
   "Collapse all" folds every stage but the current one; "Expand all" opens them all again.
   "Group by region" (settings.routeGrouped, default on, also in Options) off: one flat list of all steps.
+  Right-click a quest step: skip that quest on this route (Route:Skip); Notes > Skipped lists the skipped
+  quests, a click adds one back.
 ]]
 
 local _, ns = ...
@@ -247,6 +249,8 @@ local function Layout(f, warnings)
   f.panel:SetPoint("BOTTOMRIGHT", 0, 30)
 end
 
+local SKIPPABLE = { pickup = true, objective = true, handin = true, run = true }
+
 local function StepLine(list, route, i, current)
   local K, DB, Route = DQA.UIKit, DQA.Database, DQA.Route
   local s = route.steps[i]
@@ -262,8 +266,16 @@ local function StepLine(list, route, i, current)
   if s.owner and s.owner ~= route.area then tag = "  " .. K.Paint("muted", "[" .. DB:GetDungeonName(s.owner) .. "]") end
   local sub = s.sub
   if s.done and sub and sub ~= "" then sub = K.Paint("completed", sub) end
+  local skip, tipText
+  if s.qid and SKIPPABLE[s.kind] and not s.done then
+    local qid = s.qid
+    skip = function() Route:Skip(qid, true) end
+    tipText = "Right-click: skip " .. DB:GetQuestName(qid) .. " on this route (and the steps that need it). " ..
+      "Notes > Skipped adds it back."
+  end
   return list:Add(34, string.format("%s %s%d  %s|r%s", mark, color, i, s.text or "", tag), {
     sub = sub, pin = (not s.done) and s.pos or nil, pinLabel = s.text, band = i == current, indent = 12,
+    onRightClick = skip, tooltipTitle = skip and (s.text or "") or nil, tooltipText = tipText,
   })
 end
 
@@ -360,8 +372,9 @@ function RP:Refresh()
     end
   end
 
-  -- Notes: blocked / no position / unreachable (collapsed by default)
-  local notes = #route.blocked + #route.noPos + #route.unreachable
+  -- Notes: skipped / blocked / no position / unreachable (collapsed by default)
+  local skipped = route.skipped or {}
+  local notes = #skipped + #route.blocked + #route.noPos + #route.unreachable
   if notes > 0 then
     list:Space(6)
     list:Header("Notes (" .. notes .. ")", { collapsed = not self.notesOpen, onToggle = function()
@@ -369,6 +382,15 @@ function RP:Refresh()
       RP:Refresh()
     end })
     if self.notesOpen then
+      if #skipped > 0 then
+        list:Header("Skipped", { color = "muted", indent = 12, height = 22 })
+        for _, q in ipairs(skipped) do
+          local qid = q
+          list:Add(22, DB:GetQuestName(qid), { indent = 20,
+            onClick = function() Route:Skip(qid, false) end,
+            tooltipTitle = DB:GetQuestName(qid), tooltipText = "Click to add this quest back to the route." })
+        end
+      end
       if #route.blocked > 0 then
         list:Header("Blocked", { color = "blocked", indent = 12, height = 22 })
         for _, b in ipairs(route.blocked) do list:Add(34, DB:GetQuestName(b.qid), { sub = b.reason, indent = 20 }) end

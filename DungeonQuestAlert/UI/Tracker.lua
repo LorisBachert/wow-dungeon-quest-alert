@@ -96,7 +96,7 @@ function T:Lines()
     where = where ~= "" and (where .. K.DOT .. dist) or dist
   end
   if where ~= "" then lines[#lines + 1] = "    " .. K.Paint("muted", where) end
-  local head = route.turnIn and "Turn in - " or (DB:GetDungeonName(route.area) .. " - step ")
+  local head = route.turnIn and "Turn in - " or (Route:ShortName(route) .. " - step ")
   return head .. current .. " of " .. #route.steps, Cap(lines, self.MAX_LINES)
 end
 

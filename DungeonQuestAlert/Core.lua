@@ -124,7 +124,7 @@ local HELP = {
   "/dqa cityradius <20|50|100|200|300|500|1000> - detection radius in meters in cities and inns",
   "/dqa interval <minutes> - repeat interval per quest giver (0 = once per session)",
   "/dqa faction mine | all - faction filter",
-  "/dqa route <dungeon> - plan a quest and travel route to a dungeon",
+  "/dqa route <dungeon>[, <dungeon>...] - plan a quest and travel route to a dungeon (more names: also collect their quests)",
   "/dqa turnin <dungeon> - plan a route to turn in the dungeon's finished quests",
   "/dqa party [dungeon] - ask your party which quests of the dungeon they have",
   "/dqa checklist - show the quest checklist again (inside a dungeon)",
@@ -266,15 +266,35 @@ local function HandleSlash(msg)
     end
   elseif cmd == "route" then
     if arg == "" then
-      DQA:Print("Usage: /dqa route <dungeon name>")
+      DQA:Print("Usage: /dqa route <dungeon name>[, <dungeon name>...]")
     else
-      local area, matches = FindDungeon(arg)
-      if area then
-        DQA.Route:Open(area, false, true)
-      elseif matches and #matches > 1 then
-        DQA:Print("Ambiguous dungeon name: " .. table.concat(matches, ", "))
+      -- "a, b, c": route to a that also collects the quests of b and c
+      local areas, seen = {}, {}
+      for part in (arg .. ","):gmatch("([^,]*),") do
+        part = part:match("^%s*(.-)%s*$")
+        if part ~= "" then
+          local area, matches = FindDungeon(part)
+          if not area then
+            if matches and #matches > 1 then
+              DQA:Print("Ambiguous dungeon name: " .. table.concat(matches, ", "))
+            else
+              DQA:Print("Unknown dungeon: " .. part)
+            end
+            return
+          end
+          if not seen[area] then
+            seen[area] = true
+            areas[#areas + 1] = area
+          end
+        end
+      end
+      local first = table.remove(areas, 1)
+      if not first then
+        DQA:Print("Usage: /dqa route <dungeon name>[, <dungeon name>...]")
+      elseif #areas > DQA.Route.MAX_WITH then
+        DQA:Print("A route can include at most " .. DQA.Route.MAX_WITH .. " more dungeons.")
       else
-        DQA:Print("Unknown dungeon: " .. rest)
+        DQA.Route:Open(first, false, true, #areas > 0 and { with = areas } or nil)
       end
     end
   elseif cmd == "test" then

@@ -7,7 +7,14 @@
 
   Planner:Plan(area, opts) -> Route
     opts = { includeOthers = bool, turnIn = bool, start = Pos, data = { quests, steps, travel, npcs, objects }?,
-             ctx = ctx? }
+             ctx = ctx?, with = { area... }?, skip = { [qid] = true }?, learned = { ["npc:id"] = Pos }? }
+    with: more dungeons planned together with `area` (route.with). All their quests are routed like the main
+    dungeon's (no level-range or zone-set rule); the route still ends at the entrance of `area`. They count in
+    route.extra. In turn-in mode their ready quests are turned in like the main dungeon's.
+    skip: quests the player skipped (Route:Skip). They and everything that needs them are left out;
+    route.skipped lists the skipped quests that are not completed yet.
+    learned: giver positions seen in game (DB:Learn); they replace the static spawns of that giver.
+    Default: DungeonQuestAlertDB.learned when planning with the real data.
     turnIn: route to the turn-ins of the dungeon's ready quests instead (route.turnIn = true; no entrance, no
     chains); ready quests of other dungeons are added when inserting them costs <= Planner.TURNIN_DETOUR s.
     ctx  = Travel context (faction, known, hearth, hearthName) plus optional quest state overrides
@@ -25,6 +32,7 @@ local INF = math.huge
 local BIG = 1e12            -- stands in for math.huge in cost arithmetic (INF - INF is NaN)
 local LOG_MAX = 20
 Planner.TURNIN_DETOUR = 60   -- seconds: max extra travel for a turn-in of another dungeon "on the way"
+Planner.LEARNED_ZONE_RADIUS = 1500   -- yards: a learned position takes the zone of a static spawn this close
 local QUEST_STOP = { pickup = true, objective = true, handin = true }
 local ARRIVAL = { fly = true, boat = true, zeppelin = true, tram = true, hearth = true }
 
@@ -213,7 +221,16 @@ function Planner:Plan(area, opts)
 
   local AddBlocked   -- forward declaration (defined with the blocked list below)
   local route = { area = area, steps = {}, blocked = {}, noPos = {}, unreachable = {}, warnings = {},
-    seconds = 0, extra = {} }
+    seconds = 0, extra = {}, with = {}, skipped = {} }
+  -- the dungeons of this route: area first, then opts.with (known, no duplicates)
+  local areaSet = { [area] = true }
+  for _, w in ipairs(opts.with or {}) do
+    if not areaSet[w] then
+      areaSet[w] = true
+      route.with[#route.with + 1] = w
+    end
+  end
+  local skip = opts.skip or {}
 
   local start = opts.start or (DQA.NPCScanner and DQA.NPCScanner:GetPlayerWorldPosition())
   if not start then
@@ -239,6 +256,10 @@ function Planner:Plan(area, opts)
   local function ZoneName(a) return a and DB:GetZoneName(a) or "" end
   local function DungeonName(a) return DB:GetDungeonName(a) end
 
+  -- Learned giver positions (seen in game) replace the static spawns of that giver.
+  local learned = opts.learned
+  if learned == nil and realNames then learned = DQA.savedDB and DQA.savedDB.learned end
+
   -- Spawn positions, resolved once per plan.
   local spawnCache = {}
   local function Spawns(kind, id)
@@ -250,6 +271,20 @@ function Planner:Plan(area, opts)
     for _, s in ipairs((rec and rec.s) or {}) do
       local p = DB:ResolvePoint(s[1], s[2], s[3])
       if p then list[#list + 1] = p end
+    end
+    local l = learned and learned[kind .. ":" .. id]
+    if l and l.continent and l.x and l.y then
+      -- zone of the learned spot: the nearest static spawn's zone (same continent), else its map's zone
+      local a, bestD
+      for _, p in ipairs(list) do
+        local d = Dist(l, p)
+        if p.continent == l.continent and (not bestD or d < bestD) then a, bestD = p.area, d end
+      end
+      if not a or bestD > Planner.LEARNED_ZONE_RADIUS then a = DB:AreaForMap(l.mapID) or a end
+      if a then
+        list = { { continent = l.continent, x = l.x, y = l.y, mapID = l.mapID, mapX = l.mapX, mapY = l.mapY,
+          area = a, learned = true } }
+      end
     end
     spawnCache[ck] = list
     return list
@@ -286,8 +321,17 @@ function Planner:Plan(area, opts)
     isDone = ctx.isDone or function(q) return QT:IsCompleted(q) end,
     isActive = ctx.isActive or function(q) return QT:IsOnQuest(q) end,
     isReady = ctx.isReady or function(q) return QT:IsReadyForTurnIn(q) end,
+    isSkipped = function(q) return skip[q] and true or false end,
     dungeonName = DungeonName,
   }
+  do
+    local list = {}
+    for qid in pairs(skip) do
+      if not cctx.isDone(qid) then list[#list + 1] = qid end
+    end
+    table.sort(list)
+    route.skipped = list
+  end
   cctx.distanceTo = function(qid)
     local g, o = Givers(qid)
     local p = Nearest(g, o, start)
@@ -394,7 +438,7 @@ function Planner:Plan(area, opts)
   end
   local blockedSeen = {}
   AddBlocked = function(qid, reason)
-    if blockedSeen[qid] then return end
+    if blockedSeen[qid] or reason == "skipped" then return end   -- skipped quests: route.skipped
     blockedSeen[qid] = true
     route.blocked[#route.blocked + 1] = { qid, reason, qid = qid, reason = reason }
   end
@@ -407,49 +451,88 @@ function Planner:Plan(area, opts)
   end
 
   local groups, crumbs, badQ, inRoute = {}, {}, {}, {}
-  local exp = { plans = {}, blocked = {}, runs = {} }
+
+  -- Never route two mutually exclusive quests: returns the routed quest that qid excludes or that excludes qid.
+  local function Excludes(qid)
+    for _, x in ipairs(Field(qid, "x") or {}) do
+      if inRoute[x] then return x end
+    end
+    for r in pairs(inRoute) do
+      for _, x in ipairs(Field(r, "x") or {}) do
+        if x == qid then return r end
+      end
+    end
+    return nil
+  end
+
+  -- Adds the plans of one dungeon of this route (area or opts.with); returns the number of quests with stops.
+  local function AddPlans(exp, owner)
+    for _, b in ipairs(exp.blocked) do AddBlocked(b.qid or b[1], b.reason or b[2]) end
+    AddRuns(exp.runs, owner)
+    local count = 0
+    for _, plan in ipairs(exp.plans) do
+      if not inRoute[plan.qid] then
+        local g = BuildGroup(plan)
+        local x = owner ~= area and Excludes(plan.qid)
+        if plan.breadcrumbFor then
+          if not g.bad and not x then crumbs[#crumbs + 1] = g end
+        elseif g.bad or badQ[plan.after or false] or x then
+          badQ[plan.qid] = true
+          if x then
+            Block(plan.qid, "excludes " .. QName(x))
+          elseif g.bad == "noPos" then
+            route.noPos[#route.noPos + 1] = plan.qid
+          elseif g.bad == "unreachable" then
+            route.unreachable[#route.unreachable + 1] = plan.qid
+          else
+            Block(plan.qid, "needs " .. QName(plan.after))
+          end
+        else
+          groups[#groups + 1] = g
+          inRoute[plan.qid] = g
+          if #g.stops > 0 then count = count + 1 end
+        end
+      end
+    end
+    return count
+  end
+
   if opts.turnIn then
-    -- turn-in route: the dungeon's quests in the log (own quests and quests with objectives inside it)
+    -- turn-in route: the route's dungeons' quests in the log (own quests and quests with objectives inside)
     route.turnIn = true
-    local ids, seen = {}, {}
+    local ids, seen, ownerOf = {}, {}, {}
     local function consider(qid, rec)
-      if not seen[qid] and (rec.d == area or rec.ins == area) and cctx.isActive(qid) then
+      if not seen[qid] and (areaSet[rec.d] or areaSet[rec.ins]) and cctx.isActive(qid) then
         seen[qid] = true
         ids[#ids + 1] = qid
+        ownerOf[qid] = (rec.d == area or rec.ins == area) and area or (areaSet[rec.d] and rec.d) or rec.ins
       end
     end
     for qid, rec in pairs(quests) do consider(qid, rec) end
     for qid, rec in pairs(steps) do consider(qid, rec) end
     table.sort(ids)
+    local byOwner = { [area] = { plans = {}, blocked = {}, runs = {} } }
+    for _, w in ipairs(route.with) do byOwner[w] = { plans = {}, blocked = {}, runs = {} } end
     for _, qid in ipairs(ids) do
-      if cctx.isReady(qid) then
-        exp.plans[#exp.plans + 1] = { qid = qid, owner = area, handin = true }
+      local e = byOwner[ownerOf[qid]]
+      if skip[qid] then
+        -- left out (route.skipped)
+      elseif cctx.isReady(qid) then
+        e.plans[#e.plans + 1] = { qid = qid, owner = ownerOf[qid], handin = true }
       else
         AddBlocked(qid, "not ready to turn in yet")
       end
     end
+    AddPlans(byOwner[area], area)
+    for _, w in ipairs(route.with) do
+      local n = AddPlans(byOwner[w], w)
+      if n > 0 then route.extra[w] = n end
+    end
   else
-    exp = Chains:Expand(area, cctx)
-  end
-  for _, b in ipairs(exp.blocked) do AddBlocked(b.qid or b[1], b.reason or b[2]) end
-  AddRuns(exp.runs, area)
-
-  for _, plan in ipairs(exp.plans) do
-    local g = BuildGroup(plan)
-    if plan.breadcrumbFor then
-      if not g.bad then crumbs[#crumbs + 1] = g end
-    elseif g.bad or badQ[plan.after or false] then
-      badQ[plan.qid] = true
-      if g.bad == "noPos" then
-        route.noPos[#route.noPos + 1] = plan.qid
-      elseif g.bad == "unreachable" then
-        route.unreachable[#route.unreachable + 1] = plan.qid
-      else
-        Block(plan.qid, "needs " .. QName(plan.after))
-      end
-    else
-      groups[#groups + 1] = g
-      inRoute[plan.qid] = g
+    AddPlans(Chains:Expand(area, cctx), area)
+    for _, w in ipairs(route.with) do
+      local n = AddPlans(Chains:Expand(w, cctx), w)
+      if n > 0 then route.extra[w] = n end
     end
   end
 
@@ -539,7 +622,7 @@ function Planner:Plan(area, opts)
     -- On the way: ready quests of other (not hidden) dungeons, cheapest insertion first, while <= the limit.
     local cands = {}
     for qid, rec in pairs(quests) do
-      if rec.d and rec.d ~= area and not inRoute[qid] and not IsHidden(rec.d)
+      if rec.d and not areaSet[rec.d] and not inRoute[qid] and not IsHidden(rec.d) and not skip[qid]
         and cctx.isActive(qid) and cctx.isReady(qid) then
         local g = BuildGroup({ qid = qid, owner = rec.d, handin = true })
         if not g.bad and g.stops[1] then
@@ -597,21 +680,9 @@ function Planner:Plan(area, opts)
   end
   AddCrumbs(crumbs)
 
-  -- Never route two mutually exclusive quests: qid excludes a routed quest or a routed quest excludes qid.
-  local function Excludes(qid)
-    for _, x in ipairs(Field(qid, "x") or {}) do
-      if inRoute[x] then return true end
-    end
-    for r in pairs(inRoute) do
-      for _, x in ipairs(Field(r, "x") or {}) do
-        if x == qid then return true end
-      end
-    end
-    return false
-  end
-
   if opts.includeOthers then
-    local others, seenArea = {}, { [area] = true }
+    local others, seenArea = {}, {}
+    for a in pairs(areaSet) do seenArea[a] = true end
     for _, q in pairs(quests) do
       if q.d and not seenArea[q.d] then seenArea[q.d] = true; others[#others + 1] = q.d end
     end

@@ -15,7 +15,8 @@
     |                           | | [+] Completed (3)            (collapsed by default)      |
     +---------------------------+ +----------------------------------------------------------+
 
-  "..." opens a small menu: Hide / Unhide (this character) and Check party.
+  "..." opens a small menu: Hide / Unhide (this character), Add to route / Remove from route (plans this
+  dungeon's quests into the open route, DQA.Route:AddDungeon) and Check party.
   "Ready" = dungeon in your level range, not completed, and every quest you can currently
   obtain for it is already in your quest log. Ready dungeons are highlighted.
 
@@ -152,7 +153,7 @@ function Overview:Build(parent)
   f.detailCounts = counts
 
   local more = K.Button(right, "...", 30, 26, function() Overview:ToggleMenu() end, "More",
-    "Hide this dungeon or check your party.")
+    "Hide this dungeon, add it to your route or check your party.")
   more:SetPoint("TOPRIGHT", -12, -10)
   f.moreBtn = more
 
@@ -168,9 +169,9 @@ function Overview:Build(parent)
   routeBtn:SetPoint("RIGHT", turnInBtn, "LEFT", -6, 0)
   f.routeBtn = routeBtn
 
-  -- "..." menu: Hide / Unhide, Check party
+  -- "..." menu: Hide / Unhide, Add to route / Remove from route, Check party
   local menu = K.Panel(right)
-  menu:SetSize(150, 66)
+  menu:SetSize(150, 92)
   menu:SetPoint("TOPRIGHT", more, "BOTTOMRIGHT", 0, -2)
   menu:SetFrameLevel((right:GetFrameLevel() or 1) + 10)
   local hideBtn = K.Button(menu, "Hide", 134, 24, function()
@@ -188,11 +189,20 @@ function Overview:Build(parent)
   end)
   hideBtn:SetPoint("TOP", 0, -8)
   f.hideBtn = hideBtn
+  local addBtn = K.Button(menu, "Add to route", 134, 24, function()
+    menu:Hide()
+    local area, R = Overview.selected, DQA.Route
+    if not area then return end
+    if R:Includes(area) and R.area ~= area then R:RemoveDungeon(area) else R:AddDungeon(area) end
+    DQA.MainWindow:Refresh("dungeons")
+  end, function() return Overview:RouteMenuText() end, function() return Overview:RouteMenuTip() end)
+  addBtn:SetPoint("TOP", hideBtn, "BOTTOM", 0, -2)
+  f.addBtn = addBtn
   local partyBtn = K.Button(menu, "Check party", 134, 24, function()
     menu:Hide()
     if Overview.selected then DQA.MainWindow:Show("party", Overview.selected) end
   end, "Check party", "Open the Party tab for this dungeon: which of its quests your group members have.")
-  partyBtn:SetPoint("TOP", hideBtn, "BOTTOM", 0, -2)
+  partyBtn:SetPoint("TOP", addBtn, "BOTTOM", 0, -2)
   f.partyBtn = partyBtn
   menu:Hide()
   f.menu = menu
@@ -215,7 +225,35 @@ end
 
 function Overview:ToggleMenu()
   local m = self.frame and self.frame.menu
-  if m then m:SetShown(not m:IsShown()) end
+  if m then
+    self:UpdateRouteMenu()
+    m:SetShown(not m:IsShown())
+  end
+end
+
+-- "Add to route" / "Remove from route" for the selected dungeon.
+function Overview:RouteMenuText()
+  local R, area = DQA.Route, self.selected
+  return (area and R:Includes(area) and R.area ~= area) and "Remove from route" or "Add to route"
+end
+
+function Overview:RouteMenuTip()
+  local R, area = DQA.Route, self.selected
+  if not area then return "Select a dungeon first." end
+  if R:Includes(area) and R.area ~= area then
+    return "Take this dungeon's quests out of your route. The route is planned again from where you are."
+  end
+  return R:AddBlocked(area) or ("Plan this dungeon's quests (with their quest chains) into your route to " ..
+    DQA.Database:GetDungeonName(R.area) .. ". The route still ends at that entrance and is planned again from " ..
+    "where you are.")
+end
+
+function Overview:UpdateRouteMenu()
+  local b = self.frame and self.frame.addBtn
+  if not b then return end
+  local R, area = DQA.Route, self.selected
+  b:SetText(self:RouteMenuText())
+  b:SetEnabled(area ~= nil and (not R:AddBlocked(area) or (R:Includes(area) and R.area ~= area)))
 end
 
 ------------------------------------------------------------------------
@@ -383,6 +421,7 @@ function Overview:RenderDetail(area, s)
   local pos = DQA.NPCScanner:GetPlayerWorldPosition()
   f.hideBtn:SetText(QT:IsDungeonHidden(area) and "Unhide" or "Hide")
   f.hideBtn:SetEnabled(true)
+  self:UpdateRouteMenu()
   local ready = DQA.DungeonChecklist:ReadyCount(area)
   f.turnInBtn:SetEnabled(ready > 0)
   f.turnInBtn.tooltipText = ready > 0
@@ -550,6 +589,7 @@ function Overview:Refresh()
     self:UpdateRouteButton(nil)
     f.hideBtn:SetText("Hide")
     f.hideBtn:SetEnabled(false)
+    self:UpdateRouteMenu()
     f.turnInBtn:SetEnabled(false)
     f.turnInBtn.tooltipText = "Select a dungeon first."
     f.detailList:Begin()

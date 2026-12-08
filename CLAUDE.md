@@ -32,7 +32,7 @@ World of Warcraft addon for the **WoW: Forever** client. It alerts the player (p
 | `QuestTracker.lua` | Quest status (`GetStatus`: AVAILABLE/ACCEPTED/COMPLETED/PREREQ/LEVEL/FACTION/CLASS/EXCLUSIVE…), `GetDungeonSummary(area).inRange`, `OnChange` listeners |
 | `NPCScanner.lua` | Periodic `Tick` (proximity alerts and route progress), `GetPlayerWorldPosition()` |
 | `AlertManager.lua`, `SoundManager.lua` | Popup and sound |
-| `Route.lua` | Route controller without frames (3.0.0): `Route.route`, `Open(area, turnIn, show)` (show = also open the Route tab; player actions pass it, the automatic turn-in does not), `Replan`, `Recalculate`, `End`, `Refresh`, `Navigate` (auto-pin + TomTom), `PinCurrent`, `ShowCurrentOnMap`, `RestorePin` (after "Show on map", auto-pin only), `Save` / `OnLogin` / `TryRestore` (persistence, see UI rules), `OnChange(fn(route, current, changed))`, `Title`, `ProgressText`, `RemainingSeconds`, `StepIcon` |
+| `Route.lua` | Route controller without frames (3.0.0): `Route.route`, `Open(area, turnIn, show)` (show = also open the Route tab; player actions pass it, the automatic turn-in does not), `Replan`, `Recalculate`, `End`, `Refresh`, `Navigate` (auto-pin + TomTom), `PinCurrent`, `ShowCurrentOnMap`, `RestorePin` (after "Show on map", auto-pin only), `Save` / `OnLogin` / `TryRestore` (persistence, see UI rules), `OnChange(fn(route, current, changed))`, `Title` / `DungeonNames` / `ShortName`, `ProgressText`, `RemainingSeconds`, `StepIcon`; 3.1.0: `Skip(qid, skipped)` / `IsSkipped` (`Route.skip`), `AddDungeon` / `RemoveDungeon` / `AddBlocked(area)` / `Includes(area)` (`Route.with`, at most `MAX_WITH` = 4) |
 | `UI/MainWindow.lua` | The window "Dungeon Quests" (1040x720): `AddPage(key, title, page)` (page: `Build(parent)`, `Refresh()`, optional `OnShow(arg)`), `Show(tab?, arg?)`, `Select`, `Toggle`, `Hide`, `Refresh(key?)` (only the visible page), intro overlay (`settings.introSeen`, "?" reopens), `settings.mainTab` / `mainPos` |
 | `UI/NowPage.lua` | Now tab: `NowPage.Cards()` (inside, turnin, route, prepared, best, group; else one `empty` card), `NowPage.BestDungeon()` (in range, not hidden, most AVAILABLE, ties nearer entrance), `NowPage.PreparedDungeon()` ("Ready to run": nothing AVAILABLE, quests in the log not ready yet, not hidden / inside / routed; most open, ties nearer entrance) |
 | `UI/DungeonsPage.lua` | Dungeons tab (the 2.x Overview, module `DungeonsPage`, local name `Overview`): list + detail, "Plan route" / "Turn in" / "..." menu (Hide/Unhide, Check party), `Show(area)`, `selected` |
@@ -77,7 +77,10 @@ Modules use `DQA:RegisterModule("Name", {})` with `OnInitialize` (runs after all
 - **RouteStep** = `{ kind, qid?, owner, text, pos?, done, fromId?, toId? }`.
   - `kind`: `pickup` | `objective` | `handin` | `run` | `enter` | `walk` | `fly` | `boat` | `zeppelin` | `tram` | `hearth`.
   - Step `text` already carries its verb ("Pick up X", "Turn in X", "Fly from A to B"). The UI shows it once, with no separate label column.
-- **Route** = `{ area, steps, blocked, noPos, unreachable, warnings, seconds, extra = {[area]=n}, noStart }`.
+- **Route** = `{ area, steps, blocked, noPos, unreachable, warnings, seconds, extra = {[area]=n}, noStart, with = {area...}, skipped = {qid...} }`.
+- **Skipped quests (3.1.0):** `Planner:Plan(area, { skip = {[qid]=true} })` -> `ctx.isSkipped` in `Chains:Expand`: a skipped quest fails with "skipped" (it goes to `route.skipped`, not `blocked`; completed ones are not listed), everything needing it is blocked with "needs <quest> (skipped)", an "any one of" prerequisite takes another branch; skipped breadcrumbs and turn-ins are left out. UI: right-click a quest step on the Route tab (`UIKit` list lines take `onRightClick`); Notes > Skipped, click to put it back. `Route.skip` is kept by Recalculate, saved as `charDB.route.skip` (list), reset by `Open` (unless `keep`) and `End`. Skip / add / remove re-plan the route (like Recalculate) and keep `route.auto`.
+- **More dungeons in one route (3.1.0):** `Planner:Plan(area, { with = {area...} })`: each added dungeon is expanded like the main one (no `inRange`, zone-set or hidden rule), counted in `route.extra`, its quests exclusive with routed ones blocked "excludes <quest>"; the route still ends at `area`'s entrance; "other dungeons" never re-adds them; in turn-in mode their ready quests are turned in like the main dungeon's (no detour limit). `Route:Open(area, turnIn, show, keep)` (`keep = { with, skip }`, used by the restore and `/dqa route a, b, c`), Dungeons tab "..." > Add to route / Remove from route. Saved as `charDB.route.with` (only known dungeons are restored).
+- **Learned positions in routes (3.1.0):** `Planner:Plan` uses `DungeonQuestAlertDB.learned` (from `DB:Learn`) with the real data, or `opts.learned` in tests: a learned spot replaces the giver's static spawns; its zone is that of the nearest static spawn within `Planner.LEARNED_ZONE_RADIUS` (1500 yd), else `DB:AreaForMap(mapID)`, else the learned spot is ignored.
 
 ## UI rules (3.0.0 redesign)
 
@@ -165,7 +168,7 @@ Rules:
 
 ## Tests
 
-- `python -I tests/run_tests.py`: syntax and Lua 5.1 check, then `tests/scenarios.lua` (108 checks) and `tests/route_scenarios.lua` (360 checks).
+- `python -I tests/run_tests.py`: syntax and Lua 5.1 check, then `tests/scenarios.lua` (108 checks) and `tests/route_scenarios.lua` (408 checks).
   - The Lua 5.1 check also scans `--[[ ]]` block comments line by line: don't put `~` in them.
   - Uses the `lupa` package and the mocked WoW API in `tests/wow_mock.lua` (global `MOCK`). The mock's `Hide()` fires `OnHide` like the client; tests mock `TomTom` as a global and reset it to `nil`.
   - Mocked maps:
@@ -175,6 +178,7 @@ Rules:
 - `python -I tools/test_chains.py` and `python -I tools/test_travel_data.py` test the data tools and the travel data.
 - `build_and_install.bat` runs the tests, builds `dist/DungeonQuestAlert-<version>.zip` and mirrors the addon into the local WoW: Forever AddOns folder. It writes outside the repo, so ask before running it.
 - **Mocks can't catch** in-game rendering, real API availability or coordinate errors. Open in-game checks for 3.0.0 (the 2.x window checks are obsolete):
+  - 3.1.0: right-click on a Route tab step (skip), the Notes > Skipped lines, the Dungeons "..." menu with three buttons (Hide, Add to route, Check party), a long title "Route: A + B" in the Route tab and the tracker;
   - 3.0.0: every tab's layout at 1040x720 (Now cards incl. "Ready to run", Dungeons list + detail and "..." menu, Route stages and folding, Party picker and grid with 4 members, Options two columns fit); the intro overlay and "?" button position next to the close button; tab buttons; the tracker look (outlined text at 15/13 pt with line spacing, hover backdrop, close button); the "Show on map" button (`OpenWorldMap` / `WorldMapFrame:SetMapID`, `INV_Misc_Map02` icon, pin restored on `WorldMapFrame` OnHide), tracker right-click / shift-click, the route restored after `/reload` (chat line, re-planned), dragging vs. clicking, Alt-Z; the minimap button, addon compartment and Game Menu settings panel buttons;
   - 2.7.0: addon messages between two players with the addon (`C_ChatInfo` on Forever, `CHAT_MSG_ADDON` sender format with realm), `C_QuestLog.IsUnitOnQuest` for a member without the addon;
   - 2.6.0: the turn-in route starts after leaving a dungeon (portal and hearthstone);
@@ -188,7 +192,7 @@ Rules:
 
 ## Conventions
 
-- **Version:** lives in the TOC (`## Version:`), currently 3.0.0. Bump it for releases.
+- **Version:** lives in the TOC (`## Version:`), currently 3.1.0. Bump it for releases.
 - **Git:**
   - Remote `origin` = GitHub `LorisBachert/wow-dungeon-quest-alert`, branch `main`.
   - Git converts line endings to CRLF; the warnings about it are harmless.
@@ -198,6 +202,5 @@ Rules:
 ## Known limitations / deferred ideas
 
 - Item-started quests: 11 steps have an `it` item ID; any other item-started step shows "Loot the quest item from <npc>".
-- Route stops don't use the giver positions the addon learns by meeting NPCs (`DB:Learn`).
 - Continent names in the flight warning are hard-coded in English.
 - A taxi map with zero recognised nodes always prints a chat message. This is intentional: it makes node-name or locale mismatches visible.

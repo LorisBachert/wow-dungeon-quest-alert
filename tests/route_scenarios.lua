@@ -325,6 +325,25 @@ do
   r = Chains:Expand(AREA, cctx({ [3] = { n = "Three", d = AREA, p = { 2 } } },
     { [2] = { n = "Two" }, [9] = { n = "Crumb", bc = 3 } }))
   check("C9 breadcrumb listed", plan(r, 9) ~= nil and plan(r, 9).breadcrumbFor == 3 and order(r) == "2,9,3", order(r))
+
+  -- skipped quests (Route:Skip)
+  local function skipping(c, set) c.isSkipped = function(id) return set[id] and true or false end return c end
+  r = Chains:Expand(AREA, skipping(cctx(linear, lsteps), { [3] = true }))
+  check("CS1 skipped target: no plans, blocked 'skipped'", #r.plans == 0 and blockedReason(r, 3) == "skipped",
+    order(r))
+  r = Chains:Expand(AREA, skipping(cctx(linear, lsteps), { [1] = true }))
+  check("CS2 skipped chain step blocks what needs it", #r.plans == 0 and blockedReason(r, 1) == "skipped"
+    and blockedReason(r, 2) == "needs One (skipped)" and blockedReason(r, 3) == "needs One (skipped)", order(r))
+  r = Chains:Expand(AREA, skipping(cctx({ [3] = { n = "Three", d = AREA, p = { 1, 5 } } },
+    { [1] = { n = "One" }, [4] = { n = "Four" }, [5] = { n = "Five", p = { 4 } } }), { [1] = true }))
+  check("CS3 skipped branch: the other branch is taken", order(r) == "4,5,3", order(r))
+  r = Chains:Expand(AREA, skipping(cctx(linear, lsteps, { done = { [1] = true }, active = { [2] = true } }),
+    { [2] = true }))
+  check("CS4 a skipped quest in the log is left out too", #r.plans == 0 and blockedReason(r, 3) == "needs Two (skipped)",
+    order(r))
+  r = Chains:Expand(AREA, skipping(cctx({ [3] = { n = "Three", d = AREA, p = { 2 } } },
+    { [2] = { n = "Two" }, [9] = { n = "Crumb", bc = 3 } }), { [9] = true }))
+  check("CS5 skipped breadcrumb is not listed", plan(r, 9) == nil and order(r) == "2,3", order(r))
 end
 
 -- Planner
@@ -400,7 +419,7 @@ do
     t = t or {}
     return Planner:Plan(t.area or 1581, { includeOthers = t.others, turnIn = t.turnIn, start = t.start or P(40, 20, 10),
       data = { quests = q, steps = st, travel = t.travel or TD(), npcs = n, objects = t.objects or {} },
-      ctx = pctx(t) })
+      ctx = pctx(t), with = t.with, skip = t.skip, learned = t.learned })
   end
   local function find(route, kind, qid)
     for i, s in ipairs(route.steps) do
@@ -582,6 +601,95 @@ do
     r = plan(CHAIN_Q, st, npcs({ [105] = { n = "Crumb Giver", s = { { 11, 50, 50 } } } }))
     check("P7 breadcrumb off the route excluded", find(r, "pickup", 9) == nil and find(r, "pickup", 2) ~= nil,
       stepKinds(r))
+  end
+
+  -- skipped quests (Route:Skip)
+  do
+    local r = plan(CHAIN_Q, CHAIN_S, npcs(), { skip = { [1] = true } })
+    check("PS1 skipped chain step: nothing of the chain is routed", find(r, "pickup", 1) == nil
+      and find(r, "pickup", 2) == nil and r.steps[#r.steps].kind == "enter", stepKinds(r))
+    check("PS2 skipped quest listed in route.skipped, not in blocked", #r.skipped == 1 and r.skipped[1] == 1
+      and not has(r.blocked, 1), #r.skipped)
+    local reason
+    for _, b in ipairs(r.blocked) do if b.qid == 2 then reason = b.reason end end
+    check("PS3 dependent quest blocked with the skipped quest's name", reason == "needs Step One (skipped)", reason)
+    r = plan(CHAIN_Q, CHAIN_S, npcs(), { skip = { [1] = true }, done = { [1] = true } })
+    check("PS4 completed skipped quest is not listed and does not block", #r.skipped == 0
+      and find(r, "pickup", 2) ~= nil, stepKinds(r))
+    r = plan(CHAIN_Q, CHAIN_S, npcs(), { skip = { [2] = true } })
+    check("PS5 skipped dungeon quest: its chain is not routed", find(r, "pickup", 1) == nil
+      and find(r, "pickup", 2) == nil and r.skipped[1] == 2, stepKinds(r))
+    local n = npcs({ [301] = { n = "Main Ender", s = { { 40, 30, 30 } } }, [302] = { n = "Near Ender", s = { { 40, 26, 22 } } } })
+    local q = { [50] = { n = "Main Ready", d = 1581, g = { 301 }, e = { 301 } },
+                [52] = { n = "Near Other", d = 718, g = { 302 }, e = { 302 } } }
+    local act = { [50] = true, [52] = true }
+    r = plan(q, {}, n, { turnIn = true, active = act, ready = act, skip = { [50] = true, [52] = true } })
+    check("PS6 turn-in route: skipped quests are not turned in", find(r, "handin", 50) == nil
+      and find(r, "handin", 52) == nil and #r.skipped == 2 and not has(r.blocked, 50), stepKinds(r))
+  end
+
+  -- more dungeons in one route (Route:AddDungeon)
+  do
+    local n = npcs({ [301] = { n = "WC Giver", s = { { 44, 50, 50 } } },
+                     [302] = { n = "SFK Giver", s = { { 11, 50, 50 } } },
+                     [303] = { n = "Low Giver", s = { { 40, 30, 30 } } } })
+    local q = merge(CHAIN_Q, { [30] = { n = "WC Quest", d = 718, g = { 301 } },
+                               [31] = { n = "SFK Quest", d = 209, g = { 302 } },
+                               [32] = { n = "Low Quest", d = 2437, g = { 303 } } })
+    local r = plan(q, CHAIN_S, n, { level = 24, with = { 209, 2437, 209, 1581 } })
+    local p31, p32 = find(r, "pickup", 31), find(r, "pickup", 32)
+    check("PW1 added dungeons are routed whatever their zone and level range", p31 and p31.owner == 209
+      and p32 and p32.owner == 2437 and r.extra[209] == 1 and r.extra[2437] == 1, stepKinds(r))
+    check("PW2 route.with: no duplicates, not the main dungeon", #r.with == 2 and r.with[1] == 209 and r.with[2] == 2437,
+      #r.with)
+    check("PW3 the route still ends at the main dungeon's entrance", r.steps[#r.steps].kind == "enter"
+      and r.steps[#r.steps].owner == 1581 and find(r, "pickup", 1) ~= nil, stepKinds(r))
+    check("PW4 a dungeon not added is not routed", find(r, "pickup", 30) == nil, stepKinds(r))
+    local ro = plan(q, CHAIN_S, n, { level = 24, with = { 718 }, others = true })
+    check("PW5 'other dungeons' does not add an added dungeon twice", ro.extra[718] == 1, ro.extra[718])
+    local st = merge(CHAIN_S, { [60] = { n = "B", g = { 301 }, e = { 301 }, x = { 1 } } })
+    local qx = merge(q, { [30] = { n = "WC Quest", d = 718, g = { 301 }, p = { 60 } } })
+    local rx = plan(qx, st, n, { level = 24, with = { 718 } })
+    local reason
+    for _, b in ipairs(rx.blocked) do if b.qid == 60 then reason = b.reason end end
+    check("PW6 an added dungeon's quest exclusive with a routed one is blocked", find(rx, "pickup", 60) == nil
+      and find(rx, "pickup", 30) == nil and reason == "excludes Step One" and rx.extra[718] == nil, reason)
+    -- turn-in mode: an added dungeon's ready quests are turned in however far away
+    local tn = npcs({ [311] = { n = "Main Ender", s = { { 40, 30, 30 } } }, [312] = { n = "Far Ender", s = { { 40, 90, 90 } } } })
+    local tq = { [50] = { n = "Main Ready", d = 1581, g = { 311 }, e = { 311 } },
+                 [53] = { n = "Far Other", d = 718, g = { 312 }, e = { 312 } } }
+    local act = { [50] = true, [53] = true }
+    local rt = plan(tq, {}, tn, { turnIn = true, active = act, ready = act })
+    check("PW7 turn-in: far quest of another dungeon not added by default", find(rt, "handin", 53) == nil, stepKinds(rt))
+    rt = plan(tq, {}, tn, { turnIn = true, active = act, ready = act, with = { 718 } })
+    local h = find(rt, "handin", 53)
+    check("PW8 turn-in: an added dungeon's ready quest is turned in", h and h.owner == 718 and rt.extra[718] == 1
+      and find(rt, "enter") == nil, stepKinds(rt))
+  end
+
+  -- learned giver positions replace the static spawns
+  do
+    local r = plan(CHAIN_Q, CHAIN_S, npcs(), { learned = { ["npc:101"] = {} } })
+    local pu = find(r, "pickup", 1)
+    check("PL0 incomplete learned entry is ignored", pu and near(pu.pos.mapX, 0.15, 0.001), pu and pu.pos.mapX)
+    local l = P(40, 17, 12)
+    r = plan(CHAIN_Q, CHAIN_S, npcs(), { learned = { ["npc:101"] = { continent = l.continent, x = l.x, y = l.y,
+      mapID = l.mapID, mapX = l.mapX, mapY = l.mapY } } })
+    pu = find(r, "pickup", 1)
+    check("PL1 pickup at the learned position, zone from the static spawn", pu and near(pu.pos.mapX, 0.17, 0.001)
+      and pu.pos.area == 40, pu and pu.pos.mapX)
+    -- a giver without any static position: the zone comes from the learned map
+    local n = npcs({ [101] = { n = "Giver One", s = {} } })
+    r = plan(CHAIN_Q, CHAIN_S, n)
+    check("PL2 without static or learned position: no position", has(r.noPos, 1), stepKinds(r))
+    r = plan(CHAIN_Q, CHAIN_S, n, { learned = { ["npc:101"] = { continent = l.continent, x = l.x, y = l.y,
+      mapID = 1436, mapX = l.mapX, mapY = l.mapY } } })
+    pu = find(r, "pickup", 1)
+    check("PL3 learned position of a giver without static spawns", pu and pu.pos.area == 40 and not has(r.noPos, 1),
+      stepKinds(r))
+    r = plan(CHAIN_Q, CHAIN_S, n, { learned = { ["npc:101"] = { continent = l.continent, x = l.x, y = l.y,
+      mapID = 99999, mapX = l.mapX, mapY = l.mapY } } })
+    check("PL4 learned position on an unknown map without static spawns is ignored", has(r.noPos, 1), stepKinds(r))
   end
 
   -- no position (Review 3)
@@ -2329,6 +2437,104 @@ do
     C.route = { area = 999999 }
     Route:OnLogin()
     check("RP7 unknown dungeon in the save: ignored and cleared", Route.pendingRestore == nil and C.route == nil)
+
+    -- Skip a quest on the route; add another dungeon (3.1.0)
+    local function stepOf(route, qid)
+      for _, st in ipairs(route.steps) do if st.qid == qid then return st end end
+    end
+    check("SK0 no route: nothing to add to", Route:AddBlocked(717) ~= nil and not Route:AddDungeon(717)
+      and not Route:Skip(123, true))
+    Route:Open(1581)
+    local qid
+    for _, st in ipairs(Route.route.steps) do if st.kind == "pickup" and st.qid then qid = st.qid break end end
+    check("SK1 the route has a quest step to skip", qid ~= nil)
+    if qid then
+      local chatBefore = #MOCK.chat
+      check("SK2 Skip re-plans without the quest", Route:Skip(qid, true) and stepOf(Route.route, qid) == nil
+        and Route.route.skipped[1] == qid and Route:IsSkipped(qid)
+        and table.concat(MOCK.chat, " ", chatBefore + 1):find("Skipped", 1, true) ~= nil)
+      check("SK3 the skip is saved with the route", C.route.skip and C.route.skip[1] == qid)
+      Route:Recalculate()
+      check("SK4 Recalculate keeps the skip", stepOf(Route.route, qid) == nil and Route:IsSkipped(qid))
+      check("SK5 skipping twice does nothing", Route:Skip(qid, true) == false)
+      -- Route page: Notes > Skipped, a click adds it back; a right-click on a step skips it
+      local RP = DQA.RoutePage
+      local saveIntro = DQA.settings.introSeen
+      DQA.settings.introSeen = true
+      RP:Show()
+      RP.notesOpen = true
+      RP:Refresh()
+      local f, back = RP.frame, nil
+      for i = 1, f.stepList.n do
+        local l = f.lines[i]
+        if l.onClick and l.tooltipText == "Click to add this quest back to the route." then back = l end
+      end
+      check("SK6 Notes lists the skipped quest", back ~= nil)
+      if back then back._scripts.OnClick(back, "LeftButton") end
+      check("SK7 clicking it puts the quest back", not Route:IsSkipped(qid) and stepOf(Route.route, qid) ~= nil
+        and C.route.skip == nil)
+      local line
+      for i = 1, f.stepList.n do
+        local l = f.lines[i]
+        if l.onRightClick then line = l break end
+      end
+      local before = #Route.route.skipped
+      if line then
+        line._scripts.OnClick(line, "LeftButton")
+        check("SK8 a left-click on a step does not skip", #Route.route.skipped == before)
+        line._scripts.OnClick(line, "RightButton")
+      end
+      check("SK9 a right-click on a quest step skips its quest", line ~= nil and #Route.route.skipped == before + 1)
+      DQA.MainWindow:Hide()
+      DQA.settings.introSeen = saveIntro
+
+      -- more dungeons
+      check("AD1 the route's own dungeon cannot be added", Route:AddBlocked(1581) ~= nil and not Route:AddDungeon(1581))
+      check("AD2 Add another dungeon", Route:AddDungeon(717) and Route:Includes(717) and Route.route.with[1] == 717
+        and Route:Title(Route.route) == "Route: The Deadmines + The Stockade" and C.route.with[1] == 717,
+        Route:Title(Route.route))
+      local skippedNow = #Route.route.skipped
+      check("AD3 adding a dungeon keeps the skips", skippedNow == before + 1)
+      check("AD4 Tracker shows the short name", (DQA.Tracker:Lines() or ""):find("The Deadmines +1", 1, true) ~= nil,
+        tostring(DQA.Tracker:Lines()))
+      -- /reload keeps the added dungeon and the skips
+      Route.route, Route.area, DQA.Planner.active = nil, nil, nil
+      Route:OnLogin()
+      MOCK.Tick()
+      check("AD5 restored route keeps added dungeons and skips", Route.route ~= nil and Route:Includes(717)
+        and #Route.route.skipped == skippedNow, Route.route and #Route.route.skipped)
+      check("AD6 Remove the dungeon again", Route:RemoveDungeon(717) and not Route:Includes(717)
+        and #Route.route.with == 0 and C.route.with == nil)
+      Route:AddDungeon(717)
+      Route:Open(1581)
+      check("AD7 a new route starts without added dungeons or skips", #Route.with == 0 and next(Route.skip) == nil
+        and #Route.route.skipped == 0)
+      -- Dungeons tab "..." menu
+      local OV = DQA.DungeonsPage
+      DQA.settings.introSeen = true
+      DQA.MainWindow:Show("dungeons")
+      OV.selected = 717
+      DQA.MainWindow:Refresh("dungeons")
+      local ab = OV.frame.addBtn
+      check("AD8 menu: Add to route is enabled for another dungeon", ab:GetText() == "Add to route" and ab:IsEnabled())
+      ab._scripts.OnClick(ab)
+      check("AD9 menu: Add to route adds it", Route:Includes(717) and OV.frame.addBtn:GetText() == "Remove from route")
+      ab._scripts.OnClick(ab)
+      check("AD10 menu: Remove from route removes it", not Route:Includes(717) and OV.frame.addBtn:GetText() == "Add to route")
+      OV.selected = 1581
+      DQA.MainWindow:Refresh("dungeons")
+      check("AD11 menu: disabled for the route's own dungeon", not ab:IsEnabled())
+      DQA.MainWindow:Hide()
+      DQA.settings.introSeen = saveIntro
+      -- /dqa route a, b
+      SlashCmdList.DUNGEONQUESTALERT("route deadmines, stockade")
+      check("AD12 /dqa route with a list", Route.route and Route.area == 1581 and Route:Includes(717))
+      SlashCmdList.DUNGEONQUESTALERT("route deadmines, nonsense")
+      check("AD13 /dqa route with an unknown name changes nothing", Route.area == 1581 and Route:Includes(717)
+        and MOCK.chat[#MOCK.chat]:find("Unknown dungeon: nonsense", 1, true) ~= nil, MOCK.chat[#MOCK.chat])
+      Route:End()
+      check("AD14 End forgets added dungeons and skips", #Route.with == 0 and next(Route.skip) == nil and C.route == nil)
+    end
     MOCK.player = saveP
     DQA.QuestTracker:Changed()
   end

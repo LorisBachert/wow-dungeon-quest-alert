@@ -319,15 +319,19 @@ function List:Begin()
   self.n, self.y = 0, 0
 end
 
-local function LineOnClick(self)
-  if self.onClick then self.onClick(self) end
+local function LineOnClick(self, button)
+  if button == "RightButton" then
+    if self.onRightClick then self.onRightClick(self) end
+  elseif self.onClick then
+    self.onClick(self)
+  end
 end
 
 function List:GetLine(i)
   local line = self.lines[i]
   if line then return line end
   line = CreateFrame("Button", nil, self.content)
-  line:RegisterForClicks("LeftButtonUp")
+  line:RegisterForClicks("LeftButtonUp", "RightButtonUp")
   line.bg = line:CreateTexture(nil, "BACKGROUND")
   line.bg:SetAllPoints()
   line.bg:SetColorTexture(1, 0.82, 0, 0.14)
@@ -352,7 +356,7 @@ function List:GetLine(i)
 end
 
 -- Adds a line. opts: sub, pin (position), pinLabel, font, band (highlight background),
--- onClick, tooltipTitle, tooltipText, indent.
+-- onClick, onRightClick, tooltipTitle, tooltipText, indent.
 function List:Add(height, title, opts)
   opts = opts or {}
   self.n = self.n + 1
@@ -375,8 +379,8 @@ function List:Add(height, title, opts)
   line.map.entry, line.map.label = opts.pin, opts.pinLabel
   line.map:SetShown(hasPos)
   line.bg:SetShown(opts.band == true)
-  line.onClick = opts.onClick
-  line:EnableMouse(opts.onClick ~= nil or opts.tooltipTitle ~= nil)
+  line.onClick, line.onRightClick = opts.onClick, opts.onRightClick
+  line:EnableMouse(opts.onClick ~= nil or opts.onRightClick ~= nil or opts.tooltipTitle ~= nil)
   if opts.tooltipTitle then
     UIKit.SetTooltip(line, opts.tooltipTitle, opts.tooltipText)
   else

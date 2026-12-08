@@ -202,6 +202,19 @@ function DB:ResolveZones()
   end
 end
 
+-- Zone area ID of a uiMapID (reverse of zoneMap), or nil. Prefers quest-data zones over travel-only zones.
+function DB:AreaForMap(mapID)
+  if not mapID then return nil end
+  local best
+  for area, m in pairs(self.zoneMap or {}) do
+    if m == mapID then
+      if Data.zones[area] then return area end
+      best = best or area
+    end
+  end
+  return best
+end
+
 function DB:GetZoneResolution()
   local total, resolved = 0, 0
   for area in pairs(Data.zones) do

@@ -83,7 +83,7 @@ local function TurnInCard()
     end
   end
   if not best then return nil end
-  if R.route and R.route.turnIn and R.route.area == best then return nil end   -- already on that route
+  if R.route and R.route.turnIn and R:Includes(best) then return nil end   -- already on that route
   local text = Plural(bestN, "quest", "quests") .. " of " .. DB:GetDungeonName(best) .. " ready to turn in"
   if others > 0 then text = text .. " - +" .. Plural(others, "other dungeon", "other dungeons") end
   return { key = "turnin", title = "Ready to turn in", text = text, area = best,
@@ -119,10 +119,9 @@ function NP.PreparedDungeon()
   local QT, DB, R = DQA.QuestTracker, DQA.Database, DQA.Route
   local pos = DQA.NPCScanner and DQA.NPCScanner:GetPlayerWorldPosition()
   local inside = DQA.DungeonChecklist:CurrentArea()
-  local routed = R.route and R.route.area
   local best, bestN, bestD, count = nil, 0, nil, 0
   for _, area in ipairs(DB.dungeonOrder or {}) do
-    if area ~= inside and area ~= routed and not QT:IsDungeonHidden(area) then
+    if area ~= inside and not R:Includes(area) and not QT:IsDungeonHidden(area) then
       local s = QT:GetDungeonSummary(area)
       local open = (s.accepted or 0) - (s.turnIn or 0)
       if s.available == 0 and open > 0 then

@@ -5,7 +5,9 @@
 
   Chains:Expand(area, ctx) -> { plans = {StepPlan}, blocked = { {qid, reason} }, runs = { {qid, dungeon} } }
   ctx = { quests, steps, level, faction = "A"|"H", classID, isDone(qid), isActive(qid), isReady(qid),
-          distanceTo(qid) -> yards [, dungeonName(area)] }
+          distanceTo(qid) -> yards [, dungeonName(area), isSkipped(qid)] }
+  isSkipped: quests the player skipped on this route (Route:Skip). A skipped quest is blocked with "skipped",
+  everything that needs it with "needs <quest> (skipped)"; an "any one of" prerequisite takes another branch.
 ]]
 
 local _, ns = ...
@@ -61,6 +63,7 @@ end
 -- Returns { chain = {qid...}, run = {qid, area}|nil, blocked = {qid...} } or { fail = reason, failed = {qid...} } or nil (silent).
 local function Resolve(ctx, qid, chosen, visiting)
   if ctx.isDone(qid) then return { chain = {}, blocked = {} } end
+  if ctx.isSkipped and ctx.isSkipped(qid) then return { fail = "skipped", failed = { qid }, skipQ = qid } end
   local rec = Rec(ctx, qid)
   if not rec or Filtered(ctx, rec) then return nil end
   if visiting[qid] then return nil end
@@ -107,7 +110,9 @@ local function Resolve(ctx, qid, chosen, visiting)
         if firstFail then
           local failed = { qid }
           for _, q in ipairs(firstFail.failed) do failed[#failed + 1] = q end
-          return { fail = firstFail.fail, failed = failed }
+          local reason = firstFail.fail
+          if reason == "skipped" then reason = "needs " .. Name(ctx, firstFail.skipQ) .. " (skipped)" end
+          return { fail = reason, failed = failed, skipQ = firstFail.skipQ }
         end
         -- prerequisites exist but none survives the faction/class filter: say so instead of dropping silently
         return { fail = "not available for your faction or class", failed = { qid } }
@@ -170,12 +175,13 @@ function Chains:Expand(area, ctx)
     if not ctx.isDone(target) then
       local res = Resolve(ctx, target, chosen, {})
       if res and res.fail then
-        for _, q in ipairs(res.failed) do Block(q, res.fail) end
+        for _, q in ipairs(res.failed) do Block(q, q == res.skipQ and "skipped" or res.fail) end
       elseif res then
         for i, qid in ipairs(res.chain) do
           -- breadcrumbs for this step come right before it
           for bq, b in pairs(ctx.steps or {}) do
             if b.bc == qid and not seen[bq] and not ctx.isDone(bq) and not ctx.isActive(bq) and not Filtered(ctx, b)
+                and not (ctx.isSkipped and ctx.isSkipped(bq))
                 and not (b.m and (ctx.level or 0) < b.m) then
               AddPlan(out, seen, ctx, bq, false, nil, qid)
             end

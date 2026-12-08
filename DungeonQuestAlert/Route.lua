@@ -8,6 +8,11 @@
   Time left = sum of the `cost` of the steps not done yet that carry the travel time from the previous
   stop (pickup / objective / handin / enter; their cost already includes the travel legs before them),
   so it equals route.seconds before any progress; done legs are subtracted from the next timed step.
+
+  More dungeons (Route.with, 3.1.0): AddDungeon / RemoveDungeon plan other dungeons' quests into the open route
+  (it still ends at the entrance of Route.area). Skipped quests (Route.skip, 3.1.0): Skip(qid, true) leaves a
+  quest and everything that needs it out of this route. Both re-plan the route (like Recalculate), are kept by
+  Recalculate and saved with the route, and are reset when another route is opened.
 ]]
 
 local _, ns = ...
@@ -45,9 +50,38 @@ function Route:StepIcon(kind)
   return K.Tex(t[1], 14)
 end
 
--- "Route: <dungeon>" or "Turn in: <dungeon>".
+Route.with = {}   -- more dungeons planned into the route: { area... }
+Route.skip = {}   -- quests skipped on this route: { [qid] = true }
+
+-- "The Deadmines", "The Deadmines + The Stockade", "The Deadmines + 2 more".
+function Route:DungeonNames(route)
+  local DB = DQA.Database
+  local name = DB:GetDungeonName(route.area)
+  local with = route.with or {}
+  if #with == 1 then return name .. " + " .. DB:GetDungeonName(with[1]) end
+  if #with > 1 then return name .. " + " .. #with .. " more" end
+  return name
+end
+
+-- Short form for the tracker: "The Deadmines" or "The Deadmines +2".
+function Route:ShortName(route)
+  local n = #(route.with or {})
+  return DQA.Database:GetDungeonName(route.area) .. (n > 0 and (" +" .. n) or "")
+end
+
+-- "Route: <dungeon>" or "Turn in: <dungeon>" (with "+ <dungeon>" / "+ N more" for added dungeons).
 function Route:Title(route)
-  return (route.turnIn and "Turn in: " or "Route: ") .. DQA.Database:GetDungeonName(route.area)
+  return (route.turnIn and "Turn in: " or "Route: ") .. self:DungeonNames(route)
+end
+
+-- Is the area the open route's dungeon or one of the dungeons added to it?
+function Route:Includes(area)
+  if not (self.route and area) then return false end
+  if self.area == area then return true end
+  for _, w in ipairs(self.with) do
+    if w == area then return true end
+  end
+  return false
 end
 
 -- fn(route, current, changed) after every change; route nil when the route ended.
@@ -159,7 +193,7 @@ end
 -- turnIn: a turn-in route (Planner turnIn mode) instead of the collect route.
 function Route:Replan(area, turnIn)
   local route = DQA.Planner:Plan(area, { includeOthers = DQA.settings.routeOthers and true or false,
-    turnIn = turnIn and true or nil })
+    turnIn = turnIn and true or nil, with = self.with, skip = self.skip })
   if route.noStart then
     DQA:Print(route.warnings[1])
     return false
@@ -177,9 +211,16 @@ function Route:Recalculate()
 end
 
 -- Plans and activates a route; returns true on success. show: also open the Route tab (a player action).
-function Route:Open(area, turnIn, show)
+-- keep: { with, skip } to plan with (a restored route); otherwise a new route starts without added dungeons
+-- and skipped quests.
+function Route:Open(area, turnIn, show, keep)
   if not area then return false end
-  if not self:Replan(area, turnIn) then return false end
+  local oldWith, oldSkip = self.with, self.skip
+  self.with, self.skip = (keep and keep.with) or {}, (keep and keep.skip) or {}
+  if not self:Replan(area, turnIn) then
+    self.with, self.skip = oldWith, oldSkip
+    return false
+  end
   self.lastStep = nil   -- a new route: pin / TomTom to its current step
   self.pendingRestore = nil
   self:Save()
@@ -198,13 +239,29 @@ function Route:Save()
   local c = DQA.charDB
   if not c then return end
   local r = self.route
-  c.route = r and { area = self.area, turnIn = self.turnIn or nil, auto = r.auto or nil } or nil
+  if not r then c.route = nil return end
+  local skip = {}
+  for qid in pairs(self.skip) do skip[#skip + 1] = qid end
+  table.sort(skip)
+  local with = {}
+  for i, w in ipairs(self.with) do with[i] = w end
+  c.route = { area = self.area, turnIn = self.turnIn or nil, auto = r.auto or nil,
+    with = #with > 0 and with or nil, skip = #skip > 0 and skip or nil }
 end
 
 function Route:OnLogin()
   local saved = DQA.charDB and DQA.charDB.route
   if type(saved) == "table" and type(saved.area) == "number" and DQA.Data.dungeons[saved.area] then
-    self.pendingRestore = { area = saved.area, turnIn = saved.turnIn and true or false, auto = saved.auto }
+    -- saved data is checked: only known dungeons and numeric quest IDs
+    local with, skip = {}, {}
+    for _, w in ipairs(type(saved.with) == "table" and saved.with or {}) do
+      if type(w) == "number" and DQA.Data.dungeons[w] and w ~= saved.area then with[#with + 1] = w end
+    end
+    for _, q in ipairs(type(saved.skip) == "table" and saved.skip or {}) do
+      if type(q) == "number" then skip[q] = true end
+    end
+    self.pendingRestore = { area = saved.area, turnIn = saved.turnIn and true or false, auto = saved.auto,
+      with = with, skip = skip }
   elseif DQA.charDB then
     DQA.charDB.route = nil
   end
@@ -226,7 +283,7 @@ function Route:TryRestore()
   end
   if not DQA.NPCScanner:GetPlayerWorldPosition() then return end
   self.pendingRestore = nil
-  if self:Open(p.area, p.turnIn) then
+  if self:Open(p.area, p.turnIn, false, { with = p.with, skip = p.skip }) then
     if p.auto then
       self.route.auto = true
       self:Save()
@@ -241,7 +298,82 @@ end
 function Route:End()
   if DQA.Planner.active == self.route then DQA.Planner.active = nil end
   self.route, self.lastStep, self.pendingRestore = nil, nil, nil
+  self.with, self.skip = {}, {}
   if DQA.charDB then DQA.charDB.route = nil end
   DQA.Utils.TomTom.Clear()
   Fire(nil, nil, true)
+end
+
+------------------------------------------------------------------------
+-- Skipping quests and adding dungeons (both re-plan the open route)
+------------------------------------------------------------------------
+
+local function Replanned(self)
+  local auto = self.route and self.route.auto
+  if self:Replan(self.area, self.turnIn) then
+    self.route.auto = auto
+    self:Save()
+    self:Refresh()
+    return true
+  end
+  return false
+end
+
+-- Skips (skipped = true) or restores a quest on the open route. Returns true when the route was re-planned.
+function Route:Skip(qid, skipped)
+  if not (self.route and qid) then return false end
+  skipped = skipped ~= false
+  if (self.skip[qid] and true or false) == skipped then return false end
+  self.skip[qid] = skipped or nil
+  if not Replanned(self) then
+    self.skip[qid] = (not skipped) or nil
+    return false
+  end
+  local name = DQA.Database:GetQuestName(qid)
+  if skipped then
+    DQA:Print("Skipped " .. name .. " on this route. Find it under Notes > Skipped to add it back.")
+  else
+    DQA:Print(name .. " is back on the route.")
+  end
+  return true
+end
+
+function Route:IsSkipped(qid)
+  return self.skip[qid] and true or false
+end
+
+-- Why area cannot be added to the open route (nil = it can).
+function Route:AddBlocked(area)
+  if not self.route then return "Plan a route first, then add more dungeons to it." end
+  if self.area == area then return "This dungeon is the route's destination." end
+  if self:Includes(area) then return nil end
+  if #self.with >= self.MAX_WITH then
+    return "A route can include at most " .. self.MAX_WITH .. " more dungeons."
+  end
+  return nil
+end
+Route.MAX_WITH = 4
+
+-- Plans another dungeon's quests into the open route (it still ends at the route's own dungeon).
+function Route:AddDungeon(area)
+  if not area or self:AddBlocked(area) or self:Includes(area) then return false end
+  self.with[#self.with + 1] = area
+  if Replanned(self) then
+    DQA:Print(DQA.Database:GetDungeonName(area) .. " added to the route.")
+    return true
+  end
+  table.remove(self.with)
+  return false
+end
+
+function Route:RemoveDungeon(area)
+  for i, w in ipairs(self.with) do
+    if w == area then
+      table.remove(self.with, i)
+      Replanned(self)
+      DQA:Print(DQA.Database:GetDungeonName(area) .. " removed from the route.")
+      return true
+    end
+  end
+  return false
 end

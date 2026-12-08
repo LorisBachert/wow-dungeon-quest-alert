@@ -62,6 +62,18 @@ have not accepted yet, it shows a popup and plays a sound. It works in any clien
   - Done steps are ticked off live; the current step is highlighted and scrolled into view. The order
     only changes when you press **Recalculate**; **End** stops the route. Closing the window does not.
     The route survives `/reload` and logging out: it is planned again from where you are.
+  - **Skip a quest**: right-click a quest step to leave that quest (and every step that needs it) out of
+    the route. If a quest has another way in (an alternative prerequisite), the route takes it. Skipped
+    quests are listed under **Notes > Skipped**; click one to put it back. Skips belong to the route: they
+    survive Recalculate and `/reload`, and a new route starts without them.
+  - **Several dungeons in one route**: open the route for the dungeon you want to end at, then pick another
+    dungeon in the Dungeons tab and choose **...** > **Add to route** (up to 4 more; **Remove from route**
+    takes it out again), or type `/dqa route deadmines, stockade`. All their quests and quest chains are
+    collected, whatever their level range and zone; the route still ends at the first dungeon's entrance.
+    In a turn-in route, the added dungeons' ready quests are turned in too. The title shows
+    "Route: The Deadmines + The Stockade" and steps of added dungeons carry a [dungeon] tag.
+  - **Positions you have seen**: when you have talked to a quest giver, the route uses the exact spot the
+    addon learned there instead of the database coordinates (`/dqa forget` clears them).
   - **Auto-pin next step** (on by default) moves the map pin to the current step whenever it changes.
   - **TomTom** (optional): if the TomTom addon is loaded, the TomTom arrow points to the current
     step and moves on with every step. Only the addon's own waypoint is changed or removed; it is
@@ -135,7 +147,7 @@ the window, right-click for the options) and Game Menu > Options > AddOns > Dung
 | `/dqa dungeons` | Dungeons tab |
 | `/dqa options` | Options tab |
 | `/dqa minimap [on\|off]` | Show or hide the minimap button |
-| `/dqa route <dungeon>` | Plan a route to a dungeon (Route tab) |
+| `/dqa route <dungeon>[, <dungeon>...]` | Plan a route to a dungeon (Route tab); more names also collect those dungeons' quests |
 | `/dqa party [dungeon]` | Party tab: ask your party which quests of the dungeon they have |
 | `/dqa turnin <dungeon>` | Route to turn in a dungeon's finished quests (Route tab) |
 | `/dqa checklist` | Show the dungeon checklist in the tracker again (inside a dungeon) |
