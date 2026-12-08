@@ -28,6 +28,9 @@ def main():
     Q = d[('quests', 'data')]; QN = d[('quests', 'enUS')]
     U = d[('units', 'data')]; UN = d[('units', 'enUS')]
     O = d[('objects', 'data')]; ON = d[('objects', 'enUS')]
+    IN = d.get(('items', 'enUS')) or {}
+    if not IN:
+        print('WARNING: no item names (re-run fetch_pfquest.py: it now downloads db/enUS/items.lua)')
     ZN = d[('zones', 'enUS')]
 
     chosen, origin = {}, {}
@@ -90,6 +93,13 @@ def main():
         for key in ('o', 'gio', 'eo', 'to'):
             for o in st.get(key, []):
                 objs.setdefault(o, O.get(o, {}))
+
+    # quest item droppers (lt): names only, no spawns (most are inside instances; the rest are not givers)
+    loot_npcs, items = set(), {}
+    for st in steps.values():
+        for it, us, _ in st.get('lt', []):
+            items[it] = IN.get(it) or '?'
+            loot_npcs.update(u for u in us if u not in npcs)
 
     used_zones = Counter()
 
@@ -161,12 +171,21 @@ def main():
         L.append('  [%d] = { %s },' % (qid, ', '.join(parts)))
     L.append('}')
     L.append('')
-    L.append('-- NPC id -> { n = enUS name, s = { { areaID, x, y }, ... } } (x/y in percent of the zone map)')
+    L.append('-- NPC id -> { n = enUS name, s = { { areaID, x, y }, ... } } (x/y in percent of the zone map;')
+    L.append('--   quest item droppers without a giver role have no s)')
     L.append('D.npcs = {')
     for nid in sorted(npcs):
         sp = npc_sp[nid]
         sps = ', '.join('{ %d, %s, %s }' % (z, x, y) for z, x, y in sp)
         L.append('  [%d] = { n = %s, s = { %s } },' % (nid, lua_str(UN.get(nid, '?')), sps))
+    for nid in sorted(loot_npcs):
+        L.append('  [%d] = { n = %s },' % (nid, lua_str(UN.get(nid, '?'))))
+    L.append('}')
+    L.append('')
+    L.append('-- quest item id -> enUS fallback name (items of objectives with a loot table, see Data.steps lt)')
+    L.append('D.items = {')
+    for it in sorted(items):
+        L.append('  [%d] = %s,' % (it, lua_str(items[it])))
     L.append('}')
     L.append('')
     L.append('-- object id -> { n = enUS name, s = { { areaID, x, y }, ... } }')
@@ -191,7 +210,7 @@ def main():
     C.append('--   g = { giver NPCs }, o = { giver objects }, gi/gio = { NPCs / objects that drop the starting item },')
     C.append('--   e = { end NPCs }, eo = { end objects }, p = { prerequisites, any one }, x = { exclusive quests },')
     C.append('--   t = { objective NPCs (item objectives resolved to droppers) }, to = { objective objects },')
-    C.append('--   it = item id that starts the quest,')
+    C.append('--   it = item id that starts the quest, lt = { { objective item, { likeliest dropper NPCs }, number of droppers } },')
     C.append('--   ins = dungeon areaID when all objectives are inside that instance, bc = quest this is a breadcrumb for }')
     C.append('D.steps = {')
 
@@ -209,6 +228,8 @@ def main():
         for key in ('g', 'o', 'gi', 'gio', 'e', 'eo', 'p', 'x', 't', 'to'):
             if key in st: parts.append('%s = %s' % (key, ids(st[key])))
         if 'it' in st: parts.append('it = %d' % st['it'])
+        if 'lt' in st:
+            parts.append('lt = { %s }' % ', '.join('{ %d, %s, %d }' % (it, ids(us), n) for it, us, n in st['lt']))
         if 'ins' in st: parts.append('ins = %d' % st['ins'])
         if 'bc' in st: parts.append('bc = %d' % st['bc'])
         C.append('  [%d] = { %s },' % (qid, ', '.join(parts)))

@@ -9,7 +9,7 @@ import luadata
 
 BASE = 'https://raw.githubusercontent.com/shagu/pfQuest/master/'
 FILES = ['db/quests.lua', 'db/units.lua', 'db/items.lua', 'db/objects.lua', 'db/zones.lua',
-         'db/enUS/quests.lua', 'db/enUS/units.lua', 'db/enUS/zones.lua', 'db/enUS/objects.lua',
+         'db/enUS/quests.lua', 'db/enUS/units.lua', 'db/enUS/zones.lua', 'db/enUS/objects.lua', 'db/enUS/items.lua',
          'db/meta.lua']
 
 

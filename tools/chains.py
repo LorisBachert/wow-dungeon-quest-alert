@@ -168,11 +168,16 @@ def collect_steps(d, dungeon_qids, unit_dungeon=None, warnings=None):
 
         tu, to = list(lst(obj.get('U'))), list(lst(obj.get('O')))
         all_u, all_o = list(tu), list(to)
+        lt = []
         for it in lst(obj.get('I')):
             us, os_ = droppers(it)
+            if us:   # loot table: the likeliest droppers (also inside instances) and how many there are
+                ranked = sorted(us, key=lambda k: (-(us[k] or 0), k))
+                lt.append((it, ranked[:MAX_DROPPERS], len(ranked)))
             tu += pick(us, U); to += pick(os_, O)
             all_u += list(us); all_o += list(os_)
         tu, to = sorted(set(tu)), sorted(set(to))
+        if lt: s['lt'] = lt
 
         sources = [U.get(u) for u in all_u if u in U] + [O.get(o) for o in all_o if o in O]
         if sources and not any(has_pos(r) for r in sources):

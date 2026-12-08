@@ -109,6 +109,29 @@ def test_no_branch_for_either_faction():
     assert steps[3]['f'] == 'N' and w and '3' in w[0], (steps[3], w)
 
 
+def test_loot_table_for_instance_item():
+    d = world({7: {'obj': {'I': {1: 700}}}},
+              units={90: {'coords': {}}, 91: {'coords': {}}},
+              items={700: {'U': {90: 100, 91: 5}}})
+    st = collect_steps(d, {7: 1581}, {90: 1581, 91: 1581})[7]
+    assert st['ins'] == 1581
+    assert st['lt'] == [(700, [90, 91], 2)], st['lt']
+
+
+def test_loot_table_caps_droppers_keeps_total():
+    d = world({8: {'obj': {'I': {1: 800}}}},
+              units={u: {'coords': {}} for u in range(100, 110)},
+              items={800: {'U': {u: u for u in range(100, 110)}}})
+    lt = collect_steps(d, {8: 1581})[8]['lt']
+    assert lt[0][0] == 800 and len(lt[0][1]) == 6 and lt[0][2] == 10, lt
+    assert lt[0][1][0] == 109   # highest rate first
+
+
+def test_no_loot_table_without_item_objective():
+    d = world({9: {'obj': {'U': {1: 99}}}}, units={99: {'coords': {}}})
+    assert 'lt' not in collect_steps(d, {9: 1581})[9]
+
+
 if __name__ == '__main__':
     n = 0
     for name, fn in sorted(globals().items()):
