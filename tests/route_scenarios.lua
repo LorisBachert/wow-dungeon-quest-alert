@@ -1731,5 +1731,35 @@ do
   end
 end
 
+-- Route controller without frames ---------------------------------------------------------------------
+do
+  local Route = DQA.Route
+  check("RC0 route controller module loaded", Route ~= nil and Route.OnChange ~= nil)
+  if Route then
+    local saveP = MOCK.player
+    MOCK.player = { faction = "Alliance", classID = 1, level = 20, mapID = 1436, x = 0.55, y = 0.45 }
+    MOCK.onQuest, MOCK.questComplete, MOCK.completed = {}, {}, {}
+    DQA.QuestTracker:Changed()
+    local events = {}
+    Route:OnChange(function(route, current, changed)
+      events[#events + 1] = { route = route, current = current, changed = changed }
+    end)
+    local frameBefore = DQA.RouteUI.frame
+    local ok = Route:Open(1581)
+    local e1 = events[#events]
+    check("RC1 OnChange fires on Open with the route", ok and e1 and e1.route == Route.route and e1.changed == true)
+    local n = #events
+    Route:Refresh()
+    check("RC1b OnChange fires on progress refresh", #events == n + 1 and events[#events].changed == false)
+    Route:End()
+    check("RC1c OnChange fires on End with nil", events[#events].route == nil and Route.route == nil
+      and DQA.Planner.active == nil)
+    check("RC2 Open / End work without creating a window", DQA.RouteUI.frame == frameBefore)
+    table.remove(Route.listeners)
+    MOCK.player = saveP
+    DQA.QuestTracker:Changed()
+  end
+end
+
 print(string.format("\nroute: %d passed, %d failed", results.pass, results.fail))
 return results.fail

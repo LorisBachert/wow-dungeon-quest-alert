@@ -44,40 +44,15 @@ local MINI_WIDTH = 260
 local OTHERS_TIP = "Adds the quests of other dungeons in your level range, but only when every stop of their " ..
   "quest chains lies in a zone this route visits anyway (zones you only fly over do not count). Re-plans the route."
 
--- Window / tracker title: "Route: <dungeon>" or "Turn in: <dungeon>".
-function RouteUI:Title(route)
-  return (route.turnIn and "Turn in: " or "Route: ") .. DQA.Database:GetDungeonName(route.area)
-end
--- Inline textures: the check mark / triangle glyphs are missing from WoW's default fonts.
-local CHECK = "|TInterface\\Buttons\\UI-CheckBox-Check:14|t"
-local CURRENT = "|TInterface\\ChatFrame\\ChatFrameExpandArrow:14|t"
-RouteUI.CHECK, RouteUI.CURRENT = CHECK, CURRENT
-
--- Step kind -> icon. Textures that are not part of the Classic Era UI art are "in-game check".
-local STEP_ICON = {
-  pickup    = { "Interface\\GossipFrame\\AvailableQuestIcon" },           -- gossip "!" (Classic UI art)
-  handin    = { "Interface\\GossipFrame\\ActiveQuestIcon" },              -- gossip "?" (Classic UI art)
-  objective = { "Interface\\Icons\\INV_Sword_04", true },                 -- vanilla sword icon; in-game check
-  run       = { "Interface\\TargetingFrame\\UI-TargetingFrame-Skull" },   -- skull (Classic UI art)
-  enter     = { "Interface\\Icons\\Spell_Arcane_PortalIronForge", true }, -- vanilla portal icon; in-game check
-  walk      = { "Interface\\Icons\\Ability_Rogue_Sprint", true },         -- vanilla Sprint icon; in-game check
-  fly       = { "Interface\\TaxiFrame\\UI-Taxi-Icon-Green" },             -- flight master map node (Classic UI art)
-  boat      = { "Interface\\Icons\\INV_Misc_Spyglass_02", true },         -- vanilla spyglass icon; in-game check
-  zeppelin  = { "Interface\\Icons\\INV_Misc_Spyglass_02", true },         -- same as boat; in-game check
-  tram      = { "Interface\\Icons\\INV_Misc_Gear_01", true },             -- vanilla gear icon; in-game check
-  hearth    = { "Interface\\Icons\\INV_Misc_Rune_01", true },             -- Hearthstone item icon; in-game check
-}
-RouteUI.STEP_ICON = STEP_ICON
-
--- Steps whose cost is the travel time from the previous stop (legs included).
-local TIMED = { pickup = true, objective = true, handin = true, enter = true }
-
-local function StepIcon(kind)
-  local K, t = DQA.UIKit, STEP_ICON[kind]
-  if not t then return "" end
-  if t[2] then return K.IconTex(t[1], 14) end
-  return K.Tex(t[1], 14)
-end
+-- View over DQA.Route (the controller). Route state and methods that only read it fall through to Route.
+local Route = DQA.Route
+local ROUTE_STATE = { route = true, area = true, turnIn = true, lastStep = true }
+setmetatable(RouteUI, { __index = Route, __newindex = function(t, k, v)
+  if ROUTE_STATE[k] then Route[k] = v else rawset(t, k, v) end
+end })
+local CHECK, CURRENT = Route.CHECK, Route.CURRENT
+RouteUI.CHECK, RouteUI.CURRENT, RouteUI.STEP_ICON = CHECK, CURRENT, Route.STEP_ICON
+local function StepIcon(kind) return Route:StepIcon(kind) end
 
 function RouteUI:Create()
   if self.frame then return self.frame end
@@ -99,7 +74,7 @@ function RouteUI:Create()
 
   local cb = K.CheckButton(f, "Include quests for other dungeons on the way", function(self)
     DQA.settings.routeOthers = self:GetChecked() and true or false
-    RouteUI:Recalculate()
+    Route:Recalculate()
   end, "Include quests for other dungeons on the way", OTHERS_TIP)
   cb:SetPoint("TOPLEFT", 12, -28)
   f.others = cb
@@ -146,17 +121,17 @@ function RouteUI:Create()
 
   local auto = K.CheckButton(f, "Auto-pin next step", function(self)
     DQA.settings.routeAutoPin = self:GetChecked() and true or false
-    if DQA.settings.routeAutoPin then RouteUI:PinCurrent(true) end
+    if DQA.settings.routeAutoPin then Route:PinCurrent(true) end
   end, "Auto-pin next step", "Whenever the current step changes, move the map pin to it (if it has a position).")
   auto:SetPoint("BOTTOMLEFT", 12, 10)
   f.autoPin = auto
 
-  local recalc = K.Button(f, "Recalculate", 110, 24, function() RouteUI:Recalculate() end, "Recalculate",
+  local recalc = K.Button(f, "Recalculate", 110, 24, function() Route:Recalculate() end, "Recalculate",
     "Plan the route again from where you are now. The order of the steps only changes when you press this.")
   recalc:SetPoint("BOTTOMRIGHT", -14, 12)
   f.recalc = recalc
 
-  local pinCurrent = K.Button(f, "Pin current step", 130, 24, function() RouteUI:PinCurrent(false) end,
+  local pinCurrent = K.Button(f, "Pin current step", 130, 24, function() Route:PinCurrent(false) end,
     "Pin current step", "Place a map pin on the current step and track it.")
   pinCurrent:SetPoint("RIGHT", recalc, "LEFT", -6, 0)
   f.pinCurrent = pinCurrent
@@ -205,23 +180,6 @@ function RouteUI:CreateMini()
   return m
 end
 
--- Progress text shared by both views: "Step X of N · ~M min left" / all done / nothing to do.
-function RouteUI:ProgressText(route, current)
-  local K = DQA.UIKit
-  local total = #route.steps
-  if current then
-    local text = string.format("Step %d of %d", current, total)
-    local left = self:RemainingSeconds(route)
-    if route.seconds and route.seconds < 24 * 3600 and left > 0 then
-      text = text .. string.format(K.DOT .. "~%d min left", math.ceil(left / 60))
-    end
-    return text
-  elseif total > 0 then
-    return K.Paint("ready", "All " .. total .. " steps done")
-  end
-  return K.Paint("muted", "Nothing to do for this dungeon")
-end
-
 function RouteUI:RefreshMini(route, current)
   local m = self.mini
   local DB = DQA.Database
@@ -231,7 +189,7 @@ function RouteUI:RefreshMini(route, current)
   else
     m.text:SetText(DB:GetDungeonName(route.area))
   end
-  m.progress:SetText(self:ProgressText(route, current))
+  m.progress:SetText(Route:ProgressText(route, current))
   m.pin.entry, m.pin.label = step and step.pos or nil, step and step.text or nil
   m.pin:SetShown(step and step.pos and step.pos.mapID and true or false)
   local h = (m.text:GetStringHeight() or 14) + (m.progress:GetStringHeight() or 12) + 20
@@ -270,39 +228,11 @@ local function LayoutTop(f, warnings)
   f.panel:SetPoint("BOTTOMRIGHT", -12, 42)
 end
 
--- Seconds left: see the file header.
--- A timed step's cost includes the travel legs right before it, so legs already done
--- (arrived) are subtracted from the next timed step: the estimate drops on every arrival.
-function RouteUI:RemainingSeconds(route)
-  local sum, doneLegs = 0, 0
-  for _, s in ipairs(route.steps) do
-    if TIMED[s.kind] then
-      if not s.done and s.cost then sum = sum + math.max(0, s.cost - doneLegs) end
-      doneLegs = 0
-    elseif s.done and s.cost and s.kind ~= "run" then
-      doneLegs = doneLegs + s.cost
-    end
-  end
-  return sum
-end
-
--- Map pin on the current step. quiet: no chat output (auto-pin).
-function RouteUI:PinCurrent(quiet)
-  local route = self.route
-  local i = route and DQA.Planner:CurrentIndex(route)
-  local s = i and route.steps[i]
-  if s and s.pos and s.pos.mapID then
-    return DQA.Utils.SetWaypoint(s.pos, s.text, quiet)
-  end
-  if not quiet then DQA:Print("The current step has no map position.") end
-  return false
-end
-
 -- Full window contents; returns the list y of the current step's line (for scrolling).
 function RouteUI:RefreshFull(route, current)
   local f = self.frame
   local DB, K, S = DQA.Database, DQA.UIKit, DQA.settings
-  if f.TitleText then f.TitleText:SetText(self:Title(route)) end
+  if f.TitleText then f.TitleText:SetText(Route:Title(route)) end
   f.others:SetChecked(S.routeOthers and true or false)
   -- Turn-in routes add other dungeons' ready quests by detour cost instead of the checkbox.
   f.others:SetEnabled(not route.turnIn)
@@ -316,7 +246,7 @@ function RouteUI:RefreshFull(route, current)
   local finite = route.seconds and route.seconds < 24 * 3600
 
   -- Progress line and bar
-  f.progress:SetText(self:ProgressText(route, current))
+  f.progress:SetText(Route:ProgressText(route, current))
   K.SetProgress(f.progressBar, done, total, current and "accepted" or "ready")
 
   -- Summary line
@@ -382,56 +312,37 @@ function RouteUI:RefreshFull(route, current)
   return currentTop
 end
 
--- Moves the map pin (settings.routeAutoPin) and our TomTom waypoint (settings.routeTomTom) to a step.
--- A step without a position clears them, so no pin is left on a step that is done.
-function RouteUI:Navigate(step)
-  local S = DQA.settings
-  local pos = step and step.pos
-  local has = pos and pos.mapID and true or false
-  if S.routeAutoPin then
-    if has then
-      DQA.Utils.SetWaypoint(pos, step.text, true)
-    elseif C_Map and C_Map.ClearUserWaypoint then
-      C_Map.ClearUserWaypoint()
-    end
-  end
-  if S.routeTomTom and has then
-    DQA.Utils.TomTom.Set(pos, step.text)
-  else
-    DQA.Utils.TomTom.Clear()
-  end
-end
-
--- Updates whichever view is shown. The "current step changed" handling runs once, for either view.
-function RouteUI:Refresh()
-  local route = self.route
+-- Redraws whichever view is shown (called by Route:OnChange). changed: the current step changed.
+function RouteUI:RefreshView(changed)
+  local route = Route.route
   if not route then return end
   local current = DQA.Planner:CurrentIndex(route)
   local full = self.frame and self.frame:IsShown()
   local currentTop
   if full then currentTop = self:RefreshFull(route, current) end
   if self.mini and self.mini:IsShown() then self:RefreshMini(route, current) end
-
-  local step = current and route.steps[current] or nil
-  local changed = step ~= self.lastStep
   if (changed or self.scrollPending) and full then
     self.scrollPending = nil
     if currentTop then DQA.UIKit.ScrollTo(self.frame.scroll, currentTop - 40) end
   end
-  if changed then
-    self.lastStep = step
-    self:Navigate(step)
-  end
 end
 
--- Ends the route: progress ticking stops, our TomTom waypoint is removed, both views close.
-function RouteUI:End()
-  if DQA.Planner.active == self.route then DQA.Planner.active = nil end
-  self.route, self.lastStep = nil, nil
-  DQA.Utils.TomTom.Clear()
-  if self.mini then self.mini:Hide() end
-  if self.frame and self.frame:IsShown() then self.frame:Hide() end
+-- Route ended (route nil): close both views.
+function RouteUI:OnRouteChange(route, _, changed)
+  if not route then
+    if self.mini then self.mini:Hide() end
+    if self.frame and self.frame:IsShown() then self.frame:Hide() end
+    return
+  end
+  self:RefreshView(changed)
 end
+
+function RouteUI:End() Route:End() end
+function RouteUI:Refresh() Route:Refresh() end
+function RouteUI:Replan(area, turnIn) return Route:Replan(area, turnIn) end
+function RouteUI:Recalculate() Route:Recalculate() end
+function RouteUI:PinCurrent(quiet) return Route:PinCurrent(quiet) end
+function RouteUI:Navigate(step) return Route:Navigate(step) end
 
 function RouteUI:Collapse()
   if not self.route then return end
@@ -443,7 +354,7 @@ function RouteUI:Collapse()
     self.switching = nil
   end
   m:Show()
-  self:Refresh()
+  self:RefreshView(true)
 end
 
 function RouteUI:Expand()
@@ -453,36 +364,15 @@ function RouteUI:Expand()
   if self.mini then self.mini:Hide() end
   self.scrollPending = true
   f:Show()
-  self:Refresh()
-end
-
--- Plans and shows the route; returns false (after telling the player) when there is no start position.
--- turnIn: a turn-in route (Planner turnIn mode) instead of the collect route.
-function RouteUI:Replan(area, turnIn)
-  local route = DQA.Planner:Plan(area, { includeOthers = DQA.settings.routeOthers and true or false,
-    turnIn = turnIn and true or nil })
-  if route.noStart then
-    DQA:Print(route.warnings[1])
-    return false
-  end
-  self.area, self.turnIn = area, turnIn and true or false
-  self.route = route
-  DQA.Planner.active = route
-  DQA.Planner:UpdateProgress(route, DQA.NPCScanner:GetPlayerWorldPosition())
-  return true
-end
-
-function RouteUI:Recalculate()
-  if not self.area then return end
-  if self:Replan(self.area, self.turnIn) then self:Refresh() end
+  self:RefreshView(true)
 end
 
 -- Opens the view used last this session (RouteUI.mode), never both. turnIn: plan a turn-in route.
 function RouteUI:Open(area, turnIn)
   if not area then return end
   local f = self:Create()
-  if not self:Replan(area, turnIn) then return end
-  self.lastStep = nil   -- a new route: pin / TomTom / scroll to its current step
+  if not Route:Open(area, turnIn) then return end
+  self.scrollPending = true
   if self.mode == "mini" then
     self.switching = true
     f:Hide()
@@ -492,5 +382,9 @@ function RouteUI:Open(area, turnIn)
     if self.mini then self.mini:Hide() end
     f:Show()
   end
-  self:Refresh()
+  self:RefreshView(true)
+end
+
+function RouteUI:OnInitialize()
+  Route:OnChange(function(route, current, changed) RouteUI:OnRouteChange(route, current, changed) end)
 end

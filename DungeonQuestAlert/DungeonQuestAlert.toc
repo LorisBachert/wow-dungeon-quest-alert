@@ -25,6 +25,7 @@ SoundManager.lua
 AlertManager.lua
 NPCScanner.lua
 Overview.lua
+Route.lua
 RouteUI.lua
 DungeonChecklist.lua
 PartyCheck.lua

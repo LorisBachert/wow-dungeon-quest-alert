@@ -739,8 +739,8 @@ end
 function Planner:RefreshActive(pos, force)
   if not self.active then return end
   local changed = self:UpdateProgress(self.active, pos)
-  if (changed or force) and DQA.RouteUI and DQA.RouteUI.Refresh then
-    DQA.RouteUI:Refresh()
+  if (changed or force) and DQA.Route then
+    DQA.Route:Refresh()
   end
 end
 
