@@ -445,5 +445,51 @@ do
   end)())
 end
 
+-- 22. Hidden dungeons (per character: no alerts, not in the Overview, not added to routes) ----------
+do
+  local QT, OV = DQA.QuestTracker, DQA.Overview
+  local DM = 1581   -- The Deadmines (Gryan Stoutmantle, Scout Riell)
+  MOCK.completed[155] = true
+  DQA.settings.radiusMeters = 20
+  fresh(); far(); MOCK.Tick()
+  QT:SetDungeonHidden(DM, true)
+  check("22 hidden flag saved per character", DQA.charDB.hiddenDungeons[DM] == true and QT:IsDungeonHidden(DM))
+  nearGryan(); MOCK.Tick()
+  check("22 no alert for a hidden dungeon's quest giver", alerts() == 0, alerts())
+  local function listed()
+    for _, row in ipairs(OV.frame.rows) do if row._shown ~= false and row.area == DM then return row end end
+  end
+  OV.requested = nil
+  OV:Show()
+  DQA.settings.ovShowHidden = false; DQA.settings.ovOnlyRange = false; DQA.settings.ovShowCompleted = true
+  OV:Refresh()
+  check("22 hidden dungeon not listed in the Overview", listed() == nil)
+  check("22 'Show hidden' checkbox counts hidden dungeons", OV.frame.showHidden ~= nil
+    and OV.frame.showHidden.Text._text == "Show hidden (1)", OV.frame.showHidden and OV.frame.showHidden.Text._text)
+  DQA.settings.ovShowHidden = true
+  OV:Refresh()
+  local row = listed()
+  check("22 'Show hidden' lists it, marked as hidden", row ~= nil and row.name._text:find("(hidden)", 1, true) ~= nil,
+    row and row.name._text)
+  if row then row._scripts.OnClick(row, "RightButton") end
+  check("22 right-click unhides", not QT:IsDungeonHidden(DM) and DQA.charDB.hiddenDungeons[DM] == nil)
+  row = listed()
+  if row then row._scripts.OnClick(row, "RightButton") end
+  check("22 right-click hides", QT:IsDungeonHidden(DM))
+  OV.selected = DM; OV:Refresh()
+  local hb = OV.frame.hideBtn
+  check("22 detail header button says Unhide for a hidden dungeon", hb ~= nil and hb:GetText() == "Unhide",
+    hb and hb:GetText())
+  if hb then hb._scripts.OnClick(hb) end
+  check("22 detail header button unhides", not QT:IsDungeonHidden(DM) and hb ~= nil and hb:GetText() == "Hide")
+  SlashCmdList.DUNGEONQUESTALERT("hide deadmines")
+  check("22 /dqa hide <dungeon>", QT:IsDungeonHidden(DM))
+  SlashCmdList.DUNGEONQUESTALERT("unhide deadmines")
+  check("22 /dqa unhide <dungeon>", not QT:IsDungeonHidden(DM) and not chatHas("Internal error"))
+  DQA.settings.ovShowHidden = false
+  OV.frame:Hide()
+  fresh()
+end
+
 print(string.format("\n%d passed, %d failed", results.pass, results.fail))
 return results.fail

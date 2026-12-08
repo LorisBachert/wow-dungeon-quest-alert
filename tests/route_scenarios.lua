@@ -366,6 +366,7 @@ do
     local done, active, ready = t.done or {}, t.active or {}, t.ready or {}
     return { faction = "A", known = t.known or { [0] = { [2001] = true, [2002] = true, [2003] = true } },
       hearth = t.hearth, hearthName = t.hearthName, level = t.level or 20, classID = 1,
+      isHidden = t.hidden and function(a) return t.hidden[a] and true or false end or nil,
       isDone = function(id) return done[id] and true or false end,
       isActive = function(id) return active[id] and true or false end,
       isReady = function(id) return ready[id] and true or false end }
@@ -526,6 +527,8 @@ do
       and find(rx, "run", 35) == nil, stepKinds(rx))
     local r2 = plan(q, CHAIN_S, n, { others = false, level = 24 })
     check("P6 no others without the checkbox", next(r2.extra) == nil and find(r2, "pickup", 30) == nil)
+    local rh = plan(q, CHAIN_S, n, { others = true, level = 24, hidden = { [718] = true } })
+    check("P6 hidden dungeon is never added", rh.extra[718] == nil and find(rh, "pickup", 30) == nil, stepKinds(rh))
   end
 
   -- breadcrumbs

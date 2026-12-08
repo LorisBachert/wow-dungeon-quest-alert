@@ -153,7 +153,9 @@ function MB:SummaryText()
   local ready, open = 0, 0
   for _, area in ipairs(DQA.Database.dungeonOrder or {}) do
     local s = QT:GetDungeonSummary(area)
-    if s.state == QS.READY then
+    if QT:IsDungeonHidden(area) then
+      -- hidden dungeons are not counted
+    elseif s.state == QS.READY then
       ready = ready + 1
     elseif s.state == QS.OPEN and s.inRange then
       open = open + 1

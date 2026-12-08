@@ -141,9 +141,32 @@ end
 function QT:GetAlertableQuests(kind, id)
   local result = {}
   for _, questID in ipairs(DQA.Database:GetQuestsForGiver(kind, id) or {}) do
-    if self:IsAlertable(questID) then table.insert(result, questID) end
+    local q = DQA.Database:GetQuest(questID)
+    if self:IsAlertable(questID) and not (q and q.d and self:IsDungeonHidden(q.d)) then
+      table.insert(result, questID)
+    end
   end
   return result
+end
+
+-- Hidden dungeons (per character): no alerts, not listed in the Overview, never added to a route.
+function QT:IsDungeonHidden(area)
+  local c = CharDB()
+  return (c and c.hiddenDungeons and c.hiddenDungeons[area]) and true or false
+end
+
+function QT:SetDungeonHidden(area, hidden)
+  local c = CharDB()
+  if not c then return end
+  c.hiddenDungeons = c.hiddenDungeons or {}
+  c.hiddenDungeons[area] = hidden and true or nil
+  self:Changed()
+end
+
+function QT:HiddenDungeonCount()
+  local c, n = CharDB(), 0
+  for _ in pairs(c and c.hiddenDungeons or {}) do n = n + 1 end
+  return n
 end
 
 function QT:SetIgnored(questID, ignored)

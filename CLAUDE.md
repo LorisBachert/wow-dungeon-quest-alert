@@ -34,7 +34,7 @@ World of Warcraft addon for the **WoW: Forever** client. It alerts the player (p
 | `AlertManager.lua`, `SoundManager.lua` | Popup and sound |
 | `Overview.lua` | Dungeon Overview window ("Dungeon Quests"), `Overview:Show(area?)`, "Plan Route" button in the detail header |
 | `RouteUI.lua` | Route Guide window (warnings banner, "Step X of N" progress, step icons, Notes section) and the mini tracker; `Navigate` (auto-pin + TomTom), `End`, `Collapse`/`Expand` |
-| `Config.lua` | Options window (grouped, two columns), defaults for `DungeonQuestAlertDB` (account; table defaults such as `minimap` are copied and missing keys filled) and `DungeonQuestAlertCharDB` (per character: ignored, notOffered, `flights`) |
+| `Config.lua` | Options window (grouped, two columns), defaults for `DungeonQuestAlertDB` (account; table defaults such as `minimap` are copied and missing keys filled) and `DungeonQuestAlertCharDB` (per character: ignored, notOffered, `flights`, `hiddenDungeons`) |
 | `MinimapButton.lua` | Library-free minimap button (`settings.minimap = { hide, angle }`), `/dqa minimap` |
 
 Modules use `DQA:RegisterModule("Name", {})` with `OnInitialize` (runs after all files load) and `OnLogin`.
@@ -42,6 +42,7 @@ Modules use `DQA:RegisterModule("Name", {})` with `OnInitialize` (runs after all
 ### Shared shapes
 
 - **Pos** = `{ continent, x, y, mapID, mapX, mapY, area }`. `x`/`y` are world yards; compare distances only on the same continent.
+- **Hidden dungeons (2.4.0):** per character in `DungeonQuestAlertCharDB.hiddenDungeons` (`QT:IsDungeonHidden` / `SetDungeonHidden`). Muted everywhere: `QT:GetAlertableQuests` skips their quests, the Overview hides them unless `settings.ovShowHidden` (right-click a row or the detail Hide button toggles), they are not counted in the Overview summary or the minimap tooltip, and the Planner never adds them as other dungeons (`ctx.isHidden` in tests, else QuestTracker). An explicitly planned route to a hidden dungeon still works.
 - **Units (2.4.0):** yards internally everywhere; the UI shows meters only (`Utils.YardsToMeters` / `MetersToYards`, `Utils.FormatDistance`, `UIKit.ShortDistance`). Detection radius settings are meters: `radiusMeters` (default 500) outside cities, `cityRadiusMeters` (default 50) in rested areas (`IsResting()`: capitals and inns); `Config:RadiusYards()` picks one per scan. The old yard setting `radius` is dropped on load.
 - **Quest record** (`Data.quests` / `Data.steps`):
 
@@ -150,7 +151,7 @@ Rules:
 
 ## Tests
 
-- `python -I tests/run_tests.py`: syntax and Lua 5.1 check, then `tests/scenarios.lua` (97 checks) and `tests/route_scenarios.lua` (187 checks).
+- `python -I tests/run_tests.py`: syntax and Lua 5.1 check, then `tests/scenarios.lua` (108 checks) and `tests/route_scenarios.lua` (188 checks).
   - The Lua 5.1 check also scans `--[[ ]]` block comments line by line: don't put `~` in them.
   - Uses the `lupa` package and the mocked WoW API in `tests/wow_mock.lua` (global `MOCK`). The mock's `Hide()` fires `OnHide` like the client; tests mock `TomTom` as a global and reset it to `nil`.
   - Mocked maps:
@@ -160,6 +161,7 @@ Rules:
 - `python -I tools/test_chains.py` and `python -I tools/test_travel_data.py` test the data tools and the travel data.
 - `build_and_install.bat` runs the tests, builds `dist/DungeonQuestAlert-<version>.zip` and mirrors the addon into the local WoW: Forever AddOns folder. It writes outside the repo, so ask before running it.
 - **Mocks can't catch** in-game rendering, real API availability or coordinate errors. Open in-game checks for 2.1.0-2.3.0:
+  - 2.4.0: the Overview header fits the "Show hidden (N)" checkbox next to the other filters; Hide/Unhide button left of Plan Route; Options window with the extra "Radius in cities" row; whether 500 m outside cities alerts too often;
   - 2.3.0: the mini tracker (look, dragging, click vs. drag, wrapping), the collapse icon position in the Route title bar, and the TomTom arrow with a real TomTom;
   - the texture markers and window layout (2.2.0: all four windows, the minimap button, and the icon paths marked "in-game check" in `UIKit.lua`, `RouteUI.lua` and `MinimapButton.lua`);
   - flight-path learning at an Alliance and a Horde flight master;

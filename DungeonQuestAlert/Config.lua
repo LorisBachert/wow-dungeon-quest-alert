@@ -78,6 +78,7 @@ function Config:InitSavedVariables()
   if type(DungeonQuestAlertCharDB) ~= "table" then DungeonQuestAlertCharDB = {} end
   local c = DungeonQuestAlertCharDB
   EnsureTable(c, "ignored")
+  EnsureTable(c, "hiddenDungeons")   -- dungeon area -> true: no alerts, not listed, not added to routes
   EnsureTable(c, "notOffered")
   EnsureTable(c, "flights")   -- [continent] = { [taxiNodeID] = true }
   c.completed = nil   -- v1 data; completion now comes from the server

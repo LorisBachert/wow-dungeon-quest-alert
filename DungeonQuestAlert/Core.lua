@@ -124,6 +124,7 @@ local HELP = {
   "/dqa interval <minutes> - repeat interval per quest giver (0 = once per session)",
   "/dqa faction mine | all - faction filter",
   "/dqa route <dungeon> - plan a quest and travel route to a dungeon",
+  "/dqa hide <dungeon> | unhide <dungeon> - hide a dungeon (no alerts, not listed, not on routes)",
   "/dqa test - show a test alert",
   "/dqa near - list nearby quest givers with eligible quests",
   "/dqa list - list the dungeon quests of the quest givers in your zone",
@@ -220,6 +221,16 @@ local function HandleSlash(msg)
     MB:SetVisible(ParseToggle(arg, MB:IsVisible()))
     Config:Refresh()
     DQA:Print("Minimap button " .. OnOff(MB:IsVisible()))
+  elseif cmd == "hide" or cmd == "unhide" then
+    local area, matches = FindDungeon(arg)
+    if area then
+      DQA.QuestTracker:SetDungeonHidden(area, cmd == "hide")
+      DQA:Print(DQA.Database:GetDungeonName(area) .. (cmd == "hide" and " is now hidden." or " is shown again."))
+    elseif matches and #matches > 1 then
+      DQA:Print("Ambiguous dungeon name: " .. table.concat(matches, ", "))
+    else
+      DQA:Print("Usage: /dqa " .. cmd .. " <dungeon name>")
+    end
   elseif cmd == "route" then
     if arg == "" then
       DQA:Print("Usage: /dqa route <dungeon name>")

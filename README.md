@@ -24,6 +24,10 @@ have not accepted yet, it shows a popup and plays a sound. It works in any clien
     (with "ready to turn in"), the quests not available yet with the reason, and the completed
     quests (collapsed; click a section header to show or hide it)
   - the **?** button explains the icons and colours
+  - **hide dungeons** you don't care about: right-click a dungeon (or **Hide** in its header, or
+    `/dqa hide <dungeon>`). A hidden dungeon is no longer listed, its quest givers no longer alert, and
+    routes never add it as an "other dungeon". Saved per character. **Show hidden (N)** lists hidden
+    dungeons again (greyed out) so you can right-click them to show them again.
 - One colour scheme everywhere: green = to pick up, light blue = in your quest log, bright green =
   ready to turn in, red = not available yet / blocked, grey = completed.
 - **Route Guide** (`/dqa route <dungeon>`, or **Plan Route** in the Dungeon Overview or the popup): plans an
@@ -100,6 +104,7 @@ options) and Game Menu → Options → AddOns → DungeonQuestAlert work too.
 | `/dqa dungeons` | Dungeon Overview |
 | `/dqa minimap [on\|off]` | Show or hide the minimap button |
 | `/dqa route <dungeon>` | Route Guide window for a dungeon |
+| `/dqa hide <dungeon>` / `unhide <dungeon>` | Hide a dungeon (no alerts, not listed, not on routes), or show it again |
 | `/dqa on` / `off` | Enable or disable the addon |
 | `/dqa popup [on\|off]`, `/dqa sound [on\|off]`, `/dqa chat [on\|off]` | Toggle outputs |
 | `/dqa radius <20\|50\|100\|200\|300\|500\|1000>` | Detection radius in meters outside cities |

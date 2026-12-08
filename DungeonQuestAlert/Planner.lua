@@ -296,6 +296,11 @@ function Planner:Plan(area, opts)
     end
     return QT:GetDungeonSummary(a).inRange
   end
+  -- Hidden dungeons (Overview / per character) are never added as "other dungeons".
+  local function IsHidden(a)
+    if ctx.isHidden then return ctx.isHidden(a) end
+    return QT:IsDungeonHidden(a)
+  end
 
   -- Travel graph: built once per plan.
   local graph = Travel:NewGraph(travel, ctx)
@@ -545,7 +550,7 @@ function Planner:Plan(area, opts)
     end
     table.sort(others)
     for _, other in ipairs(others) do
-      if InRange(other) then
+      if InRange(other) and not IsHidden(other) then
         local ox = Chains:Expand(other, cctx)
         local list, ocrumbs, ok, count = {}, {}, true, 0
         for _, plan in ipairs(ox.plans) do

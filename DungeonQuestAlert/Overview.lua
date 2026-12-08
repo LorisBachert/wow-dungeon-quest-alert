@@ -2,9 +2,9 @@
   DungeonQuestAlert - Overview.lua
   Dungeon Overview window ("Dungeon Quests"):
 
-    Level 20 - 2 ready - 5 open - 3 completed     [ ] Only my level range  [x] Show completed  [?]
+    Level 20 - 2 ready - 5 open - 3 completed   [ ] Show hidden (1)  [ ] Only my level range  [x] Show completed  [?]
     +- dungeons ---------------+ +- details ------------------------------------------------+
-    | (icon) The Deadmines 17-26| | The Deadmines                              [Plan Route] |
+    | (icon) The Deadmines 17-26| | The Deadmines                       [Hide] [Plan Route] |
     |   [=====-------]          | | Level 17-26 (your level range) - Open                   |
     | (icon) Wailing Caverns ...| | 2 to pick up - 1 in your log - 3 completed               |
     |                           | |----------------------------------------------------------|
@@ -17,6 +17,10 @@
 
   "Ready" = dungeon in your level range, not completed, and every quest you can currently
   obtain for it is already in your quest log. Ready dungeons are highlighted.
+
+  Hidden dungeons (per character, QuestTracker:SetDungeonHidden; right-click a row or the Hide button):
+  not listed unless "Show hidden" is on (then greyed with "(hidden)"), not counted in the summary,
+  no alerts, never added to a route as an "other dungeon".
 ]]
 
 local _, ns = ...
@@ -70,6 +74,7 @@ local function LegendLines()
     " ",
     "The bar under a dungeon shows completed / total quests.",
     "Click a section header to show or hide it.",
+    "Right-click a dungeon to hide it (no alerts, not on routes).",
   }
 end
 
@@ -105,6 +110,9 @@ function Overview:Create()
   f.showCompleted:SetPoint("RIGHT", help, "LEFT", -10, 0)
   f.onlyRange = filter("Only my level range", "ovOnlyRange", "List only dungeons that match your level.")
   f.onlyRange:SetPoint("RIGHT", f.showCompleted, "LEFT", -100, 0)
+  f.showHidden = filter("Show hidden", "ovShowHidden",
+    "Also list the dungeons you have hidden (greyed out). Right-click one to show it again.")
+  f.showHidden:SetPoint("RIGHT", f.onlyRange, "LEFT", -118, 0)
 
   -- Left: dungeon list
   local left = K.Panel(f)
@@ -126,7 +134,7 @@ function Overview:Create()
 
   local name = right:CreateFontString(nil, "OVERLAY", "GameFontHighlightLarge")
   name:SetPoint("TOPLEFT", 14, -12)
-  name:SetPoint("RIGHT", -140, 0)
+  name:SetPoint("RIGHT", -216, 0)
   name:SetJustifyH("LEFT")
   name:SetWordWrap(false)
   f.detailName = name
@@ -148,6 +156,21 @@ function Overview:Create()
   end, "Plan Route")
   routeBtn:SetPoint("TOPRIGHT", -12, -10)
   f.routeBtn = routeBtn
+
+  local hideBtn = K.Button(right, "Hide", 70, 26, function()
+    local area = Overview.selected
+    if area then DQA.QuestTracker:SetDungeonHidden(area, not DQA.QuestTracker:IsDungeonHidden(area)) end
+  end, "Hide dungeon", function()
+    local area = Overview.selected
+    if not area then return "Select a dungeon first." end
+    if DQA.QuestTracker:IsDungeonHidden(area) then
+      return "Show this dungeon again: list it, alert for its quests and allow it on routes."
+    end
+    return "Hide this dungeon for this character: it is no longer listed, its quest givers no longer " ..
+      "alert, and routes never add it. \"Show hidden\" lists it again."
+  end)
+  hideBtn:SetPoint("RIGHT", routeBtn, "LEFT", -6, 0)
+  f.hideBtn = hideBtn
 
   local divider = K.Divider(right)
   divider:SetPoint("TOPLEFT", 10, -DETAIL_TOP + 4)
@@ -186,6 +209,11 @@ local function RowTooltip(self)
   GameTooltip:AddDoubleLine("To pick up", s.available, 0.8, 0.8, 0.8, 1, 1, 1)
   GameTooltip:AddDoubleLine("Not available yet", s.locked, 0.8, 0.8, 0.8, 1, 1, 1)
   GameTooltip:AddLine("Click to show the quests.", 0.6, 0.6, 0.6)
+  if DQA.QuestTracker:IsDungeonHidden(self.area) then
+    GameTooltip:AddLine("Hidden: no alerts, not added to routes. Right-click to show it again.", 0.6, 0.6, 0.6, true)
+  else
+    GameTooltip:AddLine("Right-click to hide this dungeon.", 0.6, 0.6, 0.6)
+  end
   GameTooltip:Show()
 end
 
@@ -193,7 +221,7 @@ local function CreateRow(parent)
   local K = UIKit()
   local row = CreateFrame("Button", nil, parent)
   row:SetHeight(ROW_HEIGHT)
-  row:RegisterForClicks("LeftButtonUp")
+  row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 
   local bg = row:CreateTexture(nil, "BACKGROUND")
   bg:SetAllPoints()
@@ -238,7 +266,13 @@ local function CreateRow(parent)
   bar:SetPoint("BOTTOMRIGHT", -6, 3)
   row.bar = bar
 
-  row:SetScript("OnClick", function(self)
+  row:SetScript("OnClick", function(self, button)
+    if button == "RightButton" then
+      local QT = DQA.QuestTracker
+      QT:SetDungeonHidden(self.area, not QT:IsDungeonHidden(self.area))   -- refreshes through OnChange
+      if self:IsMouseOver() then RowTooltip(self) end
+      return
+    end
     Overview.selected, Overview.requested = self.area, nil
     Overview:Refresh()
   end)
@@ -250,10 +284,11 @@ end
 local function UpdateRow(row, area, s, isSelected)
   local K = UIKit()
   local QS = DQA.QuestTracker.DUNGEON_STATE
+  local hidden = DQA.QuestTracker:IsDungeonHidden(area)
   row.area, row.summary = area, s
   row.icon:SetTexture(ICONS[s.state])
-  row.icon:SetDesaturated(s.state == QS.NONE)
-  row.name:SetText(DQA.Database:GetDungeonName(area))
+  row.icon:SetDesaturated(s.state == QS.NONE or hidden)
+  row.name:SetText(DQA.Database:GetDungeonName(area) .. (hidden and "  (hidden)" or ""))
   row.info:SetText(s.range and (s.range[1] .. "-" .. s.range[2]) or "")
 
   local color, barColor = "muted", "available"
@@ -269,8 +304,12 @@ local function UpdateRow(row, area, s, isSelected)
   else
     row.bg:SetColorTexture(1, 1, 1, 0)
   end
+  if hidden then
+    color = "completed"
+    row.bg:SetColorTexture(1, 1, 1, 0)
+  end
   row.name:SetTextColor(K.RGB(color))
-  row.glow:SetShown(s.state == QS.READY)
+  row.glow:SetShown(s.state == QS.READY and not hidden)
   row.selected:SetShown(isSelected)
   K.SetProgress(row.bar, s.completed, s.total, barColor)
 end
@@ -316,6 +355,8 @@ function Overview:RenderDetail(area, s)
   local S = QT.STATUS
   local list = f.detailList
   local pos = DQA.NPCScanner:GetPlayerWorldPosition()
+  f.hideBtn:SetText(QT:IsDungeonHidden(area) and "Unhide" or "Hide")
+  f.hideBtn:SetEnabled(true)
   list:Begin()
 
   -- Header block
@@ -406,14 +447,20 @@ function Overview:Refresh()
   local QT, QS = DQA.QuestTracker, DQA.QuestTracker.DUNGEON_STATE
   f.showCompleted:SetChecked(s.ovShowCompleted)
   f.onlyRange:SetChecked(s.ovOnlyRange)
+  f.showHidden:SetChecked(s.ovShowHidden)
+  local hiddenCount = QT:HiddenDungeonCount()
+  local ht = f.showHidden.Text or f.showHidden.text
+  if ht then ht:SetText(hiddenCount > 0 and ("Show hidden (" .. hiddenCount .. ")") or "Show hidden") end
 
   local shown, counts = {}, { READY = 0, OPEN = 0, COMPLETED = 0 }
   local summaries = {}
   for _, area in ipairs(DQA.Database.dungeonOrder) do
     local sum = QT:GetDungeonSummary(area)
     summaries[area] = sum
-    if counts[sum.state] then counts[sum.state] = counts[sum.state] + 1 end
+    local hidden = QT:IsDungeonHidden(area)
+    if counts[sum.state] and not hidden then counts[sum.state] = counts[sum.state] + 1 end
     local visible = sum.state ~= QS.NONE
+    if hidden and not s.ovShowHidden then visible = false end
     if sum.state == QS.COMPLETED and not s.ovShowCompleted then visible = false end
     if s.ovOnlyRange and not sum.inRange then visible = false end
     -- A dungeon opened explicitly (Show(area)) stays listed even when a filter would hide it.
@@ -468,6 +515,8 @@ function Overview:Refresh()
     f.detailInfo:SetText("")
     f.detailCounts:SetText("")
     self:UpdateRouteButton(nil)
+    f.hideBtn:SetText("Hide")
+    f.hideBtn:SetEnabled(false)
     f.detailList:Begin()
     f.detailList:Add(30, K.Paint("muted", "No dungeon matches the filters."), { font = "GameFontHighlight" })
     f.detailList:Finish()
