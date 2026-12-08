@@ -224,6 +224,7 @@ function T:Close()
   local mode = self:Mode()
   if mode == "checklist" then
     DQA.DungeonChecklist.closed = true
+    if DQA.LootReminder then DQA.LootReminder:Clear() end   -- else reminder lines keep the tracker open
     self:Refresh()
   elseif mode == "route" then
     DQA.Route:End()

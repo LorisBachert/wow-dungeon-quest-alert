@@ -1757,6 +1757,49 @@ do
     check("M12 unreadable GUID: matched by name", #LR.active == 1)
     DQA.Utils.Readable = saveSecret
     DQA.Data.npcs[9001] = nil
+    -- final review fixes
+    LR:Clear()
+    leave()
+    local saveFrameReg = LR.frame.RegisterEvent
+    LR.frame.RegisterEvent = function(_, ev) if ev == "COMBAT_LOG_EVENT_UNFILTERED" then error("unknown event") end end
+    MOCK.chat = {}
+    local okEnter = pcall(enter)
+    local internal = false
+    for _, l in ipairs(MOCK.chat) do if tostring(l):find("Internal error", 1, true) then internal = true end end
+    check("F1 combat log event refused: entering still works", okEnter and DQA.DungeonChecklist.area == 1581
+      and not internal)
+    LR.frame.RegisterEvent = saveFrameReg
+    local SECRET = setmetatable({}, { __tostring = function() return "secret" end })
+    local saveIsSecret = issecretvalue
+    issecretvalue = function(v) return v == SECRET end
+    MOCK.objectives[990004] = { { text = SECRET, type = "item", finished = false },
+                                { text = "Beta Rune: 0/1", type = "item", finished = false } }
+    local okC = pcall(DQA.DungeonChecklist.Collect, DQA.DungeonChecklist, 1581)
+    check("F2 secret objective text: Collect does not error", okC)
+    died("Creature-0-1-0-1-9001-0000D", "Gem Keeper")
+    issecretvalue = saveIsSecret
+    open(0, 0)
+    leave()
+    enter()
+    died(BOSS, "Gem Keeper")
+    local before = #LR.active
+    DQA.Tracker:Close()
+    check("F3 tracker close with a reminder: reminders cleared, checklist closed",
+      before == 1 and #LR.active == 0 and T:Mode() ~= "checklist", tostring(before))
+    DQA.DungeonChecklist.closed = nil
+    LR:Clear()
+    MOCK.itemRequests = 0
+    DQA.DungeonChecklist.requested = {}
+    MOCK.itemNames = {}
+    DQA.DungeonChecklist:Collect(1581)
+    DQA.DungeonChecklist:Collect(1581)
+    check("F4 an uncached item is requested once per session", MOCK.itemRequests == 2, tostring(MOCK.itemRequests))
+    local saveSound = S.sound
+    S.sound = false
+    MOCK.sounds = {}
+    died(BOSS, "Gem Keeper")
+    check("F5 addon sound off: reminder without sound", #LR.active == 1 and #MOCK.sounds == 0)
+    S.sound = saveSound
     leave()
     for qid, rec in pairs(saveSteps) do DQA.Data.steps[qid] = rec or nil end
     DQA.Data.items[990100], DQA.Data.items[990101] = nil, nil

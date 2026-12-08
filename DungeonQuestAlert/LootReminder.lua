@@ -80,13 +80,14 @@ function LR:OnDeath(guid, name)
     end
     if id and not dup then
       local entry = { key = key, npcID = id, npcName = name or DQA.Database:GetGiverName("npc", id),
-        qid = x.q.qid, itemID = e[1], text = x.o.text, at = Now() }
+        qid = x.q.qid, itemID = e[1], text = x.o.plain or "", at = Now() }
       self.active[#self.active + 1] = entry
       added[#added + 1] = entry
     end
   end
   if #added == 0 then return end
-  DQA.SoundManager:Play(true)   -- own switch (lootReminder): heard even when proximity alerts are off
+  -- own switch (lootReminder): heard even when proximity alerts are off, but not with the addon's sound off
+  if DQA.settings.sound then DQA.SoundManager:Play(true) end
   for _, a in ipairs(added) do
     DQA:Print("Loot " .. a.npcName .. ": " .. (DC:ItemName(a.itemID) or "the quest item"))
   end
@@ -99,7 +100,7 @@ function LR:Prune()
   local area = DQA.DungeonChecklist.area
   local open = {}
   if area then
-    for _, x in ipairs(OpenLoot(area)) do open[x.q.qid .. ":" .. x.o.loot[1]] = x.o.text end
+    for _, x in ipairs(OpenLoot(area)) do open[x.q.qid .. ":" .. x.o.loot[1]] = x.o.plain or "" end
   end
   local now, keep = Now(), {}
   for _, a in ipairs(self.active) do
@@ -126,8 +127,10 @@ function LR:OnArea(area)
   self:Clear()
   local f = self.frame
   if not f then return end
-  if area then f:RegisterEvent("COMBAT_LOG_EVENT_UNFILTERED")
-  elseif f.UnregisterEvent then f:UnregisterEvent("COMBAT_LOG_EVENT_UNFILTERED") end
+  -- pcall: a client that refuses the event (addon restrictions) must not break entering a dungeon;
+  -- the target / mouseover / nameplate fallback still works
+  if area then pcall(f.RegisterEvent, f, "COMBAT_LOG_EVENT_UNFILTERED")
+  elseif f.UnregisterEvent then pcall(f.UnregisterEvent, f, "COMBAT_LOG_EVENT_UNFILTERED") end
 end
 
 function LR:OnCombatLog()

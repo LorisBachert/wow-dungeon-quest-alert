@@ -28,6 +28,12 @@ function DC:CurrentArea()
   return id and map and map[id] or nil
 end
 
+-- Objective text for matching: nil when unreadable (secret value); the display keeps the original.
+local function Plain(text)
+  local v = DQA.Utils.Readable(text)
+  return type(v) == "string" and v or nil
+end
+
 -- Objectives of a quest in the log: { { text, done } }. Modern API, else the legacy leaderboard, else {}.
 local function Objectives(qid)
   local out = {}
@@ -36,7 +42,7 @@ local function Objectives(qid)
     if type(list) == "table" and #list > 0 then
       for _, o in ipairs(list) do
         if o.text and o.text ~= "" then
-          out[#out + 1] = { text = o.text, type = o.type, done = o.finished and true or false }
+          out[#out + 1] = { text = o.text, plain = Plain(o.text), type = o.type, done = o.finished and true or false }
         end
       end
       return out
@@ -47,7 +53,9 @@ local function Objectives(qid)
     if index and index > 0 then
       for i = 1, GetNumQuestLeaderBoards(index) or 0 do
         local text, kind, finished = GetQuestLogLeaderBoard(i, index)
-        if text and text ~= "" then out[#out + 1] = { text = text, type = kind, done = finished and true or false } end
+        if text and text ~= "" then
+          out[#out + 1] = { text = text, plain = Plain(text), type = kind, done = finished and true or false }
+        end
       end
     end
   end
@@ -56,10 +64,15 @@ end
 
 -- Quest item name: client-localized when cached (else requested, GET_ITEM_INFO_RECEIVED refreshes),
 -- else the English name from Data.items.
+DC.requested = {}   -- [itemID] = true: item data already requested this session
+
 function DC:ItemName(itemID)
   local name = GetItemInfo and DQA.Utils.Readable(GetItemInfo(itemID))
   if type(name) == "string" and name ~= "" then return name end
-  if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, itemID) end
+  if not self.requested[itemID] and C_Item and C_Item.RequestLoadItemDataByID then
+    self.requested[itemID] = true   -- once per session: an item unknown to the server must not loop
+    pcall(C_Item.RequestLoadItemDataByID, itemID)
+  end
   local items = DQA.Data.items
   return items and items[itemID]
 end
@@ -69,8 +82,8 @@ end
 function DC:LootFor(qid, text, itemObjectives)
   local step = DQA.Data.steps[qid]
   local lt = step and step.lt
-  if not lt or not text then return nil end
-  for _, e in ipairs(lt) do
+  if not lt then return nil end
+  for _, e in ipairs(text and lt or {}) do
     local loc = self:ItemName(e[1])
     local en = DQA.Data.items and DQA.Data.items[e[1]]
     if (loc and text:find(loc, 1, true)) or (en and text:find(en, 1, true)) then return e end
@@ -99,7 +112,7 @@ local function AddLoot(qid, objectives)
   if items == 0 and #objectives == 1 then items = 1 end   -- no type (legacy API): a lone objective
   for _, o in ipairs(objectives) do
     if o.type == "item" or o.type == nil then
-      o.loot = DC:LootFor(qid, o.text, items)
+      o.loot = DC:LootFor(qid, o.plain, items)
       o.droppers = o.loot and DC:DropperText(o.loot) or nil
     end
   end
@@ -165,8 +178,9 @@ function DC:Update()
   if DQA.Tracker then DQA.Tracker:Refresh() end
 end
 
-function DC:OnItemInfo()
-  if self.area and DQA.Tracker then DQA.Tracker:Refresh() end
+function DC:OnItemInfo(_, itemID)
+  local items = DQA.Data.items
+  if self.area and items and items[itemID] and DQA.Tracker then DQA.Tracker:Refresh() end
 end
 
 DC.LEAVE_DISTANCE = 200   -- yards from the dungeon entrance before the turn-in route opens
