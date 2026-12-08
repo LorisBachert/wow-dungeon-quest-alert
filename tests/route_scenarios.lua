@@ -1623,15 +1623,18 @@ do
   MOCK.objectives[166] = { { text = "Head of VanCleef: 0/1", type = "item", finished = false } }
   MOCK.itemNames[3637] = "Head of VanCleef"
   local _, lines = T:Lines()
-  check("L1 boss name inline on the objective line, no extra line",
-    hasLine(lines, "Head of VanCleef: 0/1") and hasLine(lines, "Edwin VanCleef") and #lines == 2
-    and not hasLine(lines, "drops from"), table.concat(lines or {}, " | "))
+  check("L1 boss drop: small icon on the objective line, no name, no extra line",
+    hasLine(lines, "Head of VanCleef: 0/1") and hasLine(lines, T.BOSS_ICON) and not hasLine(lines, "Edwin VanCleef")
+    and #lines == 2, table.concat(lines or {}, " | "))
+  local tips = T:BossHints()
+  check("L1b the tooltip names the boss", tips[1] == "Head of VanCleef: Edwin VanCleef", tostring(tips[1]))
   MOCK.itemNames = {}
   _, lines = T:Lines()
-  check("L2 uncached item name falls back to the English name", hasLine(lines, "Edwin VanCleef"))
+  tips = T:BossHints()
+  check("L2 uncached item name falls back to the English name", tips[1] == "Head of VanCleef: Edwin VanCleef")
   MOCK.objectives[166] = { { text = "Head of VanCleef: 1/1", type = "item", finished = true } }
   _, lines = T:Lines()
-  check("L3 finished objective: no boss name", not hasLine(lines, "Edwin VanCleef"))
+  check("L3 finished objective: no icon, no tooltip line", not hasLine(lines, T.BOSS_ICON) and #T:BossHints() == 0)
   MOCK.onQuest[166] = nil
   -- two items, matched by name; one with many droppers
   inject(990002, { n = "Two Items", ins = 1581, lt = { { 990100, { 639 }, 1 }, { 990101, { 642, 643, 644 }, 9 } } })

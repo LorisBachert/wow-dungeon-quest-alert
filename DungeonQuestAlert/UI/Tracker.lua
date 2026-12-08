@@ -24,6 +24,8 @@ local DQA = ns
 local T = DQA:RegisterModule("Tracker", {})
 
 T.WIDTH, T.MAX_LINES = 300, 8
+-- Marks an open objective whose item a boss drops (the boss is named in the tooltip). In-game check.
+T.BOSS_ICON = "|TInterface\\TargetingFrame\\UI-RaidTargetingIcon_8:0|t"
 T.TITLE_SIZE, T.BODY_SIZE, T.LINE_SPACING, T.PAD = 15, 13, 4, 8
 T.DEFAULT_POS = { point = "TOP", relPoint = "TOP", x = 0, y = -180 }
 
@@ -78,8 +80,9 @@ function T:Lines()
       if not q.ready then
         lines[#lines + 1] = K.Paint("accepted", q.title)
         for _, o in ipairs(q.objectives) do
-          -- an open boss-drop objective names the boss inline, muted: "Head of VanCleef: 0/1 · Edwin VanCleef"
-          local hint = (not o.done and o.droppers) and K.Paint("muted", K.DOT .. o.droppers) or ""
+          -- an open boss-drop objective gets a small skull (one character: no extra line wrap); the boss
+          -- is named in the tooltip (BossHints)
+          local hint = (not o.done and o.droppers) and (" " .. self.BOSS_ICON) or ""
           lines[#lines + 1] = "    " .. (o.done and (Route.CHECK .. " " .. K.Paint("completed", o.text)) or (o.text .. hint))
         end
       end
@@ -111,6 +114,23 @@ function T:Lines()
   end
   local head = route.turnIn and "Turn in - " or (Route:ShortName(route) .. " - step ")
   return head .. current .. " of " .. #route.steps, Cap(lines, self.MAX_LINES)
+end
+
+-- Tooltip lines for the checklist's boss drops: "Head of VanCleef: Edwin VanCleef".
+function T:BossHints()
+  local out = {}
+  local area, c = self:Checklist()
+  if not area then return out end
+  for _, q in ipairs(c.quests) do
+    if not q.ready then
+      for _, o in ipairs(q.objectives) do
+        if not o.done and o.droppers then
+          out[#out + 1] = (DQA.DungeonChecklist:ItemName(o.loot[1]) or "Quest item") .. ": " .. o.droppers
+        end
+      end
+    end
+  end
+  return out
 end
 
 local function SetHover(f, on)
@@ -188,6 +208,11 @@ function T:Create()
     GameTooltip:SetOwner(self, "ANCHOR_LEFT")
     GameTooltip:SetText("Dungeon Quests")
     if T:Mode() == "checklist" then
+      local hints = T:BossHints()
+      if #hints > 0 then
+        GameTooltip:AddLine(T.BOSS_ICON .. " Dropped by a boss:", 1, 0.82, 0)
+        for _, h in ipairs(hints) do GameTooltip:AddLine(h, 1, 1, 1) end
+      end
       GameTooltip:AddLine("Click to show this dungeon's quests.", 1, 1, 1)
     else
       GameTooltip:AddLine("Click to open the route.", 1, 1, 1)
