@@ -56,6 +56,12 @@ have not accepted yet, it shows a popup and plays a sound. It works in any clien
     and the route shows "Flight paths not verified for <continent> - open any flight master".
   - Verify in game: dock and entrance coordinates that are marked as approximate (about 2%) and
     the Dalaran / Valanaar transports, which are disabled.
+- **Party quest check**: in a group, open a dungeon in the Dungeon Overview and click **Check party** in the
+  Party section (or type `/dqa party <dungeon>`). Party members who also use DungeonQuestAlert answer with
+  their status for every quest of that dungeon (can pick up, in log, ready, completed, missing a
+  prerequisite, level too low, ...). For members without the addon the game only tells whether they have the
+  quests that are in *your* log. Hints show who can still pick up a quest you could share. Nothing is sent
+  unless you ask.
 - **Turn-in route**: when you leave a dungeon with quests ready to turn in, a route to their quest givers
   opens (Route window or mini tracker, with pins and TomTom), ordered by travel time and ending at the last
   turn-in. Ready quests of other dungeons are added when they cost at most 1 minute extra. Also from the
@@ -114,6 +120,7 @@ options) and Game Menu → Options → AddOns → DungeonQuestAlert work too.
 | `/dqa dungeons` | Dungeon Overview |
 | `/dqa minimap [on\|off]` | Show or hide the minimap button |
 | `/dqa route <dungeon>` | Route Guide window for a dungeon |
+| `/dqa party [dungeon]` | Ask your party which quests of the dungeon they have |
 | `/dqa turnin <dungeon>` | Route to turn in a dungeon's finished quests |
 | `/dqa checklist` | Show the quest checklist again (inside a dungeon) |
 | `/dqa hide <dungeon>` / `unhide <dungeon>` | Hide a dungeon (no alerts, not listed, not on routes), or show it again |

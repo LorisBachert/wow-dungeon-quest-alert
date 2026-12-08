@@ -125,6 +125,7 @@ local HELP = {
   "/dqa faction mine | all - faction filter",
   "/dqa route <dungeon> - plan a quest and travel route to a dungeon",
   "/dqa turnin <dungeon> - plan a route to turn in the dungeon's finished quests",
+  "/dqa party [dungeon] - ask your party which quests of the dungeon they have",
   "/dqa checklist - show the quest checklist again (inside a dungeon)",
   "/dqa hide <dungeon> | unhide <dungeon> - hide a dungeon (no alerts, not listed, not on routes)",
   "/dqa test - show a test alert",
@@ -223,6 +224,18 @@ local function HandleSlash(msg)
     MB:SetVisible(ParseToggle(arg, MB:IsVisible()))
     Config:Refresh()
     DQA:Print("Minimap button " .. OnOff(MB:IsVisible()))
+  elseif cmd == "party" then
+    local area, matches
+    if arg == "" then area = DQA.Overview.selected else area, matches = FindDungeon(arg) end
+    if area then
+      DQA.Overview:Show(area)
+      local ok, err = DQA.PartyCheck:Request(area)
+      if not ok then DQA:Print(err == "not in a group" and "Join a party first." or "Addon messages are not available.") end
+    elseif matches and #matches > 1 then
+      DQA:Print("Ambiguous dungeon name: " .. table.concat(matches, ", "))
+    else
+      DQA:Print("Usage: /dqa party <dungeon name>")
+    end
   elseif cmd == "turnin" then
     local area, matches = FindDungeon(arg)
     if area then

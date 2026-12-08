@@ -74,6 +74,8 @@ local function MyCode(qid)
   return PC.CODES[st] or "I"
 end
 
+PC.MyCode = MyCode
+
 ------------------------------------------------------------------------
 -- Protocol
 

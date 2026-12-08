@@ -1659,6 +1659,49 @@ do
     for _, qid in ipairs(saveQ) do DQA.Data.quests[qid] = nil end
     DQA.Database.byDungeon[4242] = nil
 
+    -- Z: Overview Party section and /dqa party
+    local OV = DQA.Overview
+    PC.results, PC.lastRequest = {}, {}
+    MOCK.party, MOCK.sent, MOCK.unitQuests = { "Sam", "Alex" }, {}, { Alex = { [166] = true } }
+    OV:Show(1581)
+    local function lines()
+      local out, list = {}, OV.frame.detailList
+      for i = 1, list.n do
+        local l = list.lines[i]
+        local t = (l.title:GetText() or "") .. " | " .. (l.sub:GetText() or "")
+        out[#out + 1] = { line = l, text = t:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "") }
+      end
+      return out
+    end
+    local function findLine(s)
+      for _, l in ipairs(lines()) do if l.text:find(s, 1, true) then return l end end
+    end
+    local cl = findLine("Check party")
+    check("Z1 Party section with a Check party line", findLine("Party") ~= nil and cl ~= nil and cl.line.onClick ~= nil)
+    if cl then cl.line.onClick(cl.line) end
+    local zres = PC.results[1581]
+    check("Z2 clicking Check party sends a request", #MOCK.sent == 1 and zres ~= nil and findLine("Asking the party") ~= nil)
+    if zres then
+      fire("1|S|1581|" .. zres.nonce .. "|1/1|18|166A", "Sam")
+      PC:Finish(1581, zres.nonce)
+    end
+    check("Z3 statuses and share hint shown", findLine("Sam: can pick up") ~= nil and findLine("Alex: has it") ~= nil
+      and findLine("share it") ~= nil and findLine("You: in log") ~= nil)
+    local saveF = QT.faction; QT.faction = "Horde"; QT:Changed(); OV:Refresh()
+    check("Z3b quests nobody in the group can take are not listed", findLine("Red Silk Bandanas") == nil
+      and findLine("The Defias Brotherhood") ~= nil)
+    QT.faction = saveF; QT:Changed()
+    MOCK.party = {}
+    OV:Refresh()
+    check("Z4 not in a group: join a party first", findLine("join a party first") ~= nil)
+    MOCK.party, MOCK.sent = { "Sam" }, {}
+    OV.selected = 717; OV:Refresh()
+    SlashCmdList.DUNGEONQUESTALERT("party deadmines")
+    check("Z5 /dqa party <dungeon> requests and selects it", #MOCK.sent == 1 and OV.selected == 1581
+      and MOCK.sent[1].msg:find("^1|R|1581|") ~= nil)
+    OV.frame:Hide()
+    PC.results, PC.lastRequest = {}, {}
+
     MOCK.party, MOCK.sent, MOCK.unitQuests = {}, {}, {}
     MOCK.player = savePlayer
     MOCK.onQuest, MOCK.questComplete, MOCK.completed = {}, {}, {}

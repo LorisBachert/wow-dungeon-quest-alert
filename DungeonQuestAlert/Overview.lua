@@ -389,8 +389,15 @@ function Overview:RenderDetail(area, s)
   end
   self:UpdateRouteButton(s)
 
+  local function questTitle(questID, color, suffix)
+    local q = DB:GetQuest(questID)
+    return K.Paint(color, DB:GetQuestName(questID)) .. " " .. K.Paint("muted", "(level " .. tostring(q and q.l or "?") .. ")") ..
+      (suffix or "")
+  end
+
   if #s.quests == 0 then
     list:Add(30, K.Paint("muted", "No quests for your character in this dungeon."), { font = "GameFontHighlight" })
+    self:RenderParty(area, questTitle)   -- party members may still have quests here
     list:Finish()
     return
   end
@@ -404,11 +411,6 @@ function Overview:RenderDetail(area, s)
     else table.insert(groups.locked, questID) end
   end
 
-  local function questTitle(questID, color, suffix)
-    local q = DB:GetQuest(questID)
-    return K.Paint(color, DB:GetQuestName(questID)) .. " " .. K.Paint("muted", "(level " .. tostring(q and q.l or "?") .. ")") ..
-      (suffix or "")
-  end
 
   local function section(key, label, ids, render)
     if #ids == 0 then return end
@@ -444,7 +446,76 @@ function Overview:RenderDetail(area, s)
   section("completed", "Completed", groups.completed, function(questID)
     list:Add(22, questTitle(questID, "completed"), { indent = 8 })
   end)
+  self:RenderParty(area, questTitle)
   list:Finish()
+end
+
+-- Party section: "Check party" line, then each quest with the group's statuses, then share hints.
+function Overview:RenderParty(area, questTitle)
+  local K, PC, DB = UIKit(), DQA.PartyCheck, DQA.Database
+  local list = self.frame.detailList
+  local members = PC:Members()
+  local collapsed = Overview.collapsed.party and true or false
+  list:Space(list.n > 0 and 4 or 0)
+  list:Header(#members > 0 and ("Party (" .. #members .. ")") or "Party", { collapsed = collapsed, onToggle = function()
+    Overview.collapsed.party = not Overview.collapsed.party or nil
+    Overview:Refresh()
+  end })
+  if collapsed then return end
+  local res = PC.results[area]
+  if #members == 0 then
+    list:Add(22, K.Paint("muted", "Check party - join a party first"), { indent = 8, tooltipTitle = "Check party",
+      tooltipText = "Join a party first. Then this asks your party members which quests of this dungeon they have." })
+    return
+  end
+  if res and res.pending then
+    list:Add(22, K.Paint("muted", "Asking the party..."), { indent = 8 })
+  else
+    list:Add(22, K.Paint("ready", res and "Check party again" or "Check party"), { indent = 8,
+      onClick = function()
+        local ok, err = PC:Request(area)
+        if not ok then DQA:Print(err == "not in a group" and "Join a party first." or "Addon messages are not available.") end
+      end,
+      tooltipTitle = "Check party",
+      tooltipText = "Asks your party members which quests of this dungeon they have. Members with " ..
+        "DungeonQuestAlert answer in full; for the others the game only tells whether they have the quests in " ..
+        "your quest log." })
+  end
+  if not res then return end
+  local names = {}
+  for name in pairs(res.players) do names[#names + 1] = name end
+  table.sort(names)
+  local function word(code)
+    local t = PC.CODE_TEXT[code]
+    return t and K.Paint(t[1], t[2]) or K.Paint("muted", "?")
+  end
+  for _, qid in ipairs(DB:GetDungeonQuests(area)) do
+    local mine = PC.MyCode(qid)
+    local any = mine ~= "F"   -- quests of the other faction only when a member reported them
+    for _, name in ipairs(names) do
+      local c = res.players[name].codes[qid]
+      if c and c ~= "F" and c ~= "n" then any = true end
+    end
+    if any then self:RenderPartyQuest(qid, mine, res, names, word, questTitle) end
+  end
+  for _, hint in ipairs(PC:Hints(area)) do
+    list:Add(20, K.Paint("ready", hint), { indent = 8, font = "GameFontHighlightSmall" })
+  end
+end
+
+function Overview:RenderPartyQuest(qid, mine, res, names, word, questTitle)
+  local K, list = UIKit(), self.frame.detailList
+  do
+    local parts = { "You: " .. word(mine) }
+    for _, name in ipairs(names) do
+      local p = res.players[name]
+      local text = name .. ": " .. word(p.codes[qid])
+      if not p.addon and not res.pending then text = text .. K.Paint("muted", " (no addon)") end
+      if res.pending and not p.addon then text = name .. ": " .. K.Paint("muted", "...") end
+      parts[#parts + 1] = text
+    end
+    list:Add(34, questTitle(qid, "header"), { sub = table.concat(parts, K.DOT), indent = 8 })
+  end
 end
 
 ------------------------------------------------------------------------
