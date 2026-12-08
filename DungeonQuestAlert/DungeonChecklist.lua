@@ -76,3 +76,95 @@ function DC:Collect(area)
   result.allReady = allReady
   return result
 end
+
+------------------------------------------------------------------------
+-- Frame
+------------------------------------------------------------------------
+
+local WIDTH, MAX_LINES = 260, 12
+
+function DC:Create()
+  if self.frame then return self.frame end
+  local K = DQA.UIKit
+  local f = K.TrackerFrame("DungeonQuestAlertChecklist", WIDTH, "checklistPos", { "TOPRIGHT", "TOPRIGHT", -220, -220 })
+  f:SetScript("OnClick", function(self) self.dragging = nil end)
+  K.SetTooltip(f, "Dungeon quest checklist", "The quests you carry for this dungeon and their objectives. " ..
+    "Drag to move. Turn it off in the options.")
+  f.close:SetScript("OnClick", function()
+    DC.closed = true
+    f:Hide()
+  end)
+  K.SetTooltip(f.close, "Close checklist", "Hide the checklist until you enter a dungeon again " ..
+    "(/dqa checklist shows it again).")
+
+  local title = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+  title:SetPoint("TOPLEFT", 8, -7)
+  title:SetPoint("RIGHT", f.close, "LEFT", -4, 0)
+  title:SetJustifyH("LEFT")
+  title:SetTextColor(K.RGB("header"))
+  f.title = title
+
+  local body = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  body:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -4)
+  body:SetWidth(WIDTH - 16)
+  body:SetJustifyH("LEFT")
+  f.body = body
+
+  self.frame = f
+  return f
+end
+
+-- Text lines for the collected quests (at most MAX_LINES, then "+N more").
+function DC:Lines(c)
+  local K, CHECK = DQA.UIKit, DQA.RouteUI.CHECK
+  local lines = {}
+  for _, q in ipairs(c.quests) do
+    lines[#lines + 1] = q.ready and (K.Paint("ready", q.title) .. K.Paint("ready", " - ready"))
+      or K.Paint("accepted", q.title)
+    for _, o in ipairs(q.objectives) do
+      lines[#lines + 1] = "    " .. (o.done and (CHECK .. " " .. K.Paint("completed", o.text)) or o.text)
+    end
+  end
+  if #lines > MAX_LINES then
+    local more = #lines - (MAX_LINES - 1)
+    for i = #lines, MAX_LINES, -1 do lines[i] = nil end
+    lines[#lines + 1] = K.Paint("muted", "+" .. more .. " more")
+  end
+  if c.allReady then lines[#lines + 1] = K.Paint("ready", "All done - leave the dungeon to turn in") end
+  return lines
+end
+
+-- Shows, refreshes or hides the checklist for where the player is now.
+function DC:Update()
+  local area = self:CurrentArea()
+  if area ~= self.area then
+    self.area, self.closed = area, nil   -- a new dungeon (or outside): a closed checklist may show again
+  end
+  local c = (DQA.settings.checklist and area and not self.closed) and self:Collect(area) or nil
+  if not c or #c.quests == 0 then
+    if self.frame then self.frame:Hide() end
+    return
+  end
+  local f = self:Create()
+  f.title:SetText(DQA.Database:GetDungeonName(area) .. " quests")
+  f.body:SetText(table.concat(self:Lines(c), "\n"))
+  f:SetHeight(math.max(44, (f.title:GetStringHeight() or 14) + (f.body:GetStringHeight() or 14) + 22))
+  f:Show()
+end
+
+-- /dqa checklist: show it again after closing it.
+function DC:Reopen()
+  if not self:CurrentArea() then
+    DQA:Print("The quest checklist is shown inside dungeons.")
+    return
+  end
+  self.closed = nil
+  self:Update()
+end
+
+function DC:OnInitialize()
+  DQA:RegisterEvent("PLAYER_ENTERING_WORLD", self, "Update")
+  DQA:RegisterEvent("ZONE_CHANGED_NEW_AREA", self, "Update")
+  DQA:RegisterEvent("QUEST_LOG_UPDATE", self, "Update")
+  DQA.QuestTracker:OnChange(function() DC:Update() end)
+end

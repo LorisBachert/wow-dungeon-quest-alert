@@ -31,6 +31,7 @@ Config.DEFAULTS = {
   ovOnlyRange     = false,
   routeOthers     = false,
   routeAutoPin    = true,     -- route window: move the map pin to the current step
+  checklist       = true,     -- quest checklist inside dungeons (DungeonChecklist)
   routeTomTom     = true,     -- route: TomTom waypoint on the current step, if TomTom is loaded
   -- routeMiniPos (no default): saved position of the mini route tracker { point, relPoint, x, y }
   minimap         = { hide = false, angle = 215 },   -- minimap button (angle in degrees)
@@ -149,10 +150,11 @@ end
 --   [Test Alert] [Reset popup position]  Route
 --                                        [x] Auto-pin next step
 --                                        [x] Use TomTom arrow (disabled without TomTom)
+--                                        [x] Show quest checklist in dungeons
 --                                        [Dungeon Overview] [Close]
 ------------------------------------------------------------------------
 
-local WIN_W, WIN_H = 600, 460
+local WIN_W, WIN_H = 600, 490
 local COL_W = 262
 Config.checkButtons, Config.cycleButtons = {}, {}
 local checks, cycles = {}, {}
@@ -295,6 +297,12 @@ function Config:CreateWindow()
       end
     end)
   tomtom.enabled = function() return DQA.Utils.TomTom.Available() end
+  Check(right, "Show quest checklist in dungeons", "checklist",
+    "Inside a dungeon, show a small list of the quests you carry for it with their objectives. " ..
+    "Also: /dqa checklist.", nil, function(v)
+      DQA.settings.checklist = v
+      DQA.DungeonChecklist:Update()
+    end)
   tomtom.disabledTip = "TomTom is not loaded. Install and enable the TomTom addon to use its arrow."
 
   local close = K.Button(f, "Close", 90, 24, function() f:Hide() end, "Close", "Close the options window.")

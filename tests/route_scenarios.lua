@@ -1334,5 +1334,72 @@ do
   end
 end
 
+-- Dungeon checklist frame, events, option, slash ------------------------------------------------
+do
+  local DC, S, UI, Planner = DQA.DungeonChecklist, DQA.settings, DQA.RouteUI, DQA.Planner
+  local function shown() return DC.frame ~= nil and DC.frame:IsShown() end
+  local function text() return DC.frame and DC.frame.body._text or "" end
+  local function enter(id) MOCK.instance = { type = "party", id = id }; MOCK.Fire("ZONE_CHANGED_NEW_AREA") end
+  local function leave() MOCK.instance = nil; MOCK.Fire("ZONE_CHANGED_NEW_AREA") end
+  MOCK.onQuest, MOCK.questComplete, MOCK.objectives = {}, {}, {}
+  check("K14 checklist option defaults to on", DQA.Config.DEFAULTS.checklist == true and S.checklist == true)
+
+  enter(36)
+  check("K12 no quests for the dungeon: no checklist", not shown())
+  leave()
+  MOCK.onQuest[166] = true
+  MOCK.objectives[166] = { { text = "Edwin VanCleef slain: 0/1", finished = false } }
+  enter(36)
+  check("K11 checklist shown with title and objective", shown()
+    and DC.frame.title._text:find("The Deadmines", 1, true) ~= nil
+    and text():find("The Defias Brotherhood", 1, true) ~= nil and text():find("Edwin VanCleef slain: 0/1", 1, true) ~= nil,
+    text())
+  MOCK.objectives[166] = { { text = "Edwin VanCleef slain: 1/1", finished = true } }
+  MOCK.questComplete[166] = true
+  MOCK.Fire("QUEST_LOG_UPDATE")
+  check("K11b progress updates live; all done line", text():find("Edwin VanCleef slain: 1/1", 1, true) ~= nil
+    and text():find(UI.CHECK, 1, true) ~= nil and text():find("All done", 1, true) ~= nil, text())
+  leave()
+  check("K6 leaving the dungeon hides the checklist", not shown())
+
+  enter(36)
+  DC.frame.close._scripts.OnClick(DC.frame.close)
+  MOCK.Fire("QUEST_LOG_UPDATE")
+  check("K10 closed stays closed in the same dungeon", not shown())
+  SlashCmdList.DUNGEONQUESTALERT("checklist")
+  check("K13 /dqa checklist re-shows it", shown())
+  DC.frame.close._scripts.OnClick(DC.frame.close)
+  leave(); enter(36)
+  check("K10b shown again on the next entry", shown())
+  leave()
+
+  S.checklist = false
+  enter(36)
+  check("K8 option off: no checklist", not shown())
+  leave()
+  S.checklist = true
+
+  -- route state is not touched by entering a dungeon
+  local savePlayer = MOCK.player
+  MOCK.player = { faction = "Alliance", classID = 1, level = 20, mapID = 1436, x = 0.55, y = 0.45 }
+  MOCK.onQuest, MOCK.questComplete = {}, {}
+  DQA.QuestTracker:Changed()
+  SlashCmdList.DUNGEONQUESTALERT("route deadmines")
+  local r = UI.route
+  MOCK.onQuest[166] = true
+  enter(36)
+  check("K9 entering a dungeon leaves the route untouched", r ~= nil and UI.route == r and Planner.active == r
+    and shown())
+  leave()
+  if UI.frame then UI.frame:Hide() end
+  MOCK.player = savePlayer
+  MOCK.onQuest, MOCK.questComplete, MOCK.objectives, MOCK.instance = {}, {}, {}, nil
+  DQA.QuestTracker:Changed()
+  MOCK.Reset()
+  SlashCmdList.DUNGEONQUESTALERT("checklist")
+  check("K13b /dqa checklist outside a dungeon explains", not shown()
+    and table.concat(MOCK.chat, " "):find("inside dungeons", 1, true) ~= nil)
+end
+
 print(string.format("\nroute: %d passed, %d failed", results.pass, results.fail))
 return results.fail

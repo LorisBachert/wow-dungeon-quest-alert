@@ -56,6 +56,11 @@ have not accepted yet, it shows a popup and plays a sound. It works in any clien
     and the route shows "Flight paths not verified for <continent> - open any flight master".
   - Verify in game: dock and entrance coordinates that are marked as approximate (about 2%) and
     the Dalaran / Valanaar transports, which are disabled.
+- **Quest checklist in dungeons**: when you enter a dungeon, a small movable list shows the quests you
+  carry for it (and quests whose objectives are inside it) with live objective progress; done
+  objectives are ticked, and "All done - leave the dungeon to turn in" appears when everything is
+  ready. Close it with its **x** (it comes back on your next dungeon, or with `/dqa checklist`); turn
+  it off in the options.
 - 209 dungeon quests across 19 dungeons: Ragefire Chasm, Wailing Caverns, The Deadmines,
   Shadowfang Keep, Blackfathom Deeps, The Stockade, Gnomeregan, Razorfen Kraul,
   Scarlet Monastery, Razorfen Downs, Uldaman, Zul'Farrak, Maraudon, Sunken Temple,
@@ -104,6 +109,7 @@ options) and Game Menu → Options → AddOns → DungeonQuestAlert work too.
 | `/dqa dungeons` | Dungeon Overview |
 | `/dqa minimap [on\|off]` | Show or hide the minimap button |
 | `/dqa route <dungeon>` | Route Guide window for a dungeon |
+| `/dqa checklist` | Show the quest checklist again (inside a dungeon) |
 | `/dqa hide <dungeon>` / `unhide <dungeon>` | Hide a dungeon (no alerts, not listed, not on routes), or show it again |
 | `/dqa on` / `off` | Enable or disable the addon |
 | `/dqa popup [on\|off]`, `/dqa sound [on\|off]`, `/dqa chat [on\|off]` | Toggle outputs |
@@ -131,7 +137,7 @@ The options window ("Dungeon Quests - Options") is grouped:
   Hide quests missing prerequisites · Hide quests above my level · Alert for quests already accepted
 - **Popup:** Popup duration · Alert sound · Test Alert · Reset popup position
 - **Advanced:** Debug mode
-- **Route:** Auto-pin next step · Use TomTom arrow (greyed out when TomTom is not loaded)
+- **Route:** Auto-pin next step · Use TomTom arrow (greyed out when TomTom is not loaded) · Show quest checklist in dungeons
 
 Value buttons (radius, interval, ...): left-click for the next value, right-click for the previous
 one. Every option has a tooltip. The route window's "Include quests for other dungeons on the way"
