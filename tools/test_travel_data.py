@@ -134,6 +134,59 @@ for fac in ('A', 'H'):
 for c in comp_of['A']:
     check(not ({559, 3242} & c) or (52 in c and 26 in c), 'Hyjal nodes must be in the Kalimdor component')
 
+# Zone crossings: both zones known, on one continent, and the point lies on (or at the edge of) both maps.
+sys.path.insert(0, HERE)
+from map_bounds import MAP_BOUNDS  # noqa: E402
+zone_map = {int(k): int(v[2]) for k, v in items(D.zones)}
+zone_map.update({int(k): int(v[2]) for k, v in items(T.zones)} if T.zones else {})
+EDGE = 4   # percent of a map the point may lie outside it
+
+
+def to_world(m, u, v):
+    _, x0, y0, x1, y1 = MAP_BOUNDS[m]
+    return x1 - v / 100 * (x1 - x0), y1 - u / 100 * (y1 - y0)
+
+
+def to_map(m, wx, wy):
+    _, x0, y0, x1, y1 = MAP_BOUNDS[m]
+    return (y1 - wy) / (y1 - y0) * 100, (x1 - wx) / (x1 - x0) * 100
+
+
+crossings = [v for _, v in items(T.crossings)] if T.crossings else []
+check(len(crossings) >= 20, 'expected the Kalimdor crossings, found %d' % len(crossings))
+pairs = set()
+for c in crossings:
+    a, b = int(c.a), int(c.b)
+    tag = '%s (%s/%s)' % (c.n, a, b)
+    check(a != b, 'crossing %s joins a zone with itself' % tag)
+    check(a in zone_map and b in zone_map, 'crossing %s zone unknown' % tag)
+    check(isinstance(c.n, str) and c.n, 'crossing %s needs a name' % tag)
+    check(0 < c.x <= 100 and 0 < c.y <= 100, 'crossing %s coords' % tag)
+    ma, mb = zone_map.get(a), zone_map.get(b)
+    if ma in MAP_BOUNDS and mb in MAP_BOUNDS:
+        check(MAP_BOUNDS[ma][0] == MAP_BOUNDS[mb][0], 'crossing %s spans two continents' % tag)
+        u, v = to_map(mb, *to_world(ma, c.x, c.y))
+        check(-EDGE <= u <= 100 + EDGE and -EDGE <= v <= 100 + EDGE,
+              'crossing %s lies at %.1f, %.1f on the map of zone %s (off that map)' % (tag, u, v, b))
+    pairs.add(tuple(sorted((a, b))))
+# every Kalimdor zone with crossings reaches the others on foot, except the Teldrassil island
+adj = {}
+for a, b in pairs:
+    adj.setdefault(a, set()).add(b); adj.setdefault(b, set()).add(a)
+seen, comps = set(), []
+for z in adj:
+    if z in seen:
+        continue
+    comp, todo = set(), [z]
+    while todo:
+        n = todo.pop()
+        if n in comp:
+            continue
+        comp.add(n); todo.extend(adj[n] - comp)
+    seen |= comp; comps.append(comp)
+check(len(comps) == 2 and {141, 1657} in comps, 'crossing zones should form the mainland and Teldrassil: %s'
+      % [sorted(c) for c in comps])
+
 if fails:
     for f in fails:
         print('FAIL:', f)

@@ -243,6 +243,35 @@ T.links = {
 
 -- Boats, zeppelins, tram. cost = ride + average wait in seconds. a/b = { area, x, y, name }.
 -- oneway = true: the ship only sails a -> b.
+-- Zone crossings (Kalimdor): walkable border points between two zones, { a, b = zone areaIDs, x, y = % on
+-- zone a's map, n = name }. The route guide walks from one zone into another only through these (zones
+-- without crossings, e.g. the Eastern Kingdoms, still walk in straight lines). Coordinates are approximate.
+T.crossings = {
+  { a = 14,   b = 1637, x = 45.5, y = 12.5, n = "Orgrimmar gate" },                  -- verify
+  { a = 14,   b = 17,   x = 34.5, y = 42.5, n = "Southfury bridge (Razor Hill road)" }, -- verify
+  { a = 14,   b = 17,   x = 35.0, y = 27.0, n = "Southfury crossing (Far Watch road)" }, -- verify
+  { a = 17,   b = 331,  x = 48.0, y = 5.5,  n = "Mor'shan Rampart" },                  -- verify
+  { a = 17,   b = 406,  x = 35.8, y = 27.6, n = "Road to Stonetalon (Malaka'jin)" },   -- verify
+  { a = 17,   b = 215,  x = 38.0, y = 61.0, n = "Road to Mulgore" },                   -- verify
+  { a = 17,   b = 400,  x = 44.3, y = 91.5, n = "The Great Lift" },                    -- verify
+  { a = 15,   b = 17,   x = 28.5, y = 47.0, n = "Road to Shady Rest" },                -- verify
+  { a = 15,   b = 17,   x = 34.5, y = 17.5, n = "Road to Brackenwall" },               -- verify
+  { a = 215,  b = 1638, x = 37.5, y = 36.5, n = "Thunder Bluff lifts" },               -- verify
+  { a = 400,  b = 357,  x = 11.0, y = 39.0, n = "Road to Feralas (Thalanaar)" },       -- verify
+  { a = 400,  b = 440,  x = 74.5, y = 96.0, n = "Road to Tanaris" },                   -- verify
+  { a = 440,  b = 490,  x = 27.5, y = 56.5, n = "Un'Goro ramp" },                      -- verify
+  { a = 490,  b = 1377, x = 29.0, y = 20.0, n = "Road to Silithus" },                  -- verify
+  { a = 405,  b = 357,  x = 48.0, y = 92.5, n = "Road to Feralas" },                   -- verify
+  { a = 405,  b = 406,  x = 54.5, y = 5.0,  n = "Road to Stonetalon" },                -- verify
+  { a = 406,  b = 331,  x = 78.0, y = 42.5, n = "Talondeep Path" },                    -- verify
+  { a = 331,  b = 148,  x = 27.5, y = 14.0, n = "Road to Darkshore" },                 -- verify
+  { a = 331,  b = 361,  x = 56.0, y = 6.0,  n = "Road to Felwood" },                   -- verify
+  { a = 331,  b = 16,   x = 93.5, y = 38.0, n = "Road to Azshara" },                   -- verify
+  { a = 361,  b = 618,  x = 65.0, y = 7.0,  n = "Timbermaw Hold" },                    -- verify
+  { a = 618,  b = 493,  x = 27.5, y = 34.5, n = "Timbermaw Hold (Moonglade)" },        -- verify
+  { a = 141,  b = 1657, x = 34.0, y = 50.0, n = "Darnassus gate" },                    -- verify
+}
+
 T.transports = {
   -- Deeprun Tram (Alliance; both ends are the tram entrances in the city)
   { k = "tram", f = "A", cost = 120, a = { 1519, 63.8, 8.5, "Stormwind City" }, b = { 1537, 76.5, 51.2, "Ironforge" } }, -- verify coords

@@ -111,11 +111,49 @@ end
 local Graph = {}
 Graph.__index = Graph
 
+-- Zones of a point: a crossing hub has both of its zones, any other point its area (else the area of its
+-- map, e.g. the player's position). nil = unknown. Cached per point table.
+function Graph:Zones(pos)
+  local z = self.zcache[pos]
+  if z == nil then
+    if pos.zones then z = pos.zones
+    else
+      local a = pos.area or (pos.mapID and ns.Database:AreaForMap(pos.mapID))
+      z = a and { a } or false
+    end
+    self.zcache[pos] = z
+  end
+  return z or nil
+end
+
+-- Walking seconds between two points of one continent (straight line x DETOUR at RUN speed).
+-- Zone crossings (data.crossings): between two zones that have crossing data, walking directly is only
+-- possible inside one zone (or to / from a crossing of that zone); the way to another zone leads through
+-- crossings (crossing hubs in the graph). A point in a zone without crossing data walks freely (old rule).
+function Graph:Walk(a, b)
+  if a.continent ~= b.continent then return INF end
+  local covered = self.covered
+  if covered then
+    local za, zb = self:Zones(a), self:Zones(b)
+    if za and zb then
+      local free = false
+      for i = 1, #za do if not covered[za[i]] then free = true end end
+      for i = 1, #zb do if not covered[zb[i]] then free = true end end
+      if not free then
+        local meet = false
+        for i = 1, #za do for j = 1, #zb do if za[i] == zb[j] then meet = true end end end
+        if not meet then return INF end
+      end
+    end
+  end
+  return WalkCost(a, b)
+end
+
 local function FactionOK(f, ctx) return f == nil or f == "N" or f == ctx.faction end
 
 function Travel:NewGraph(data, ctx)
   local DB = ns.Database
-  local g = setmetatable({ ctx = ctx, hubs = {}, warnings = {} }, Graph)
+  local g = setmetatable({ ctx = ctx, hubs = {}, warnings = {}, zcache = setmetatable({}, { __mode = "k" }) }, Graph)
   local hubs, byKey = g.hubs, {}
 
   local function addHub(key, pos, name, kind, nodeId)
@@ -165,6 +203,19 @@ function Travel:NewGraph(data, ctx)
     end
   end
 
+  -- Zone crossings: walkable border points between two zones (hub kind "pass")
+  local covered = {}
+  for i, c in ipairs(data.crossings or {}) do
+    local pos = DB:ResolvePoint(c.a, c.x, c.y)
+    if pos then
+      pos.zones = { c.a, c.b }
+      covered[c.a], covered[c.b] = true, true
+      local h = addHub("c" .. i, pos, c.n or (DB:GetZoneName(c.a) .. " / " .. DB:GetZoneName(c.b)), "pass")
+      h.zones = pos.zones
+    end
+  end
+  if next(covered) then g.covered = covered end
+
   -- Mage teleport arrival points
   local ports = {}
   for _, t in ipairs(ctx.teleports or {}) do
@@ -180,7 +231,7 @@ function Travel:NewGraph(data, ctx)
   for i = 1, N do
     local Di, ni = {}, {}
     for j = 1, N do
-      Di[j] = i == j and 0 or WalkCost(hubs[i].pos, hubs[j].pos)
+      Di[j] = i == j and 0 or g:Walk(hubs[i].pos, hubs[j].pos)
       if Di[j] < INF then ni[j] = j; ek[i * (N + 1) + j] = "walk"; ec[i * (N + 1) + j] = Di[j] end
     end
     D[i], nxt[i] = Di, ni
@@ -273,9 +324,9 @@ function Graph:From(pos, allowHearth)
   for h = 1, N do best[h] = INF end
   for s = 1, N do
     local hub = hubs[s]
-    local d0, usedHearth, usedPort = WalkCost(pos, hub.pos), false, false
+    local d0, usedHearth, usedPort = self:Walk(pos, hub.pos), false, false
     if hearth then
-      local hc = C.HEARTH + WalkCost(hearth, hub.pos)
+      local hc = C.HEARTH + self:Walk(hearth, hub.pos)
       if hc < d0 then d0, usedHearth = hc, true end
     end
     if hub.kind == "port" and C.TELEPORT < d0 then d0, usedHearth, usedPort = C.TELEPORT, false, true end
@@ -295,22 +346,28 @@ local function MakeLeg(kind, from, to, pos, cost, fromHub, toHub)
     fromId = fromHub and fromHub.nodeId, toId = toHub and toHub.nodeId, spell = toHub and toHub.spell }
 end
 
+-- Consecutive walks (e.g. through zone crossings) become one walk leg.
 local function AddWalk(legs, from, to, pos, cost, force)
+  local last = legs[#legs]
+  if last and last.kind == "walk" then
+    last.to, last.pos, last.area, last.cost = to, pos, pos and pos.area, last.cost + cost
+    return
+  end
   if force or cost >= 0.5 then legs[#legs + 1] = MakeLeg("walk", from, to, pos, cost) end
 end
 
 -- Cost from the tree's start to toPos: seconds (math.huge if unreachable) and the legs.
 function Graph:Cost(tree, toPos)
   local hubs, N = self.hubs, self.N
-  local best, bestKind, bestHub = WalkCost(tree.pos, toPos), "walk", nil
+  local best, bestKind, bestHub = self:Walk(tree.pos, toPos), "walk", nil
   if tree.hearth then
-    local hc = C.HEARTH + WalkCost(tree.hearth, toPos)
+    local hc = C.HEARTH + self:Walk(tree.hearth, toPos)
     if hc < best then best, bestKind = hc, "hearth" end
   end
   local tb = tree.best
   for h = 1, N do
     if tb[h] < INF then
-      local c = tb[h] + WalkCost(hubs[h].pos, toPos)
+      local c = tb[h] + self:Walk(hubs[h].pos, toPos)
       if c < best then best, bestKind, bestHub = c, "hub", h end
     end
   end
@@ -331,9 +388,9 @@ function Graph:Cost(tree, toPos)
       legs[1] = MakeLeg("teleport", "start", first.name, first.pos, C.TELEPORT, nil, first)
     elseif tree.viaHearth[bestHub] then
       legs[1] = MakeLeg("hearth", "start", hearthName, tree.hearth, C.HEARTH)
-      AddWalk(legs, hearthName, first.name, first.pos, WalkCost(tree.hearth, first.pos))
+      AddWalk(legs, hearthName, first.name, first.pos, self:Walk(tree.hearth, first.pos))
     else
-      AddWalk(legs, "start", first.name, first.pos, WalkCost(tree.pos, first.pos))
+      AddWalk(legs, "start", first.name, first.pos, self:Walk(tree.pos, first.pos))
     end
     local i, N1 = s, N + 1
     while i ~= bestHub do
@@ -349,7 +406,7 @@ function Graph:Cost(tree, toPos)
       end
       i = j
     end
-    AddWalk(legs, hubs[bestHub].name, dest, toPos, WalkCost(hubs[bestHub].pos, toPos), #legs == 0)
+    AddWalk(legs, hubs[bestHub].name, dest, toPos, self:Walk(hubs[bestHub].pos, toPos), #legs == 0)
   end
   return best, legs
 end

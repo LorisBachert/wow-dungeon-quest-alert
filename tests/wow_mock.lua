@@ -20,6 +20,10 @@ local MAPS = {
   [1411] = { name = "Durotar", continent = 1, w = 5000, h = 3400, ox = -3000, oy = -3000 },
   [1413] = { name = "The Barrens", continent = 1, w = 7000, h = 5000, ox = -10000, oy = -3000 },
   [1439] = { name = "Darkshore", continent = 1, w = 6500, h = 4350, ox = 5000, oy = 5000 },
+  -- real Classic Era bounds (tools/map_bounds.py: ox = maxX, h = maxX - minX, oy = maxY, w = maxY - minY)
+  [1441] = { name = "Thousand Needles", continent = 1, w = 4400, h = 2933.33, ox = -3966.67, oy = -433.33 },
+  [1445] = { name = "Dustwallow Marsh", continent = 1, w = 5250, h = 3500, ox = -2033.33, oy = -975 },
+  [1446] = { name = "Tanaris", continent = 1, w = 6900, h = 4600, ox = -5875, oy = -218.75 },
 }
 -- Continent maps (mapType 2) and the parent of every zone map
 local CONTINENT_MAPS = { [1414] = "Kalimdor", [1415] = "Eastern Kingdoms" }

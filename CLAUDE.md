@@ -21,7 +21,7 @@ World of Warcraft addon for the **WoW: Forever** client. It alerts the player (p
 |---|---|
 | `Data/QuestData.lua` | **Generated.** `ns.Data`: `dungeons` (area→name), `zones` (area→{name, classic uiMap, modern uiMap}), `quests` (209 dungeon quests), `npcs`, `objects` (spawns `{area, x%, y%}`; quest item droppers without a giver role have no `s`), `items` (item→English name, for `lt`) |
 | `Data/ChainData.lua` | **Generated.** `ns.Data.steps`: every quest-chain step leading to a dungeon quest (~470) |
-| `Data/TravelData.lua` | **Hand-maintained.** `ns.TravelData`: flights, links, transports, inns, entrances, extra zones |
+| `Data/TravelData.lua` | **Hand-maintained.** `ns.TravelData`: flights, links, transports, inns, entrances, extra zones, zone `crossings` |
 | `Core.lua` | Namespace, `DQA:RegisterModule`, events (`DQA:RegisterEvent(event, obj, method)`), `SafeCall`, slash commands |
 | `Utils.lua` | Distance/direction, `SetWaypoint(entry, label, quiet)`, `Utils.TomTom` (`Available`/`Set`/`Clear`, optional TomTom addon), secret-value guards |
 | `UIKit.lua` | Shared UI helpers: colour palette (`COLOR`, `Paint`, `STATUS_COLOR`), `Window`, `Panel`, `Tabs`/`SelectTab`, `CreateScroll`/`ScrollTo`, `SetTooltip` (title/text may be functions), `Button`/`IconButton`/`PinButton`/`CheckButton`, `ProgressBar`, pooled line list `NewList` (`Add`, collapsible `Header`) |
@@ -138,6 +138,8 @@ Rules:
   | Transport cost | taken from the data |
   | Arrival radius | 60 yd |
 
+- **Zone crossings (3.2.0):** `TravelData.crossings = { { a, b = zone areas, x, y = % on a's map, n } }` (Kalimdor only, all `-- verify`). Each is a graph hub of kind `pass` with `pos.zones = { a, b }`. `Graph:Walk(a, b)` (replaces the plain straight-line cost everywhere in `Travel`): between two points whose zones both have crossings, walking directly is allowed only when they share a zone; otherwise the way leads through crossing hubs (or flights). A point in a zone without crossings (all of the Eastern Kingdoms) walks in straight lines as before. A point's zone is `pos.zones`, else `pos.area`, else `DB:AreaForMap(pos.mapID)` (the player), cached per point (`g.zcache`). Consecutive walk legs are merged into one. `tools/test_travel_data.py` checks each crossing lies on both zone maps (`tools/map_bounds.py`, 4 % margin) and that the crossing zones form two walkable groups (mainland, Teldrassil + Darnassus).
+
 - **Hearthstone and mage teleports are optional hints, never route steps** (`settings.routeShortcuts`, default on, Options > Route):
   - The route is planned with walking, flights and transports only (`Planner:Plan` strips `ctx.hearth` / `ctx.teleports` for the main graph). When one is usable, a second graph with them (`hintGraph`) prices each stretch (previous stop -> next stop / entrance); if it saves at least `Planner.HINT_MIN` (60 s) and uses a hearth or teleport leg, the stretch's first step gets `hint` (text: up to 3 non-walk legs, "X, then y").
   - Hearthstone: only for the first stretch, only if off cooldown **and** a Hearthstone (item 6948) is in the bags.
@@ -183,7 +185,7 @@ Rules:
 
 ## Tests
 
-- `python -I tests/run_tests.py`: syntax and Lua 5.1 check, then `tests/scenarios.lua` (138 checks) and `tests/route_scenarios.lua` (479 checks).
+- `python -I tests/run_tests.py`: syntax and Lua 5.1 check, then `tests/scenarios.lua` (138 checks) and `tests/route_scenarios.lua` (486 checks).
   - The Lua 5.1 check also scans `--[[ ]]` block comments line by line: don't put `~` in them.
   - Uses the `lupa` package and the mocked WoW API in `tests/wow_mock.lua` (global `MOCK`). The mock's `Hide()` fires `OnHide` like the client; tests mock `TomTom` as a global and reset it to `nil`.
   - Mocked maps:
@@ -206,7 +208,7 @@ Rules:
   - the texture markers (icon paths marked "in-game check" in `UIKit.lua`, `Route.lua` and `MinimapButton.lua`);
   - flight-path learning at an Alliance and a Horde flight master;
   - planning time with "other dungeons" on;
-  - the `-- verify` coordinates.
+  - the `-- verify` coordinates, including the Kalimdor zone crossings (`TravelData.crossings`).
 
 ## Conventions
 

@@ -57,6 +57,52 @@ do
   check("R1 walk cost", near(sec, 700 * 1.3 / 7) and #legs == 1 and legs[1].kind == "walk", sec)
 end
 
+-- zone crossings: walking between two zones passes a crossing (real map bounds of Thousand Needles 400,
+-- Tanaris 440, Dustwallow Marsh 15; synthetic crossings)
+do
+  local function W(a, b) return math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2) * 1.3 / 7 end
+  local flats, swamp = P(400, 78, 75), P(15, 50, 70)          -- Shimmering Flats, south Dustwallow
+  local flights = {
+    [39] = { n = "Gadgetzan", f = "A", a = 440, x = 51, y = 29.3 },
+    [32] = { n = "Theramore", f = "A", a = 15, x = 67.5, y = 51.3 },
+  }
+  local crossings = {
+    { a = 400, b = 440, x = 74.5, y = 96, n = "Road to Tanaris" },
+    { a = 400, b = 15, x = 32.2, y = 22.6, n = "Far pass" },   -- stands for the long way round
+  }
+  local known = { known = { [1] = { [39] = true, [32] = true } } }
+  local g = Travel:NewGraph({ flights = flights, links = { { 39, 32 } }, transports = {}, inns = {} }, ctx(known))
+  local sec0, legs0 = g:Cost(g:From(flats, false), swamp)
+  check("ZC1 no crossing data: straight walk across the mountains (old rule)", kinds(legs0) == "walk"
+    and near(sec0, W(flats, swamp), 0.5), kinds(legs0) .. " " .. tostring(sec0))
+  g = Travel:NewGraph({ flights = flights, links = { { 39, 32 } }, transports = {}, inns = {}, crossings = crossings }, ctx(known))
+  local sec, legs = g:Cost(g:From(flats, false), swamp)
+  check("ZC2 Shimmering Flats -> south Dustwallow: walk to Gadgetzan, fly, walk", kinds(legs) == "walk,fly,walk",
+    kinds(legs) .. " " .. tostring(sec))
+  local far = P(400, 32.2, 22.6)
+  check("ZC3 the flight beats the long walk round", sec < W(flats, far) + W(far, swamp), tostring(sec))
+  local a, b = P(400, 70, 70), P(400, 40, 30)
+  local s3, l3 = g:Cost(g:From(a, false), b)
+  check("ZC4 inside one zone: straight walk", kinds(l3) == "walk" and near(s3, W(a, b), 0.5), tostring(s3))
+  -- one crossing between two zones: one merged walk leg through it
+  local g2 = Travel:NewGraph({ flights = {}, links = {}, transports = {}, inns = {}, crossings = crossings }, ctx())
+  local road = P(400, 74.5, 96)
+  local tan = P(440, 51, 40)
+  local s4, l4 = g2:Cost(g2:From(flats, false), tan)
+  check("ZC5 walk into the next zone goes through the crossing, one walk leg", kinds(l4) == "walk"
+    and near(s4, W(flats, road) + W(road, tan), 0.5) and l4[1].to == (tan.name or "destination"),
+    kinds(l4) .. " " .. tostring(s4))
+  -- covered zones without a crossing path: unreachable on foot
+  local g3 = Travel:NewGraph({ flights = {}, links = {}, transports = {}, inns = {},
+    crossings = { { a = 400, b = 440, x = 74.5, y = 96 } , { a = 15, b = 17, x = 28, y = 47 } } }, ctx())
+  local s5 = g3:Cost(g3:From(flats, false), swamp)
+  check("ZC6 no walkable way between two covered zones: unreachable", s5 == math.huge, tostring(s5))
+  -- the player's position has a map but no area: the zone comes from the map
+  local me = { continent = flats.continent, x = flats.x, y = flats.y, mapID = 1441, mapX = 0.78, mapY = 0.75 }
+  local s6 = g3:Cost(g3:From(me, false), swamp)
+  check("ZC7 start without area: zone taken from its map", s6 == math.huge, tostring(s6))
+end
+
 -- flight beats walking
 do
   local g = Travel:NewGraph(data(), ctx())
