@@ -128,6 +128,7 @@ local HELP = {
   "/dqa turnin <dungeon> - plan a route to turn in the dungeon's finished quests",
   "/dqa party [dungeon] - ask your party which quests of the dungeon they have",
   "/dqa checklist - show the quest checklist again (inside a dungeon)",
+  "/dqa loot - check the loot reminder (inside a dungeon)",
   "/dqa hide <dungeon> | unhide <dungeon> - hide a dungeon (no alerts, not listed, not on routes)",
   "/dqa test - show a test alert",
   "/dqa near - list nearby quest givers with eligible quests",
@@ -254,6 +255,8 @@ local function HandleSlash(msg)
     end
   elseif cmd == "checklist" then
     DQA.DungeonChecklist:Reopen()
+  elseif cmd == "loot" then
+    DQA.LootReminder:Diagnose()
   elseif cmd == "hide" or cmd == "unhide" then
     local area, matches = FindDungeon(arg)
     if area then

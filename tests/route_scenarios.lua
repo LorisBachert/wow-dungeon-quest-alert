@@ -1805,7 +1805,27 @@ do
     died(BOSS, "Gem Keeper")
     check("F5 addon sound off: reminder without sound", #LR.active == 1 and #MOCK.sounds == 0)
     S.sound = saveSound
+    -- diagnostics: /dqa loot reports each stage of the chain
+    LR:Clear()
+    open(0, 0)
     leave()
+    enter()
+    died("Creature-0-1-0-1-5555-0000E", "Some Trash")
+    MOCK.chat = {}
+    local okSlash = pcall(SlashCmdList.DUNGEONQUESTALERT, "loot")
+    local function said(text)
+      for _, l in ipairs(MOCK.chat) do if tostring(l):find(text, 1, true) then return true end end
+      return false
+    end
+    check("D1 /dqa loot reports dungeon, option and combat log", okSlash and said("Dungeon: ")
+      and said("Option: on") and said("Combat log: registered") and said("1 deaths seen"),
+      table.concat(MOCK.chat, " | "))
+    check("D2 /dqa loot lists open boss-drop objectives with their boss",
+      said("Alpha Gem: 0/1") and said("9001") and said("Beta Rune: 0/1") and said("trash"), table.concat(MOCK.chat, " | "))
+    leave()
+    MOCK.chat = {}
+    SlashCmdList.DUNGEONQUESTALERT("loot")
+    check("D3 /dqa loot outside: says the dungeon is not recognised", said("Dungeon: none"), table.concat(MOCK.chat, " | "))
     for qid, rec in pairs(saveSteps) do DQA.Data.steps[qid] = rec or nil end
     DQA.Data.items[990100], DQA.Data.items[990101] = nil, nil
     MOCK.onQuest, MOCK.questComplete, MOCK.objectives, MOCK.itemNames = {}, {}, {}, nil

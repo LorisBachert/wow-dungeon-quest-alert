@@ -55,7 +55,7 @@ local function Drops(entry, npcID, name)
 end
 
 -- The one entry point for every detection path: a unit died.
-function LR:OnDeath(guid, name)
+function LR:OnDeath(guid, name, source)
   local Utils = DQA.Utils
   if not DQA.settings.lootReminder then return end
   local DC = DQA.DungeonChecklist
@@ -69,6 +69,9 @@ function LR:OnDeath(guid, name)
   local key = (npcID and type(readable) == "string" and readable) or (name and ("name:" .. name:lower()))
   if not key or self.seen[key] then return end
   self.seen[key] = true
+  self.deaths = (self.deaths or 0) + 1
+  DQA:Debug("Loot reminder: " .. tostring(name or "?") .. " (NPC " .. tostring(npcID or "?") .. ") died, seen via " ..
+    tostring(source or "?"))
   if npcID and name then DQA.Database:RememberGiverName("npc", npcID, name) end
   local added = {}
   for _, x in ipairs(OpenLoot(area)) do
@@ -85,7 +88,10 @@ function LR:OnDeath(guid, name)
       added[#added + 1] = entry
     end
   end
-  if #added == 0 then return end
+  if #added == 0 then
+    DQA:Debug("Loot reminder: no open boss-drop objective for that NPC")
+    return
+  end
   -- own switch (lootReminder): heard even when proximity alerts are off, but not with the addon's sound off
   if DQA.settings.sound then DQA.SoundManager:Play(true) end
   for _, a in ipairs(added) do
@@ -129,15 +135,19 @@ function LR:OnArea(area)
   if not f then return end
   -- pcall: a client that refuses the event (addon restrictions) must not break entering a dungeon;
   -- the target / mouseover / nameplate fallback still works
-  if area then pcall(f.RegisterEvent, f, "COMBAT_LOG_EVENT_UNFILTERED")
+  if area then
+    local ok, err = pcall(f.RegisterEvent, f, "COMBAT_LOG_EVENT_UNFILTERED")
+    self.cleuOk, self.cleuErr, self.cleuEvents, self.deaths = ok, not ok and tostring(err) or nil, 0, 0
+    DQA:Debug("Loot reminder: combat log " .. (ok and "registered" or ("refused: " .. tostring(err))))
   elseif f.UnregisterEvent then pcall(f.UnregisterEvent, f, "COMBAT_LOG_EVENT_UNFILTERED") end
 end
 
 function LR:OnCombatLog()
   if not CombatLogGetCurrentEventInfo then return end
+  self.cleuEvents = (self.cleuEvents or 0) + 1
   local ok, _, sub, _, _, _, _, _, destGUID, destName = pcall(CombatLogGetCurrentEventInfo)
   if not ok or DQA.Utils.Readable(sub) ~= "UNIT_DIED" then return end
-  self:OnDeath(destGUID, destName)
+  self:OnDeath(destGUID, destName, "combat log")
 end
 
 -- A unit seen dead (fallback when the combat log is not available).
@@ -145,7 +155,7 @@ function LR:CheckUnit(unit)
   if not unit or not DQA.DungeonChecklist.area or not DQA.settings.lootReminder then return end
   if not (UnitExists and UnitExists(unit) and UnitIsDead and UnitIsDead(unit)) then return end
   if UnitIsPlayer and UnitIsPlayer(unit) then return end
-  self:OnDeath(UnitGUID(unit), UnitName(unit))
+  self:OnDeath(UnitGUID(unit), UnitName(unit), unit)
 end
 
 function LR:OnTarget() self:CheckUnit("target") end
@@ -153,6 +163,49 @@ function LR:OnMouseover() self:CheckUnit("mouseover") end
 function LR:OnUnitHealth(_, unit)
   if type(unit) ~= "string" then return end
   if unit == "target" or unit == "mouseover" or unit:find("^nameplate%d+$") then self:CheckUnit(unit) end
+end
+
+-- /dqa loot: each stage of the chain, to find where a missing reminder got lost.
+function LR:Diagnose()
+  local DC, DB = DQA.DungeonChecklist, DQA.Database
+  local area = DC.area
+  if area then
+    DQA:Print("Dungeon: " .. DB:GetDungeonName(area))
+  else
+    local inside, kind = false, "?"
+    if IsInInstance then inside, kind = IsInInstance() end
+    local id = GetInstanceInfo and select(8, GetInstanceInfo())
+    DQA:Print("Dungeon: none (in instance: " .. tostring(inside) .. ", type " .. tostring(kind) ..
+      ", instance ID " .. tostring(id) .. ")")
+  end
+  DQA:Print("Option: " .. (DQA.settings.lootReminder and "on" or "off") .. ", addon sound " ..
+    (DQA.settings.sound and "on" or "off"))
+  if self.cleuOk == nil then DQA:Print("Combat log: not registered (not inside a recognised dungeon)")
+  elseif self.cleuOk then
+    DQA:Print("Combat log: registered, " .. (self.cleuEvents or 0) .. " events received, " ..
+      (self.deaths or 0) .. " deaths seen")
+  else DQA:Print("Combat log: refused (" .. tostring(self.cleuErr) .. "), " .. (self.deaths or 0) .. " deaths seen") end
+  if not area then return end
+  local any = false
+  for _, q in ipairs(DC:Collect(area).quests) do
+    for _, o in ipairs(q.objectives) do
+      if o.type == "item" or o.loot then
+        any = true
+        local what
+        if not o.loot then what = "no drop data matched (type " .. tostring(o.type) .. ")"
+        else
+          local total = o.loot[3] or #o.loot[2]
+          local ids = {}
+          for _, id in ipairs(o.loot[2]) do ids[#ids + 1] = DB:GetGiverName("npc", id) .. " (" .. id .. ")" end
+          what = (total > self.MAX_DROPPERS and ("trash, " .. total .. " droppers") or "boss") .. ": " ..
+            table.concat(ids, ", ")
+        end
+        DQA:Print("  " .. tostring(o.plain or "?") .. (o.done and " [done]" or "") .. " -> " .. what)
+      end
+    end
+  end
+  if not any then DQA:Print("  No item objectives in your quests for this dungeon.") end
+  DQA:Print("Active reminders: " .. #self.active)
 end
 
 function LR:OnInitialize()

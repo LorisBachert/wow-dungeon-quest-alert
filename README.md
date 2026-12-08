@@ -163,6 +163,7 @@ the window, right-click for the options) and Game Menu > Options > AddOns > Dung
 | `/dqa party [dungeon]` | Party tab: ask your party which quests of the dungeon they have |
 | `/dqa turnin <dungeon>` | Route to turn in a dungeon's finished quests (Route tab) |
 | `/dqa checklist` | Show the dungeon checklist in the tracker again (inside a dungeon) |
+| `/dqa loot` | Check the loot reminder: dungeon, option, combat log and which boss drops each quest item |
 | `/dqa hide <dungeon>` / `unhide <dungeon>` | Hide a dungeon (no alerts, not listed, not on routes), or show it again |
 | `/dqa on` / `off` | Enable or disable the addon |
 | `/dqa popup [on\|off]`, `/dqa sound [on\|off]`, `/dqa chat [on\|off]` | Toggle outputs |
