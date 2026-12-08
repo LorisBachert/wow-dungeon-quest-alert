@@ -92,16 +92,14 @@ function DC:LootFor(qid, text, itemObjectives)
   return nil
 end
 
-DC.DROPPER_NAMES = 2   -- names shown in a "drops from" line; the rest as "and N more"
+DC.BOSS_DROPPERS = 3   -- items with more droppers are trash drops: no hint, no loot reminder
 
--- "A, B and N more" for a loot table entry.
+-- The boss hint of a loot table entry: "Edwin VanCleef" (" +N" for other droppers); nil for trash drops.
 function DC:DropperText(entry)
-  local DB, names = DQA.Database, {}
-  for i = 1, math.min(#entry[2], self.DROPPER_NAMES) do names[#names + 1] = DB:GetGiverName("npc", entry[2][i]) end
-  if #names == 0 then return nil end
-  local text = table.concat(names, ", ")
-  local more = (entry[3] or #entry[2]) - #names
-  if more > 0 then text = text .. " and " .. more .. " more" end
+  local total = entry[3] or #entry[2]
+  if total > self.BOSS_DROPPERS or not entry[2][1] then return nil end
+  local text = DQA.Database:GetGiverName("npc", entry[2][1])
+  if total > 1 then text = text .. " +" .. (total - 1) end
   return text
 end
 

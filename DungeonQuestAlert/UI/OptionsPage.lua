@@ -188,8 +188,8 @@ function OP:Build(parent)
     end)
   Check(right, "Remind me to loot quest items", "lootReminder",
     "Inside a dungeon, when a boss dies that drops an item for one of your open quest objectives, play the " ..
-    "alert sound and show \"Loot <boss> - <item>\" at the top of the tracker. Bosses only: items that many " ..
-    "monsters drop just get a \"drops from\" line in the checklist.", nil, function(v)
+    "alert sound and show \"Loot <boss> - <item>\" at the top of the tracker. Bosses only, not items that " ..
+    "many monsters drop.", nil, function(v)
       S().lootReminder = v
       if not v then DQA.LootReminder:Clear() end
     end)

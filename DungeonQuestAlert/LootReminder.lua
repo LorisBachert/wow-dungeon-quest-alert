@@ -14,7 +14,7 @@ local _, ns = ...
 local DQA = ns
 local LR = DQA:RegisterModule("LootReminder", {})
 
-LR.MAX_DROPPERS = 3   -- items with more droppers are trash drops: "drops from" line only
+LR.MAX_DROPPERS = DQA.DungeonChecklist.BOSS_DROPPERS   -- more droppers = trash drop: no reminder
 LR.TIMEOUT = 120      -- seconds a reminder stays
 LR.NAMEPLATES = 40
 

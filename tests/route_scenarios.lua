@@ -1623,13 +1623,15 @@ do
   MOCK.objectives[166] = { { text = "Head of VanCleef: 0/1", type = "item", finished = false } }
   MOCK.itemNames[3637] = "Head of VanCleef"
   local _, lines = T:Lines()
-  check("L1 drops-from line under an open item objective", hasLine(lines, "drops from Edwin VanCleef"))
+  check("L1 boss name inline on the objective line, no extra line",
+    hasLine(lines, "Head of VanCleef: 0/1") and hasLine(lines, "Edwin VanCleef") and #lines == 2
+    and not hasLine(lines, "drops from"), table.concat(lines or {}, " | "))
   MOCK.itemNames = {}
   _, lines = T:Lines()
-  check("L2 uncached item name falls back to the English name", hasLine(lines, "drops from Edwin VanCleef"))
+  check("L2 uncached item name falls back to the English name", hasLine(lines, "Edwin VanCleef"))
   MOCK.objectives[166] = { { text = "Head of VanCleef: 1/1", type = "item", finished = true } }
   _, lines = T:Lines()
-  check("L3 finished objective: no drops-from line", not hasLine(lines, "drops from"))
+  check("L3 finished objective: no boss name", not hasLine(lines, "Edwin VanCleef"))
   MOCK.onQuest[166] = nil
   -- two items, matched by name; one with many droppers
   inject(990002, { n = "Two Items", ins = 1581, lt = { { 990100, { 639 }, 1 }, { 990101, { 642, 643, 644 }, 9 } } })
@@ -1643,8 +1645,8 @@ do
   check("L4 each objective matched to its own item by name", q ~= nil
     and q.objectives[1].loot and q.objectives[1].loot[1] == 990101
     and q.objectives[2].loot and q.objectives[2].loot[1] == 990100)
-  check("L5 many droppers: first two and N more", q ~= nil and q.objectives[1].droppers ~= nil
-    and q.objectives[1].droppers:find(" and 7 more", 1, true) ~= nil, q and tostring(q.objectives[1].droppers))
+  check("L5 trash drop (many droppers): no hint", q ~= nil and q.objectives[1].droppers == nil
+    and q.objectives[2].droppers ~= nil, q and tostring(q.objectives[1].droppers))
   -- one item objective whose text does not contain the name (other wording): matched directly
   inject(990003, { n = "One Item", ins = 1581, lt = { { 990100, { 639 }, 1 } } })
   MOCK.onQuest[990003] = true
@@ -1717,7 +1719,7 @@ do
     died("Creature-0-1-0-1-9002-0000B", "Rune Thief")
     check("M5 item with 4 droppers: no reminder", #LR.active == 0)
     _, lines = T:Lines()
-    check("M5b its drops-from line still shows", hasLine(lines, "drops from"))
+    check("M5b trash drop: no hint either", not hasLine(lines, "Rune Thief") and not hasLine(lines, "#9002"))
     died(BOSS, "Gem Keeper")
     open(1, 0)
     MOCK.Fire("QUEST_LOG_UPDATE")

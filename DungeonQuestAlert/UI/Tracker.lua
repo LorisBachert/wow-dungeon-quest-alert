@@ -78,10 +78,9 @@ function T:Lines()
       if not q.ready then
         lines[#lines + 1] = K.Paint("accepted", q.title)
         for _, o in ipairs(q.objectives) do
-          lines[#lines + 1] = "    " .. (o.done and (Route.CHECK .. " " .. K.Paint("completed", o.text)) or o.text)
-          if not o.done and o.droppers then
-            lines[#lines + 1] = "        " .. K.Paint("muted", "drops from " .. o.droppers)
-          end
+          -- an open boss-drop objective names the boss inline, muted: "Head of VanCleef: 0/1 · Edwin VanCleef"
+          local hint = (not o.done and o.droppers) and K.Paint("muted", K.DOT .. o.droppers) or ""
+          lines[#lines + 1] = "    " .. (o.done and (Route.CHECK .. " " .. K.Paint("completed", o.text)) or (o.text .. hint))
         end
       end
     end

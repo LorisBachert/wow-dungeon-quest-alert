@@ -38,11 +38,12 @@ have not accepted yet, it shows a popup and plays a sound. It works in any clien
   - inside a dungeon: the quests you carry for it with live objective progress ("<dungeon> - 1 of 3
     ready"; "All done - leave the dungeon to turn in" when everything is ready). Its **x** hides it until
     your next dungeon (or `/dqa checklist`); turn it off in the options. Click it to open the dungeon.
-    Under each quest item still missing it says who drops it ("drops from Edwin VanCleef").
+    A quest item that a boss drops names the boss in grey after the objective
+    ("Head of VanCleef: 0/1 · Edwin VanCleef").
   - **Loot reminder:** when a boss dies that drops an item for one of your open quest objectives, you
     hear the alert sound and "Loot <boss> - <item>" appears at the top of the tracker (and in the chat)
-    until the objective counts up, for at most 2 minutes. Items that many monsters drop only get the
-    "drops from" line. Turn it off in the options.
+    until the objective counts up, for at most 2 minutes. Items that many monsters drop get no hint and no
+    reminder. Turn it off in the options.
   - otherwise, while a route is active: the current step, where it is and how far ("<dungeon> - step
     3 of 9"). Click it to open the Route tab; right-click or shift-click it to show the current step
     on the world map; its **x** ends the route.
