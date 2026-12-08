@@ -242,3 +242,28 @@ end
 function MOCK.Reset()
   MOCK.chat, MOCK.sounds = {}, {}
 end
+
+-- Group and addon messages: MOCK.party = { "Sam", "Alex" } (party1..n), MOCK.sent = { { prefix, msg, channel } },
+-- MOCK.unitQuests = { Sam = { [qid] = true } } for C_QuestLog.IsUnitOnQuest
+MOCK.party, MOCK.sent, MOCK.unitQuests, MOCK.prefixes = {}, {}, {}, {}
+C_ChatInfo = {
+  RegisterAddonMessagePrefix = function(p) MOCK.prefixes[p] = true; return true end,
+  SendAddonMessage = function(prefix, msg, channel)
+    table.insert(MOCK.sent, { prefix = prefix, msg = msg, channel = channel })
+    return true
+  end,
+}
+function IsInGroup() return #MOCK.party > 0 end
+function IsInRaid() return false end
+function GetNumGroupMembers() return #MOCK.party > 0 and (#MOCK.party + 1) or 0 end
+local baseUnitName = UnitName
+function UnitName(u)
+  local i = type(u) == "string" and tonumber(u:match("^party(%d)$"))
+  if i then return MOCK.party[i] end
+  if u == "player" then return "Me" end
+  return baseUnitName(u)
+end
+C_QuestLog.IsUnitOnQuest = function(unit, qid)
+  local name = UnitName(unit)
+  return name and MOCK.unitQuests[name] and MOCK.unitQuests[name][qid] == true or false
+end

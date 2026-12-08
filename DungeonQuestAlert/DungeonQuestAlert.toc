@@ -27,5 +27,6 @@ NPCScanner.lua
 Overview.lua
 RouteUI.lua
 DungeonChecklist.lua
+PartyCheck.lua
 Config.lua
 MinimapButton.lua

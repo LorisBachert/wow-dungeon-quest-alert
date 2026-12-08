@@ -1559,5 +1559,112 @@ do
   QT:Changed()
 end
 
+-- Party check: protocol, request / reply, partial info without the addon -----------------------------
+do
+  local PC, QT = DQA.PartyCheck, DQA.QuestTracker
+  check("Y0 party check module loaded", PC ~= nil)
+  if PC then
+    local savePlayer = MOCK.player
+    MOCK.player = { faction = "Alliance", classID = 1, level = 20, mapID = 1436, x = 0.55, y = 0.45 }
+    MOCK.onQuest, MOCK.questComplete, MOCK.completed = { [166] = true }, {}, { [155] = true }
+    QT:Changed()
+    local function fire(msg, sender) PC:OnAddonMessage("CHAT_MSG_ADDON", "DQAP", msg, "PARTY", sender) end
+
+    -- Y1 encode / decode
+    local msgs = PC:EncodeReply(1581, "n1", 20)
+    local d = PC:Decode(msgs[1])
+    check("Y1 reply round trip", #msgs == 1 and d and d.kind == "S" and d.area == 1581 and d.nonce == "n1"
+      and d.part == 1 and d.parts == 1 and d.level == 20 and d.codes[166] == "Q", msgs[1])
+    local r = PC:Decode("1|R|1581|abc")
+    check("Y1b request decodes", r and r.kind == "R" and r.area == 1581 and r.nonce == "abc")
+
+    -- Y8 not in a group
+    MOCK.party, MOCK.sent = {}, {}
+    local ok, err = PC:Request(1581)
+    check("Y8 not in a group: no request", ok == false and err == "not in a group" and #MOCK.sent == 0)
+
+    -- Y2 request
+    MOCK.party = { "Sam", "Alex" }
+    ok = PC:Request(1581)
+    local res = PC.results[1581]
+    local sent = MOCK.sent[1]
+    check("Y2 request sent to the party", ok and sent and sent.prefix == "DQAP" and sent.channel == "PARTY"
+      and sent.msg == "1|R|1581|" .. res.nonce and res.pending == true, sent and sent.msg)
+
+    -- Y4 reply merged; Y7 realm suffix
+    fire("1|S|1581|" .. res.nonce .. "|1/1|18|166A,214Q", "Sam-SomeRealm")
+    local sam = res.players.Sam
+    check("Y4/Y7 reply from Sam-Realm merged", sam and sam.addon == true and sam.level == 18 and sam.codes[166] == "A"
+      and sam.codes[214] == "Q")
+
+    -- Y5 malformed messages ignored
+    local bad = { "1|S|1581", "2|S|1581|" .. res.nonce .. "|1/1|18|166C", "1|S|1581|" .. res.nonce .. "|1/1|18|999999C",
+      "1|S|1581|" .. res.nonce .. "|1/1|18|166Z", "1|S|1581|" .. res.nonce .. "|x/y|18|166C",
+      "1|S|717|" .. res.nonce .. "|1/1|18|166C", string.rep("9", 400), "", "1|R" }
+    local allOk = true
+    for _, m in ipairs(bad) do if not pcall(fire, m, "Alex") then allOk = false end end
+    local alex = res.players.Alex
+    check("Y5 malformed messages ignored without error", allOk and alex and alex.addon == false and next(alex.codes) == nil)
+
+    -- Y6 non-member and stale nonce
+    fire("1|S|1581|" .. res.nonce .. "|1/1|18|166C", "Stranger")
+    fire("1|S|1581|oldnonce|1/1|18|166C", "Alex")
+    check("Y6 non-member and stale nonce ignored", res.players.Stranger == nil and alex.addon == false)
+
+    -- Y9 timeout: Alex has no addon -> partial info for quests in your log
+    MOCK.unitQuests = { Alex = { [166] = true } }
+    PC:Finish(1581, res.nonce)
+    check("Y9 no addon: partial info from the game", res.pending == false and alex.addon == false
+      and alex.codes[166] == "q" and alex.codes[214] == nil)
+    MOCK.onQuest[214] = true
+    PC:Finish(1581, res.nonce)
+    check("Y9b quest in your log the member lacks -> not in their log", alex.codes[214] == "n")
+    MOCK.onQuest[214] = nil
+
+    -- Y11 hints
+    local hints = table.concat(PC:Hints(1581), " / ")
+    check("Y11 share hint", hints:find("Sam can pick up", 1, true) ~= nil and hints:find("share it", 1, true) ~= nil, hints)
+
+    -- Y10 responder side
+    MOCK.sent = {}
+    fire("1|R|1581|zz", "Sam")
+    local reply = MOCK.sent[1]
+    local rd = reply and PC:Decode(reply.msg)
+    check("Y10 request from a member is answered", rd and rd.kind == "S" and rd.nonce == "zz" and rd.codes[166] == "Q")
+    fire("1|R|1581|zz2", "Sam")
+    check("Y10b second request within 2 s is ignored", #MOCK.sent == 1)
+    fire("1|R|1581|zz3", "Stranger")
+    check("Y10c request from a non-member is ignored", #MOCK.sent == 1)
+
+    -- Y3 chunking: a dungeon with 60 quests
+    local saveQ = {}
+    for i = 1, 60 do
+      local qid = 900000 + i * 37
+      saveQ[#saveQ + 1] = qid
+      DQA.Data.quests[qid] = { n = "Fake " .. i, d = 4242, f = "A" }
+    end
+    DQA.Database.byDungeon[4242] = saveQ
+    QT:Changed()
+    local parts = PC:EncodeReply(4242, "abcdef", 60)
+    local fits, merged = true, {}
+    for _, m in ipairs(parts) do
+      if #m > 250 then fits = false end
+      local dd = PC:Decode(m)
+      if dd then for q, c in pairs(dd.codes) do merged[q] = c end end
+    end
+    local count = 0
+    for _ in pairs(merged) do count = count + 1 end
+    check("Y3 long replies are split into parts of at most 250 bytes", #parts > 1 and fits and count == 60,
+      #parts .. " parts, " .. count .. " quests")
+    for _, qid in ipairs(saveQ) do DQA.Data.quests[qid] = nil end
+    DQA.Database.byDungeon[4242] = nil
+
+    MOCK.party, MOCK.sent, MOCK.unitQuests = {}, {}, {}
+    MOCK.player = savePlayer
+    MOCK.onQuest, MOCK.questComplete, MOCK.completed = {}, {}, {}
+    QT:Changed()
+  end
+end
+
 print(string.format("\nroute: %d passed, %d failed", results.pass, results.fail))
 return results.fail
