@@ -128,11 +128,13 @@ end
 --   Popup                                [ ] Alert for quests already accepted
 --   Popup duration:  [8 seconds]         Advanced
 --   Alert sound:     [Raid Warning]      [ ] Debug mode
---   [Test Alert] [Reset popup position]
+--   [Test Alert] [Reset popup position]  Route
+--                                        [x] Auto-pin next step
+--                                        [x] Use TomTom arrow (disabled without TomTom)
 --                                        [Dungeon Overview] [Close]
 ------------------------------------------------------------------------
 
-local WIN_W, WIN_H = 600, 400
+local WIN_W, WIN_H = 600, 460
 local COL_W = 262
 Config.checkButtons, Config.cycleButtons = {}, {}
 local checks, cycles = {}, {}
@@ -164,8 +166,10 @@ local function Check(col, label, key, tip, get, set)
   end, label, tip)
   cb:SetPoint("TOPLEFT", col.x - 2, col.y)
   Config.checkButtons[key] = cb
-  table.insert(checks, { button = cb, key = key, get = get })
+  local entry = { button = cb, key = key, get = get, tip = tip }
+  table.insert(checks, entry)
   col.y = col.y - 24
+  return entry
 end
 
 -- "Label:" + value button. Left-click: next value, right-click: previous value.
@@ -255,6 +259,23 @@ function Config:CreateWindow()
   Section(right, "Advanced")
   Check(right, "Debug mode", "debug", "Print diagnostic messages to the chat window.")
 
+  Section(right, "Route")
+  Check(right, "Auto-pin next step", "routeAutoPin",
+    "Whenever the current route step changes, move the map pin to it (if it has a position).")
+  local tomtom = Check(right, "Use TomTom arrow", "routeTomTom",
+    "Put a TomTom waypoint on the current route step. Needs the TomTom addon.", nil, function(v)
+      DQA.settings.routeTomTom = v
+      local RouteUI = DQA.RouteUI
+      if not v then
+        DQA.Utils.TomTom.Clear()
+      elseif RouteUI and RouteUI.route then
+        local i = DQA.Planner:CurrentIndex(RouteUI.route)
+        RouteUI:Navigate(i and RouteUI.route.steps[i])
+      end
+    end)
+  tomtom.enabled = function() return DQA.Utils.TomTom.Available() end
+  tomtom.disabledTip = "TomTom is not loaded. Install and enable the TomTom addon to use its arrow."
+
   local close = K.Button(f, "Close", 90, 24, function() f:Hide() end, "Close", "Close the options window.")
   close:SetPoint("BOTTOMRIGHT", -16, 14)
   -- The options window is DIALOG strata: close it so the Overview is not hidden behind it.
@@ -274,6 +295,12 @@ function Config:Refresh()
     local v
     if c.get then v = c.get() else v = s[c.key] end
     c.button:SetChecked(v and true or false)
+    if c.enabled then
+      local on = c.enabled() and true or false
+      c.button:SetEnabled(on)
+      c.button.tooltipText = on and c.tip or c.disabledTip
+      if c.button.Text then c.button.Text:SetFontObject(on and "GameFontHighlight" or "GameFontDisable") end
+    end
   end
   for _, c in ipairs(cycles) do c.button:SetText(c.getText()) end
 end

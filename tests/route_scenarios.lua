@@ -1244,5 +1244,34 @@ do
   DQA.QuestTracker:Changed()
 end
 
+-- Options: Route section with the TomTom checkbox -------------------------------------------------
+do
+  local C, S, U = DQA.Config, DQA.settings, DQA.Utils
+  local win = C:CreateWindow()
+  win:Show()
+  local cb = C.checkButtons.routeTomTom
+  check("O1 options have the TomTom and auto-pin checkboxes", cb ~= nil and C.checkButtons.routeAutoPin ~= nil)
+  if cb then
+    TomTom = nil
+    C:Refresh()
+    check("O2 TomTom checkbox disabled without TomTom", not cb:IsEnabled()
+      and tostring(cb.tooltipText):find("TomTom is not loaded", 1, true) ~= nil, tostring(cb.tooltipText))
+    local removes = {}
+    TomTom = { AddWaypoint = function() return { id = 1 } end,
+      RemoveWaypoint = function(_, uid) table.insert(removes, uid) end }
+    C:Refresh()
+    check("O2b TomTom checkbox enabled with TomTom", cb:IsEnabled())
+    U.TomTom.Set({ mapID = 1436, mapX = 0.5, mapY = 0.5 }, "x")
+    local uid = U.TomTom.uid
+    cb:SetChecked(false); cb._scripts.OnClick(cb)
+    check("O3 unchecking clears our TomTom waypoint", S.routeTomTom == false and uid and removes[1] == uid
+      and U.TomTom.uid == nil)
+    cb:SetChecked(true); cb._scripts.OnClick(cb)
+    check("O4 checking saves the setting", S.routeTomTom == true)
+  end
+  TomTom = nil
+  win:Hide()
+end
+
 print(string.format("\nroute: %d passed, %d failed", results.pass, results.fail))
 return results.fail

@@ -37,6 +37,12 @@ have not accepted yet, it shows a popup and plays a sound. It works in any clien
     view. The order only changes when you press **Recalculate**.
   - **Auto-pin next step** (on by default) moves the map pin to the current step whenever it
     changes. **Pin current step** and the pin button on every step place it by hand.
+  - **Mini tracker:** the **-** button in the title bar shrinks the route to a small, movable tracker
+    that shows only the current step and "Step X of N". Click it to expand the full route again; its
+    **x** ends the route. `/dqa route` reopens the view you used last.
+  - **TomTom** (optional): if the TomTom addon is loaded, the TomTom arrow points to the current
+    step and moves on with every step. Only the addon's own waypoint is changed or removed; it is
+    cleared when the route is closed. Turn it off with "Use TomTom arrow" in the options.
   - Quests that are too high-level, have no known position or are unreachable are listed under
     **Notes** at the bottom (collapsed; click to show).
   - Flight paths: the addon learns which flight paths you know when you open a flight master. Until
@@ -117,10 +123,11 @@ The options window ("Dungeon Quests - Options") is grouped:
   Hide quests missing prerequisites · Hide quests above my level · Alert for quests already accepted
 - **Popup:** Popup duration · Alert sound · Test Alert · Reset popup position
 - **Advanced:** Debug mode
+- **Route:** Auto-pin next step · Use TomTom arrow (greyed out when TomTom is not loaded)
 
 Value buttons (radius, interval, ...): left-click for the next value, right-click for the previous
 one. Every option has a tooltip. The route window's "Include quests for other dungeons on the way"
-and "Auto-pin next step" checkboxes are saved too.
+checkbox and the mini tracker's position are saved too.
 
 All settings are saved (`DungeonQuestAlertDB`, account-wide). Ignored quests and dialog
 observations are saved per character (`DungeonQuestAlertCharDB`).
