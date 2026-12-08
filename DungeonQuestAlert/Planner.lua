@@ -318,6 +318,8 @@ function Planner:Plan(area, opts)
   local cctx = {
     quests = quests, steps = steps, faction = ctx.faction,
     level = ctx.level or QT.level or 0, classID = ctx.classID or QT.classID,
+    raceID = ctx.raceID or QT.raceID,
+    hasSkill = ctx.hasSkill or function(sk) return QT:HasSkill(sk) end,
     isDone = ctx.isDone or function(q) return QT:IsCompleted(q) end,
     isActive = ctx.isActive or function(q) return QT:IsOnQuest(q) end,
     isReady = ctx.isReady or function(q) return QT:IsReadyForTurnIn(q) end,

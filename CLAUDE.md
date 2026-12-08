@@ -29,7 +29,7 @@ World of Warcraft addon for the **WoW: Forever** client. It alerts the player (p
 | `Travel.lua` | Travel graph, flight-path learning, hearthstone context |
 | `Chains.lua` | `Chains:Expand(area, ctx)`: quest-chain expansion (pure, everything via `ctx`) |
 | `Planner.lua` | `Planner:Plan(area, opts)`: route building, ordering and progress tracking |
-| `QuestTracker.lua` | Quest status (`GetStatus`: AVAILABLE/ACCEPTED/COMPLETED/PREREQ/LEVEL/FACTION/CLASS/EXCLUSIVE…), `GetDungeonSummary(area).inRange`, `OnChange` listeners |
+| `QuestTracker.lua` | Quest status (`GetStatus`: AVAILABLE/ACCEPTED/COMPLETED/PREREQ/LEVEL/FACTION/CLASS/RACE/PROFESSION/EXCLUSIVE…; `IsUnavailable(st)` = faction/class/race/profession), `GetDungeonSummary(area).inRange`, `OnChange` listeners |
 | `NPCScanner.lua` | Periodic `Tick` (proximity alerts and route progress), `GetPlayerWorldPosition()` |
 | `AlertManager.lua`, `SoundManager.lua` | Popup and sound |
 | `Route.lua` | Route controller without frames (3.0.0): `Route.route`, `Open(area, turnIn, show)` (show = also open the Route tab; player actions pass it, the automatic turn-in does not), `Replan`, `Recalculate`, `End`, `Refresh`, `Navigate` (auto-pin + TomTom), `PinCurrent`, `ShowCurrentOnMap`, `RestorePin` (after "Show on map", auto-pin only), `Save` / `OnLogin` / `TryRestore` (persistence, see UI rules), `OnChange(fn(route, current, changed))`, `Title` / `DungeonNames` / `ShortName`, `ProgressText`, `RemainingSeconds`, `StepIcon`; 3.1.0: `Skip(qid, skipped)` / `IsSkipped` (`Route.skip`), `AddDungeon` / `RemoveDungeon` / `AddBlocked(area)` / `Includes(area)` (`Route.with`, at most `MAX_WITH` = 4) |
@@ -64,6 +64,8 @@ Modules use `DQA:RegisterModule("Name", {})` with `OnInitialize` (runs after all
   | `l` / `m` | level / min level |
   | `f` | `"A"`/`"H"`/`"N"` |
   | `c` | class mask |
+  | `r` | race mask, classic races bits 1-8; only set when it leaves out races of a faction (e.g. 1049 Compendium of the Fallen: no Undead). Unknown race IDs are never filtered |
+  | `sk` | required profession skill line (164 = Blacksmithing); checked via `GetSkillLineInfo` names vs `GetSpellInfo(QT.SKILL_SPELL[sk])`, not filtered while skills can't be read; refreshed on `SKILL_LINES_CHANGED` |
   | `g` / `o` | giver NPCs / objects |
   | `gi` / `gio` | NPCs / objects that drop the quest-starting item |
   | `it` | starting item ID |
@@ -132,7 +134,7 @@ Rules:
   | Arrival radius | 60 yd |
 
 - **Hearthstone:** used at most once, only as the first leg, only if off cooldown **and** a Hearthstone (item 6948) is in the bags.
-- **Factions:** only the player's faction's quests, flights and transports, plus neutral ones. A quest whose chain is unavailable to the player is blocked with "not available for your faction or class".
+- **Factions:** only the player's faction's quests, flights and transports, plus neutral ones. A quest whose chain is unavailable to the player is blocked with "not available for your faction, class, race or profession" (`Chains` filters `f`, `c`, `r`, `sk`; `ctx.raceID`, `ctx.hasSkill`).
 - **Flight paths:**
   - Learned on `TAXIMAP_OPENED`. Uses the legacy `NumTaxiNodes`/`TaxiNodeGetType`/`TaxiNodeName` (matched against `TravelData.flights[*].n`), merged with `C_TaxiMap.GetAllTaxiNodes(continentMap)`.
   - A continent's known set is replaced only after a successful, non-empty match.
@@ -165,10 +167,11 @@ Rules:
     - the Valanaar transports, which are `off = true` because their position is unsourced.
   - Uncertain coordinates are tagged `-- verify`.
   - Krol'dok Stronghold, Forever's new dungeon, is **not** in the quest data.
+  - Tier 0.5 (Dungeon Set 2) chain: Wowhead's Forever database lists Forever-only quest IDs next to the classic ones for each class step (e.g. Just Compensation 84163-84178, 97412, 97448; An Earnest Proposition 84147-...; Anthion's Parting Words 84179-84194, 97413, 97449). The data only knows the classic IDs, so a character who did the Forever versions may see In Search of Anthion / Bodley's Unfortunate Fate and their dungeon quests as "Prerequisites Missing". Unverified in-game (checked 2026-12-08).
 
 ## Tests
 
-- `python -I tests/run_tests.py`: syntax and Lua 5.1 check, then `tests/scenarios.lua` (108 checks) and `tests/route_scenarios.lua` (408 checks).
+- `python -I tests/run_tests.py`: syntax and Lua 5.1 check, then `tests/scenarios.lua` (115 checks) and `tests/route_scenarios.lua` (414 checks).
   - The Lua 5.1 check also scans `--[[ ]]` block comments line by line: don't put `~` in them.
   - Uses the `lupa` package and the mocked WoW API in `tests/wow_mock.lua` (global `MOCK`). The mock's `Hide()` fires `OnHide` like the client; tests mock `TomTom` as a global and reset it to `nil`.
   - Mocked maps:

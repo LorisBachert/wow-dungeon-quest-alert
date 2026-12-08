@@ -78,7 +78,8 @@ D.zones = {
 }
 
 -- quest id -> { n = enUS name, d = dungeon areaID, l = level, m = min level,
---   f = "A"/"H"/"N", c = class mask, g = { giver NPC ids }, o = { giver object ids },
+--   f = "A"/"H"/"N", c = class mask, r = race mask (only when it leaves out races of a faction),
+--   sk = required profession skill line, g = { giver NPC ids }, o = { giver object ids },
 --   p = { prerequisite quest ids, any one required }, x = { mutually exclusive quest ids } }
 D.quests = {
   [17] = { n = "Uldaman Reagent Run", d = 1337, l = 42, m = 38, f = "A", g = { 1470 }, p = { 2500 } },
@@ -101,7 +102,7 @@ D.quests = {
   [1013] = { n = "The Book of Ur", d = 209, l = 26, m = 16, f = "H", g = { 2934 } },
   [1014] = { n = "Arugal Must Die", d = 209, l = 27, m = 18, f = "H", g = { 1938 } },
   [1048] = { n = "Into The Scarlet Monastery", d = 796, l = 42, m = 33, f = "H", g = { 2425 } },
-  [1049] = { n = "Compendium of the Fallen", d = 796, l = 38, m = 28, f = "H", g = { 3978 } },
+  [1049] = { n = "Compendium of the Fallen", d = 796, l = 38, m = 28, f = "H", r = 162, g = { 3978 } },
   [1050] = { n = "Mythology of the Titans", d = 796, l = 38, m = 28, f = "A", g = { 3979 } },
   [1053] = { n = "In the Name of the Light", d = 796, l = 40, m = 34, f = "A", g = { 3980 }, p = { 1052 } },
   [1098] = { n = "Deathstalkers in Shadowfang", d = 209, l = 25, m = 18, f = "H", g = { 1952 } },
@@ -199,7 +200,7 @@ D.quests = {
   [5081] = { n = "Maxwell's Mission", d = 1583, l = 60, m = 55, f = "A", g = { 9560 }, p = { 5002 } },
   [5102] = { n = "General Drakkisath's Demise", d = 1583, l = 60, m = 55, f = "A", g = { 9560 }, p = { 5089 } },
   [5125] = { n = "Aurius' Reckoning", d = 2017, l = 60, m = 55, f = "N", g = { 10917 } },
-  [5127] = { n = "The Demon Forge", d = 1583, l = 60, m = 55, f = "N", g = { 10918 }, p = { 5126 } },
+  [5127] = { n = "The Demon Forge", d = 1583, l = 60, m = 55, f = "N", sk = 164, g = { 10918 }, p = { 5126 } },
   [5212] = { n = "The Flesh Does Not Lie", d = 2017, l = 60, m = 55, f = "N", g = { 11035 } },
   [5213] = { n = "The Active Agent", d = 2017, l = 60, m = 55, f = "N", g = { 11035 }, p = { 5212 } },
   [5214] = { n = "The Great Fras Siabi", d = 2017, l = 60, m = 55, f = "N", g = { 11033 } },
@@ -207,9 +208,9 @@ D.quests = {
   [5251] = { n = "The Archivist", d = 2017, l = 60, m = 55, f = "N", g = { 11039 } },
   [5263] = { n = "Above and Beyond", d = 2017, l = 60, m = 55, f = "N", g = { 11039 }, p = { 5262 } },
   [5282] = { n = "The Restless Souls", d = 2017, l = 60, m = 55, f = "N", g = { 11140 }, p = { 5281 } },
-  [5305] = { n = "Sweet Serenity", d = 2017, l = 60, m = 50, f = "N", g = { 11191 } },
-  [5306] = { n = "Snakestone of the Shadow Huntress", d = 1583, l = 60, m = 50, f = "N", g = { 11192 } },
-  [5307] = { n = "Corruption", d = 2017, l = 60, m = 50, f = "N", g = { 11193 } },
+  [5305] = { n = "Sweet Serenity", d = 2017, l = 60, m = 50, f = "N", sk = 164, g = { 11191 } },
+  [5306] = { n = "Snakestone of the Shadow Huntress", d = 1583, l = 60, m = 50, f = "N", sk = 164, g = { 11192 } },
+  [5307] = { n = "Corruption", d = 2017, l = 60, m = 50, f = "N", sk = 164, g = { 11193 } },
   [5341] = { n = "Barov Family Fortune", d = 2057, l = 60, m = 52, f = "H", g = { 11022 } },
   [5343] = { n = "Barov Family Fortune", d = 2057, l = 60, m = 52, f = "A", g = { 11023 } },
   [5382] = { n = "Doctor Theolen Krastinov, the Butcher", d = 2057, l = 60, m = 55, f = "N", g = { 11216 } },

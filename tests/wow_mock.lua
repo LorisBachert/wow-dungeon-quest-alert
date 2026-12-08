@@ -132,6 +132,12 @@ Settings = nil
 -- Units
 function UnitFactionGroup() return MOCK.player.faction end
 function UnitClass() return "Warrior", "WARRIOR", MOCK.player.classID end
+function UnitRace() return "Human", "Human", MOCK.player.raceID or 1 end
+-- MOCK.skills = { "Blacksmithing", ... } (skill line names); nil = skills not loaded yet
+function GetNumSkillLines() return MOCK.skills and #MOCK.skills or 0 end
+function GetSkillLineInfo(i) return MOCK.skills and MOCK.skills[i], false end
+local SPELL_NAMES = { [2018] = "Blacksmithing", [2259] = "Alchemy" }
+function GetSpellInfo(id) return SPELL_NAMES[id] end
 function UnitLevel() return MOCK.player.level end
 function UnitAffectingCombat() return MOCK.combat end
 function UnitExists(u) return MOCK.units[u] ~= nil end

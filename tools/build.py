@@ -7,7 +7,7 @@ from collections import Counter, defaultdict
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from classify import classify, lst
 from curation import CURATED, EXCLUDE, ZONE_MAPS, UNIT_DUNGEON
-from chains import collect_steps, quest_faction, effective_faction_fn
+from chains import collect_steps, quest_faction, effective_faction_fn, race_mask
 
 DUNGEON_AREA = {
     "Ragefire Chasm": 2437, "Wailing Caverns": 718, "The Deadmines": 1581, "Shadowfang Keep": 209,
@@ -75,7 +75,8 @@ def main():
             changed.append((qid, QN[qid]['T'], quest_faction(q, U), fac))
         quests[qid] = dict(
             name=QN[qid]['T'], dungeon=DUNGEON_AREA[dn], lvl=q.get('lvl'), min=q.get('min'),
-            fac=fac, cls=q.get('class') or 0, g=givers, o=gobjs,
+            fac=fac, cls=q.get('class') or 0, race=race_mask(q.get('race')), skill=q.get('skill'),
+            g=givers, o=gobjs,
             pre=lst(q.get('pre')), close=lst(q.get('close')))
 
     steps = collect_steps(d, {qid: DUNGEON_AREA[dn] for qid, dn in chosen.items()},
@@ -131,7 +132,8 @@ def main():
     L.append('}')
     L.append('')
     L.append('-- quest id -> { n = enUS name, d = dungeon areaID, l = level, m = min level,')
-    L.append('--   f = "A"/"H"/"N", c = class mask, g = { giver NPC ids }, o = { giver object ids },')
+    L.append('--   f = "A"/"H"/"N", c = class mask, r = race mask (only when it leaves out races of a faction),')
+    L.append('--   sk = required profession skill line, g = { giver NPC ids }, o = { giver object ids },')
     L.append('--   p = { prerequisite quest ids, any one required }, x = { mutually exclusive quest ids } }')
     L.append('D.quests = {')
     for qid in sorted(quests):
@@ -141,6 +143,8 @@ def main():
         if q['min']: parts.append('m = %d' % q['min'])
         parts.append('f = "%s"' % q['fac'])
         if q['cls']: parts.append('c = %d' % q['cls'])
+        if q['race']: parts.append('r = %d' % q['race'])
+        if q['skill']: parts.append('sk = %d' % q['skill'])
         if q['g']: parts.append('g = { %s }' % ', '.join(map(str, q['g'])))
         if q['o']: parts.append('o = { %s }' % ', '.join(map(str, q['o'])))
         if q['pre']: parts.append('p = { %s }' % ', '.join(map(str, q['pre'])))
@@ -174,6 +178,7 @@ def main():
     C.append('local D = ns.Data')
     C.append('')
     C.append('-- quest id -> { n = enUS name, l = level, m = min level, f = "A"/"H"/"N", c = class mask,')
+    C.append('--   r = race mask (only when it leaves out races of a faction), sk = required profession skill line,')
     C.append('--   g = { giver NPCs }, o = { giver objects }, gi/gio = { NPCs / objects that drop the starting item },')
     C.append('--   e = { end NPCs }, eo = { end objects }, p = { prerequisites, any one }, x = { exclusive quests },')
     C.append('--   t = { objective NPCs (item objectives resolved to droppers) }, to = { objective objects },')
@@ -190,6 +195,8 @@ def main():
             if key in st: parts.append('%s = %d' % (key, st[key]))
         parts.append('f = "%s"' % st['f'])
         if 'c' in st: parts.append('c = %d' % st['c'])
+        if 'r' in st: parts.append('r = %d' % st['r'])
+        if 'sk' in st: parts.append('sk = %d' % st['sk'])
         for key in ('g', 'o', 'gi', 'gio', 'e', 'eo', 'p', 'x', 't', 'to'):
             if key in st: parts.append('%s = %s' % (key, ids(st[key])))
         if 'it' in st: parts.append('it = %d' % st['it'])

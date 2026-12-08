@@ -24,6 +24,18 @@ def faction(race):
     return 'N'
 
 
+def race_mask(race):
+    """The race mask (classic races, bits 1-8) when it leaves out a race of a faction it allows, else None.
+
+    Faction-wide masks (77, 178, 255) are already covered by the faction field."""
+    r = (race or 0) & 255
+    if not r:
+        return None
+    if (r & ALLIANCE) not in (0, ALLIANCE) or (r & HORDE) not in (0, HORDE):
+        return r
+    return None
+
+
 def quest_faction(q, U):
     """Race mask first; without one, the givers' faction (as pfQuest does)."""
     fac = faction(q.get('race'))
@@ -136,6 +148,8 @@ def collect_steps(d, dungeon_qids, unit_dungeon=None, warnings=None):
         if q.get('min'): s['m'] = q['min']
         s['f'] = eff(qid)
         if q.get('class'): s['c'] = q['class']
+        if race_mask(q.get('race')): s['r'] = race_mask(q.get('race'))
+        if q.get('skill'): s['sk'] = q['skill']
         if lst(start.get('U')): s['g'] = lst(start.get('U'))
         if lst(start.get('O')): s['o'] = lst(start.get('O'))
         gi, gio = [], []

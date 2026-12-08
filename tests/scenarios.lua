@@ -160,7 +160,26 @@ MOCK.player.faction = "Horde"; DQA.QuestTracker:RefreshPlayer()
 fresh(); far(); MOCK.Tick(); nearGryan(); MOCK.Tick()
 check("10 Horde character gets no Alliance alerts", alerts() == 0)
 check("10 status is faction", DQA.QuestTracker:GetStatus(166) == "FACTION")
+-- race mask: Compendium of the Fallen (1049) is Horde without Undead
+MOCK.player.raceID = 5; DQA.QuestTracker:RefreshPlayer(); DQA.QuestTracker:Changed()
+check("10 Undead: Compendium of the Fallen is race-filtered", DQA.QuestTracker:GetStatus(1049) == "RACE")
+local listed = false
+for _, q in ipairs(DQA.QuestTracker:GetDungeonSummary(796).quests) do listed = listed or q == 1049 end
+check("10 race-filtered quests are not counted", not listed)
+MOCK.player.raceID = 2; DQA.QuestTracker:RefreshPlayer(); DQA.QuestTracker:Changed()
+check("10 Orc: Compendium of the Fallen is not race-filtered", DQA.QuestTracker:GetStatus(1049) ~= "RACE")
+MOCK.player.raceID = nil
 MOCK.player.faction = "Alliance"; DQA.QuestTracker:RefreshPlayer()
+-- profession: Sweet Serenity (5305) needs Blacksmithing
+MOCK.player.level = 60
+MOCK.skills = { "Alchemy" }; DQA.QuestTracker:RefreshPlayer(); DQA.QuestTracker:Changed()
+check("10 no Blacksmithing: profession-filtered", DQA.QuestTracker:GetStatus(5305) == "PROFESSION")
+check("10 unavailable helper covers profession", DQA.QuestTracker:IsUnavailable("PROFESSION"))
+MOCK.skills = { "Alchemy", "Blacksmithing" }; DQA.QuestTracker:OnSkillsChanged()
+check("10 Blacksmith: available", DQA.QuestTracker:GetStatus(5305) == "AVAILABLE")
+MOCK.skills = nil; DQA.QuestTracker:OnSkillsChanged()
+check("10 skills not loaded: not filtered", DQA.QuestTracker:GetStatus(5305) ~= "PROFESSION")
+MOCK.player.level = 20; DQA.QuestTracker:RefreshPlayer(); DQA.QuestTracker:Changed()
 
 -- 11. Target by NPC ID with a non-English name ----------------------------------
 fresh(); far()

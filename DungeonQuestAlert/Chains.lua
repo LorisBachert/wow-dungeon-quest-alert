@@ -5,7 +5,7 @@
 
   Chains:Expand(area, ctx) -> { plans = {StepPlan}, blocked = { {qid, reason} }, runs = { {qid, dungeon} } }
   ctx = { quests, steps, level, faction = "A"|"H", classID, isDone(qid), isActive(qid), isReady(qid),
-          distanceTo(qid) -> yards [, dungeonName(area), isSkipped(qid)] }
+          distanceTo(qid) -> yards [, dungeonName(area), isSkipped(qid), raceID, hasSkill(skillLine)] }
   isSkipped: quests the player skipped on this route (Route:Skip). A skipped quest is blocked with "skipped",
   everything that needs it with "needs <quest> (skipped)"; an "any one of" prerequisite takes another branch.
 ]]
@@ -23,12 +23,17 @@ local function Name(ctx, qid)
   return (r and r.n) or ("Quest " .. tostring(qid))
 end
 
--- Faction / class mismatch: the quest does not exist for this character.
+-- Faction / class / race mismatch or a missing profession: the quest does not exist for this character.
 local function Filtered(ctx, rec)
   if rec.f and rec.f ~= "N" and rec.f ~= ctx.faction then return true end
   if rec.c and rec.c > 0 and ctx.classID and bit and bit.band(rec.c, bit.lshift(1, ctx.classID - 1)) == 0 then
     return true
   end
+  local id = ctx.raceID
+  if rec.r and rec.r > 0 and id and id >= 1 and id <= 8 and bit and bit.band(rec.r, bit.lshift(1, id - 1)) == 0 then
+    return true
+  end
+  if rec.sk and ctx.hasSkill and not ctx.hasSkill(rec.sk) then return true end
   return false
 end
 
@@ -114,8 +119,9 @@ local function Resolve(ctx, qid, chosen, visiting)
           if reason == "skipped" then reason = "needs " .. Name(ctx, firstFail.skipQ) .. " (skipped)" end
           return { fail = reason, failed = failed, skipQ = firstFail.skipQ }
         end
-        -- prerequisites exist but none survives the faction/class filter: say so instead of dropping silently
-        return { fail = "not available for your faction or class", failed = { qid } }
+        -- prerequisites exist but none survives the faction/class/race/profession filter: say so instead of
+        -- dropping silently
+        return { fail = "not available for your faction, class, race or profession", failed = { qid } }
       end
       sub = best
     end

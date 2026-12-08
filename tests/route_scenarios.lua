@@ -254,6 +254,7 @@ do
     o = o or {}
     local done, active, ready = o.done or {}, o.active or {}, o.ready or {}
     return { quests = q, steps = st or {}, level = o.level or 60, faction = o.faction or "A", classID = o.classID,
+      raceID = o.raceID, hasSkill = o.skills and function(sk) return o.skills[sk] == true end,
       isDone = function(id) return done[id] and true or false end,
       isActive = function(id) return active[id] and true or false end,
       isReady = function(id) return ready[id] and true or false end,
@@ -315,7 +316,25 @@ do
   r = Chains:Expand(AREA, cctx({ [3] = { n = "Three", d = AREA, p = { 2 } } },
     { [1] = { n = "One" }, [2] = { n = "Two", p = { 1 }, f = "H" } }))
   check("C8 faction-filtered chain is blocked, not dropped", #r.plans == 0
-    and blockedReason(r, 3) == "not available for your faction or class", order(r))
+    and blockedReason(r, 3) == "not available for your faction, class, race or profession", order(r))
+
+  -- race masks (bits 1-8) and professions filter like class masks
+  local rq = { [3] = { n = "Three", d = AREA, p = { 2 } } }
+  local rs = { [1] = { n = "One" }, [2] = { n = "Two", r = 162, p = { 1 } } }   -- Orc, Tauren, Troll
+  r = Chains:Expand(AREA, cctx(rq, rs, { faction = "H", raceID = 5 }))
+  check("C8b race-filtered chain is blocked (Undead)", #r.plans == 0
+    and blockedReason(r, 3) == "not available for your faction, class, race or profession", order(r))
+  r = Chains:Expand(AREA, cctx(rq, rs, { faction = "H", raceID = 2 }))
+  check("C8c race mask allows its races (Orc)", order(r) == "1,2,3", order(r))
+  r = Chains:Expand(AREA, cctx(rq, rs, { faction = "H", raceID = 10 }))
+  check("C8d unknown race is not filtered", order(r) == "1,2,3", order(r))
+  local ks = { [1] = { n = "One" }, [2] = { n = "Two", sk = 164, p = { 1 } } }
+  r = Chains:Expand(AREA, cctx(rq, ks, { skills = {} }))
+  check("C8e profession-filtered chain is blocked", #r.plans == 0, order(r))
+  r = Chains:Expand(AREA, cctx(rq, ks, { skills = { [164] = true } }))
+  check("C8f profession present", order(r) == "1,2,3", order(r))
+  r = Chains:Expand(AREA, cctx(rq, ks))
+  check("C8g no skill info: not filtered", order(r) == "1,2,3", order(r))
 
   -- neutral ("N") steps are never filtered
   r = Chains:Expand(AREA, cctx({ [3] = { n = "Three", d = AREA, f = "N", p = { 2 } } },

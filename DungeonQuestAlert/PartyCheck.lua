@@ -5,7 +5,7 @@
     request  1|R|<area>|<nonce>
     reply    1|S|<area>|<nonce>|<part>/<parts>|<level>|<qid><code>,<qid><code>,...
   Codes: A can pick up, Q in log, R ready to turn in, C completed, P missing prerequisite, L level too low,
-  F faction or class, X exclusive quest done, I ignored / not offered. Members without the addon (no reply
+  F faction, class, race or profession, X exclusive quest done, I ignored / not offered. Members without the addon (no reply
   within PartyCheck.TIMEOUT seconds) get partial info from the game for quests in the player's own log:
   q has it, n not in their log.
 
@@ -32,7 +32,7 @@ PC.lastRequest = {}   -- [sender .. ":" .. area] = time of the last answered req
 
 PC.CODES = {
   AVAILABLE = "A", ACCEPTED = "Q", READY = "R", COMPLETED = "C", PREREQ = "P", LEVEL = "L",
-  FACTION = "F", CLASS = "F", EXCLUSIVE = "X", IGNORED = "I", NOT_OFFERED = "I",
+  FACTION = "F", CLASS = "F", RACE = "F", PROFESSION = "F", EXCLUSIVE = "X", IGNORED = "I", NOT_OFFERED = "I",
 }
 -- code -> { palette colour, text }; q / n are the partial codes for members without the addon
 PC.CODE_TEXT = {
@@ -42,7 +42,7 @@ PC.CODE_TEXT = {
   C = { "completed", "completed" },
   P = { "blocked", "missing a prerequisite" },
   L = { "blocked", "level too low" },
-  F = { "blocked", "wrong faction or class" },
+  F = { "blocked", "not available to them" },
   X = { "completed", "took another quest" },
   I = { "muted", "ignored" },
   q = { "accepted", "has it" },

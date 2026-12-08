@@ -221,7 +221,7 @@ function Scanner:PrintZoneQuests()
       done[key] = true
       for _, questID in ipairs(DB:GetQuestsForGiver(e.kind, e.id) or {}) do
         local st = QT:GetStatus(questID)
-        if st ~= QT.STATUS.FACTION and st ~= QT.STATUS.CLASS then
+        if not QT:IsUnavailable(st) then
           local q = DB:GetQuest(questID)
           local color = st == QT.STATUS.AVAILABLE and "|cff40ff40" or "|cffff6060"
           DEFAULT_CHAT_FRAME:AddMessage(string.format("  |cffffff00%s|r (%d, %s, level %s) - %s - %s%s|r",

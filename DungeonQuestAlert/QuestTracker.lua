@@ -13,8 +13,8 @@ local QT = DQA:RegisterModule("QuestTracker", {})
 
 local S = {
   AVAILABLE = "AVAILABLE", ACCEPTED = "ACCEPTED", COMPLETED = "COMPLETED", NOT_OFFERED = "NOT_OFFERED",
-  PREREQ = "PREREQ", LEVEL = "LEVEL", FACTION = "FACTION", CLASS = "CLASS", EXCLUSIVE = "EXCLUSIVE",
-  IGNORED = "IGNORED",
+  PREREQ = "PREREQ", LEVEL = "LEVEL", FACTION = "FACTION", CLASS = "CLASS", RACE = "RACE",
+  PROFESSION = "PROFESSION", EXCLUSIVE = "EXCLUSIVE", IGNORED = "IGNORED",
 }
 QT.STATUS = S
 
@@ -27,6 +27,8 @@ QT.STATUS_TEXT = {
   LEVEL = "Level Too Low",
   FACTION = "Not Available for Your Faction",
   CLASS = "Not Available for Your Class",
+  RACE = "Not Available for Your Race",
+  PROFESSION = "Requires a Profession You Don't Have",
   EXCLUSIVE = "Replaced by Another Quest",
   IGNORED = "Ignored",
 }
@@ -61,7 +63,55 @@ function QT:RefreshPlayer()
   self.faction = UnitFactionGroup("player")
   local _, _, classID = UnitClass("player")
   self.classID = classID
+  local _, _, raceID = UnitRace("player")
+  self.raceID = DQA.Utils.Readable(raceID)
   self.level = UnitLevel("player")
+  self.skills = self:ReadSkills()
+end
+
+-- The quest never exists for this character (faction, class, race or missing profession).
+function QT:IsUnavailable(st)
+  return st == S.FACTION or st == S.CLASS or st == S.RACE or st == S.PROFESSION
+end
+
+-- Race masks cover the eight classic races (bits 1-8); an unknown race is never filtered.
+function QT.RaceAllowed(mask, raceID)
+  if not mask or mask == 0 or not raceID or raceID < 1 or raceID > 8 then return true end
+  return bit.band(mask, bit.lshift(1, raceID - 1)) ~= 0
+end
+
+-- Profession skill line -> spell whose (localized) name equals the skill line's name.
+QT.SKILL_SPELL = {
+  [129] = 3273, [164] = 2018, [165] = 2108, [171] = 2259, [182] = 2366, [185] = 2550,
+  [186] = 2575, [197] = 3908, [202] = 4036, [333] = 7411, [356] = 7620, [393] = 8613,
+}
+
+-- Names of the player's skill lines, or nil while they can't be read (then nothing is filtered).
+function QT:ReadSkills()
+  if not (GetNumSkillLines and GetSkillLineInfo) then return nil end
+  local n = DQA.Utils.Readable(GetNumSkillLines()) or 0
+  if n == 0 then return nil end
+  local names = {}
+  for i = 1, n do
+    local name, header = GetSkillLineInfo(i)
+    name = DQA.Utils.Readable(name)
+    if name and not header then names[name] = true end
+  end
+  return names
+end
+
+-- Does the player have the profession? Unknown skill lines or unreadable skills count as yes.
+function QT:HasSkill(skill)
+  if not skill or not self.skills then return true end
+  local spell = self.SKILL_SPELL[skill]
+  local name = spell and GetSpellInfo and DQA.Utils.Readable((GetSpellInfo(spell)))
+  if not name then return true end
+  return self.skills[name] == true
+end
+
+function QT:OnSkillsChanged()
+  self.skills = self:ReadSkills()
+  self:Changed()
 end
 
 ------------------------------------------------------------------------
@@ -95,6 +145,10 @@ function QT:GetStatus(questID)
     status = S.FACTION
   elseif q.c and q.c > 0 and self.classID and bit.band(q.c, bit.lshift(1, self.classID - 1)) == 0 then
     status = S.CLASS
+  elseif not QT.RaceAllowed(q.r, self.raceID) then
+    status = S.RACE
+  elseif q.sk and not self:HasSkill(q.sk) and not self:IsCompleted(questID) and not self:IsOnQuest(questID) then
+    status = S.PROFESSION
   elseif self:IsCompleted(questID) then
     status = S.COMPLETED
   elseif self:IsOnQuest(questID) then
@@ -185,7 +239,7 @@ function QT:GetDungeonSummary(area)
   local sum = { total = 0, completed = 0, accepted = 0, turnIn = 0, available = 0, locked = 0, quests = {} }
   for _, questID in ipairs(DQA.Database:GetDungeonQuests(area)) do
     local st = self:GetStatus(questID)
-    if st ~= S.FACTION and st ~= S.CLASS then
+    if not self:IsUnavailable(st) then
       sum.total = sum.total + 1
       table.insert(sum.quests, questID)
       if st == S.COMPLETED or st == S.EXCLUSIVE then
@@ -302,6 +356,7 @@ function QT:OnInitialize()
   DQA:RegisterEvent("QUEST_GREETING", self, "OnQuestGreeting")
   DQA:RegisterEvent("QUEST_DETAIL", self, "OnQuestDetail")
   DQA:RegisterEvent("PLAYER_LEVEL_UP", self, "OnLevelUp")
+  DQA:RegisterEvent("SKILL_LINES_CHANGED", self, "OnSkillsChanged")   -- profession learned / unlearned
 end
 
 function QT:OnLogin()
