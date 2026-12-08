@@ -58,6 +58,10 @@ function FrameMT.IsShown(self) return self._shown == true end
 function FrameMT.IsVisible(self) return self._shown == true end
 function FrameMT.SetScript(self, name, f) self._scripts[name] = f end
 function FrameMT.GetScript(self, name) return self._scripts[name] end
+function FrameMT.HookScript(self, name, f)
+  local old = self._scripts[name]
+  self._scripts[name] = function(...) if old then old(...) end f(...) end
+end
 function FrameMT.RegisterEvent(self, ev) MOCK.eventFrames[self] = true; self._events[ev] = true end
 function FrameMT.SetText(self, t) self._text = t end
 function FrameMT.GetText(self) return self._text end

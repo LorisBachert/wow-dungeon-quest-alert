@@ -30,6 +30,7 @@ Config.DEFAULTS = {
   ovShowCompleted = true,    -- Dungeons tab filters
   ovOnlyRange     = false,
   routeOthers     = false,
+  routeGrouped    = true,     -- Route tab: steps grouped by region (stages), else one flat list
   routeAutoPin    = true,     -- route: move the map pin to the current step
   checklist       = true,     -- tracker: quest checklist inside dungeons (DungeonChecklist)
   routeTurnIn     = true,     -- start the turn-in route when leaving a dungeon with ready quests

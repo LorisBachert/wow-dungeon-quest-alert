@@ -39,7 +39,8 @@ have not accepted yet, it shows a popup and plays a sound. It works in any clien
     ready"; "All done - leave the dungeon to turn in" when everything is ready). Its **x** hides it until
     your next dungeon (or `/dqa checklist`); turn it off in the options. Click it to open the dungeon.
   - otherwise, while a route is active: the current step, where it is and how far ("<dungeon> - step
-    3 of 9"). Click it to open the Route tab; its **x** ends the route.
+    3 of 9"). Click it to open the Route tab; right-click or shift-click it to show the current step
+    on the world map; its **x** ends the route.
 - **Minimap button**: left-click opens or closes the window, right-click the Options tab, shift-left-click
   the Route tab. Drag it around the minimap; hide it in the options or with `/dqa minimap`.
 - One colour scheme everywhere: green = to pick up, light blue = in your quest log, bright green =
@@ -52,12 +53,15 @@ have not accepted yet, it shows a popup and plays a sound. It works in any clien
   - Optional checkbox "Include quests for other dungeons on the way": adds in-range dungeons whose
     quest stops all lie in zones the route visits anyway.
   - The Route tab groups the steps into **stages** by zone: a flight or boat ends a stage, and the last
-    stage is "To the dungeon". Only the current stage is open; click a stage header to open or fold it.
-    Every step has an icon for its kind (pick up, turn in, objective, flight, boat...) and a map pin.
+    stage is "To the dungeon". All stages start open; click a stage header to fold it, or use
+    **Collapse all** / **Expand all**. Untick "Group by region" for one flat list of all steps.
+    Every step has an icon for its kind (pick up, turn in, objective, flight, boat...), a **Show on
+    map** button (opens the world map there) and a map pin.
   - The top shows warnings (for example a full quest log), "Stage A of B · Step X of N · ~M min left"
     and a progress bar.
   - Done steps are ticked off live; the current step is highlighted and scrolled into view. The order
     only changes when you press **Recalculate**; **End** stops the route. Closing the window does not.
+    The route survives `/reload` and logging out: it is planned again from where you are.
   - **Auto-pin next step** (on by default) moves the map pin to the current step whenever it changes.
   - **TomTom** (optional): if the TomTom addon is loaded, the TomTom arrow points to the current
     step and moves on with every step. Only the addon's own waypoint is changed or removed; it is

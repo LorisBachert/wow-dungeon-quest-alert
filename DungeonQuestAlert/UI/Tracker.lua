@@ -14,7 +14,8 @@
 
   Modes, first that applies: checklist (inside a dungeon with quests of it in the log, settings.checklist on,
   not closed for this instance), route (a route is active), else hidden.
-  Click: checklist -> Dungeons tab on that dungeon; route -> Route tab. Close: checklist -> hidden until the
+  Click: checklist -> Dungeons tab on that dungeon; route -> Route tab (shift-click / right-click: the current
+  step on the world map). Close: checklist -> hidden until the
   next instance entry (/dqa checklist shows it again), falling through to the route; route -> ends the route.
   It is a child of UIParent with no OnHide handler: Alt-Z and cinematics hide it without side effects.
 ]]
@@ -23,13 +24,15 @@ local _, ns = ...
 local DQA = ns
 local T = DQA:RegisterModule("Tracker", {})
 
-T.WIDTH, T.MAX_LINES = 240, 8
+T.WIDTH, T.MAX_LINES = 300, 8
+T.TITLE_SIZE, T.BODY_SIZE, T.LINE_SPACING, T.PAD = 15, 13, 4, 8
 T.DEFAULT_POS = { point = "TOP", relPoint = "TOP", x = 0, y = -180 }
 
-local function Outline(fs)
+-- Outlined font at a fixed size (the template's font file, e.g. Friz Quadrata).
+local function Outline(fs, size)
   if not (fs.GetFont and fs.SetFont) then return end
-  local font, size = fs:GetFont()
-  if font then pcall(fs.SetFont, fs, font, size, "OUTLINE") end
+  local font, cur = fs:GetFont()
+  if font then pcall(fs.SetFont, fs, font, size or cur, "OUTLINE") end
 end
 
 -- Inside a dungeon with something to show -> its checklist data, else nil.
@@ -124,7 +127,7 @@ function T:Create()
   f:SetPoint(p.point, UIParent, p.relPoint or p.point, p.x or 0, p.y or 0)
 
   f:RegisterForDrag("LeftButton")
-  f:RegisterForClicks("LeftButtonUp")
+  f:RegisterForClicks("LeftButtonUp", "RightButtonUp")
   f:SetScript("OnDragStart", function(self) self.dragging = true; self:StartMoving() end)
   f:SetScript("OnDragStop", function(self)
     self:StopMovingOrSizing()
@@ -133,9 +136,9 @@ function T:Create()
   end)
   f:SetScript("OnMouseDown", function(self) self.dragging = nil end)
   -- a drag ends with a click on some clients: ignore the click that ends a drag
-  f:SetScript("OnClick", function(self)
+  f:SetScript("OnClick", function(self, button)
     if self.dragging then self.dragging = nil return end
-    T:OnClick()
+    T:OnClick(button)
   end)
 
   local close = CreateFrame("Button", nil, f, "UIPanelCloseButton")
@@ -153,25 +156,30 @@ function T:Create()
   f.close = close
 
   local title = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-  title:SetPoint("TOPLEFT", 6, -6)
-  title:SetPoint("RIGHT", -20, 0)
+  title:SetPoint("TOPLEFT", self.PAD, -self.PAD)
+  title:SetPoint("RIGHT", -22, 0)
   title:SetJustifyH("LEFT")
   title:SetTextColor(K.RGB("header"))
-  Outline(title)
+  Outline(title, self.TITLE_SIZE)
   f.title = title
-  local body = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-  body:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -3)
-  body:SetWidth(self.WIDTH - 12)
+  local body = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+  body:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -6)
+  body:SetWidth(self.WIDTH - 2 * self.PAD)
   body:SetJustifyH("LEFT")
-  Outline(body)
+  Outline(body, self.BODY_SIZE)
+  if body.SetSpacing then body:SetSpacing(self.LINE_SPACING) end
   f.body = body
 
   f:SetScript("OnEnter", function(self)
     SetHover(self, true)
     GameTooltip:SetOwner(self, "ANCHOR_LEFT")
     GameTooltip:SetText("Dungeon Quests")
-    GameTooltip:AddLine(T:Mode() == "checklist" and "Click to show this dungeon's quests."
-      or "Click to open the route.", 1, 1, 1)
+    if T:Mode() == "checklist" then
+      GameTooltip:AddLine("Click to show this dungeon's quests.", 1, 1, 1)
+    else
+      GameTooltip:AddLine("Click to open the route.", 1, 1, 1)
+      GameTooltip:AddLine("Shift-click or right-click to show the current step on the map.", 1, 1, 1)
+    end
     GameTooltip:AddLine("Drag to move.", 0.6, 0.6, 0.6)
     GameTooltip:Show()
   end)
@@ -185,10 +193,14 @@ function T:Create()
   return f
 end
 
-function T:OnClick()
+-- button: "LeftButton" / "RightButton". Route mode: shift-click or right-click shows the current step on the map.
+function T:OnClick(button)
   local mode = self:Mode()
+  local mapClick = button == "RightButton" or (IsShiftKeyDown and IsShiftKeyDown())
   if mode == "checklist" then
-    DQA.MainWindow:Show("dungeons", DQA.DungeonChecklist.area)
+    if button ~= "RightButton" then DQA.MainWindow:Show("dungeons", DQA.DungeonChecklist.area) end
+  elseif mode == "route" and mapClick then
+    DQA.Route:ShowCurrentOnMap()
   elseif mode == "route" then
     DQA.MainWindow:Show("route")
   end
@@ -213,7 +225,8 @@ function T:Refresh()
   local f = self:Create()
   f.title:SetText(title)
   f.body:SetText(table.concat(lines, "\n"))
-  f:SetHeight(math.max(30, (f.title:GetStringHeight() or 14) + (f.body:GetStringHeight() or 12) + 16))
+  f:SetHeight(math.max(34, (f.title:GetStringHeight() or 15) + (f.body:GetStringHeight() or 13) + 6
+    + 2 * self.PAD))
   f:Show()
 end
 

@@ -242,6 +242,7 @@ T.links = {
 }
 
 -- Boats, zeppelins, tram. cost = ride + average wait in seconds. a/b = { area, x, y, name }.
+-- oneway = true: the ship only sails a -> b.
 T.transports = {
   -- Deeprun Tram (Alliance; both ends are the tram entrances in the city)
   { k = "tram", f = "A", cost = 120, a = { 1519, 63.8, 8.5, "Stormwind City" }, b = { 1537, 76.5, 51.2, "Ironforge" } }, -- verify coords
@@ -257,9 +258,11 @@ T.transports = {
   { k = "boat", f = "A", cost = 240, a = { 357, 31.1, 39.9, "Feathermoon Stronghold" }, b = { 357, 44.8, 43.4, "Forgotten Coast" } }, -- verify: far end not named by sources, coords from memory
   -- WoW: Forever additions
   { k = "boat", f = "A", cost = 240, a = { 1519, 22.0, 56.0, "Stormwind Harbor" }, b = { 148, 33.0, 40.5, "Auberdine" } }, -- verify coords
-  -- Menethil -> Southshore -> Auberdine -> Menethil runs as a one-way loop in Forever; modelled as two-way edges (ride time is the same order)
-  { k = "boat", f = "A", cost = 240, a = { 11, 4.9, 57.4, "Menethil Harbor" }, b = { 267, 50.5, 65.0, "Southshore" } }, -- Southshore pos from TaxiNode 46 (Southshore Ferry)
-  { k = "boat", f = "A", cost = 240, a = { 267, 50.5, 65.0, "Southshore" }, b = { 148, 33.0, 40.5, "Auberdine" } },
+  -- Menethil -> Southshore -> Auberdine -> Menethil runs as a one-way loop in Forever: the two Southshore legs
+  -- are oneway (a -> b only); Auberdine -> Menethil is the two-way Classic boat above. So Southshore -> Menethil
+  -- goes via Auberdine and Auberdine -> Southshore via Menethil.
+  { k = "boat", f = "A", cost = 240, oneway = true, a = { 11, 4.9, 57.4, "Menethil Harbor" }, b = { 267, 50.5, 65.0, "Southshore" } }, -- Southshore pos from TaxiNode 46 (Southshore Ferry)
+  { k = "boat", f = "A", cost = 240, oneway = true, a = { 267, 50.5, 65.0, "Southshore" }, b = { 148, 33.0, 40.5, "Auberdine" } },
   { k = "boat", f = "N", cost = 240, a = { 440, 66.9, 22.5, "Steamwheedle Port" }, b = { 16591, 79.0, 52.3, "Powderfuse Port" } }, -- verify Steamwheedle dock; Powderfuse from TaxiNode 3274
   { k = "zeppelin", f = "H", cost = 240, off = true, a = { 16593, 50, 50, "Valanaar" }, b = { 215, 34.3, 25.8, "Skywatcher Plateau" } }, -- verify in game: Valanaar position unsourced (50,50 placeholder; wago/wowforever have none); Skywatcher: area 215 confirmed by wago AreaTable 17045 (parent Mulgore), coords 34.3/25.8 only from classicwowforever.com
   -- Sources disagree on type and faction: ships disabled until verified in game (Valanaar coords are a placeholder, see above)

@@ -51,7 +51,8 @@ end
 
 UIKit.ICON = {
   pin      = "Interface\\Icons\\INV_Misc_Map_01",          -- vanilla item icon (map); in-game check
-  plus     = "Interface\\Buttons\\UI-PlusButton-Up",       -- quest log expand button
+  map      = "Interface\\Icons\\INV_Misc_Map02",           -- vanilla item icon (folded map); in-game check
+  plus     = "Interface\\Buttons\\UI-PlusButton-Up",      -- quest log expand button
   minus    = "Interface\\Buttons\\UI-MinusButton-Up",      -- quest log collapse button
   bar      = "Interface\\TargetingFrame\\UI-StatusBar",
   check    = "Interface\\Buttons\\UI-CheckBox-Check",
@@ -241,6 +242,14 @@ function UIKit.PinButton(parent, size)
   end, "Map pin", "Place a map pin on this location and track it.", "Pin")
 end
 
+-- Show-on-map icon button; same entry / label fields as PinButton.
+function UIKit.MapButton(parent, size)
+  return UIKit.IconButton(parent, UIKit.ICON.map, size or 18, function(self)
+    DQA.Utils.ShowOnMap(self.entry, self.label)
+  end, "Show on map", "Open the world map on this location (it is marked with the map pin; with a route and auto-pin on, " ..
+    "the pin goes back to the current step when you close the map).", "Map")
+end
+
 function UIKit.CheckButton(parent, label, onClick, tipTitle, tipText, font)
   local cb = CreateFrame("CheckButton", nil, parent, "UICheckButtonTemplate")
   cb:SetSize(24, 24)
@@ -301,6 +310,11 @@ function UIKit.NewList(content, opts)
     pinSize = opts.pinSize or 18, subIndent = opts.subIndent or 0 }, List)
 end
 
+-- Space kept free on the right of a line for the "Show on map" and "Map pin" buttons.
+function List:RightInset()
+  return 2 * self.pinSize + 14
+end
+
 function List:Begin()
   self.n, self.y = 0, 0
 end
@@ -320,16 +334,18 @@ function List:GetLine(i)
   line.bg:Hide()
   line.title = line:CreateFontString(nil, "OVERLAY", "GameFontNormal")
   line.title:SetPoint("TOPLEFT", 4, -3)
-  line.title:SetPoint("RIGHT", -(self.pinSize + 10), 0)
+  line.title:SetPoint("RIGHT", -self:RightInset(), 0)
   line.title:SetJustifyH("LEFT")
   line.title:SetWordWrap(false)
   line.sub = line:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
   line.sub:SetPoint("TOPLEFT", line.title, "BOTTOMLEFT", self.subIndent, -2)
-  line.sub:SetPoint("RIGHT", -(self.pinSize + 10), 0)
+  line.sub:SetPoint("RIGHT", -self:RightInset(), 0)
   line.sub:SetJustifyH("LEFT")
   line.sub:SetWordWrap(false)
   line.pin = UIKit.PinButton(line, self.pinSize)
   line.pin:SetPoint("RIGHT", -4, 0)
+  line.map = UIKit.MapButton(line, self.pinSize)
+  line.map:SetPoint("RIGHT", line.pin, "LEFT", -4, 0)
   line:SetScript("OnClick", LineOnClick)
   self.lines[i] = line
   return line
@@ -349,12 +365,15 @@ function List:Add(height, title, opts)
   line.title:SetFontObject(opts.font or "GameFontNormal")
   line.title:ClearAllPoints()
   line.title:SetPoint("TOPLEFT", 4 + (opts.indent or 0), -3)
-  line.title:SetPoint("RIGHT", -(self.pinSize + 10), 0)
+  line.title:SetPoint("RIGHT", -self:RightInset(), 0)
   line.title:SetText(title)
   line.sub:SetText(opts.sub or "")
   line.sub:SetShown(opts.sub ~= nil and opts.sub ~= "")
+  local hasPos = opts.pin ~= nil and opts.pin.mapID ~= nil
   line.pin.entry, line.pin.label = opts.pin, opts.pinLabel
-  line.pin:SetShown(opts.pin ~= nil and opts.pin.mapID ~= nil)
+  line.pin:SetShown(hasPos)
+  line.map.entry, line.map.label = opts.pin, opts.pinLabel
+  line.map:SetShown(hasPos)
   line.bg:SetShown(opts.band == true)
   line.onClick = opts.onClick
   line:EnableMouse(opts.onClick ~= nil or opts.tooltipTitle ~= nil)

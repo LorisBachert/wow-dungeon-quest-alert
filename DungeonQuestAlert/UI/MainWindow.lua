@@ -18,7 +18,7 @@ local _, ns = ...
 local DQA = ns
 local MW = DQA:RegisterModule("MainWindow", {})
 
-MW.WIDTH, MW.HEIGHT = 800, 560
+MW.WIDTH, MW.HEIGHT = 1040, 720
 MW.TABS = {
   { "now", "Now", "What to do next: ready turn-ins, your route, the best dungeon for you, your group." },
   { "dungeons", "Dungeons", "All dungeons and their quests: what to pick up, what is in your log." },

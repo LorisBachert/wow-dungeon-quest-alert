@@ -105,6 +105,22 @@ function Route:PinCurrent(quiet)
   return false
 end
 
+-- Opens the world map on the current step (tracker shift-click / right-click).
+function Route:ShowCurrentOnMap()
+  local i = self.route and self:CurrentIndex()
+  local s = i and self.route.steps[i]
+  if s and s.pos and s.pos.mapID then return DQA.Utils.ShowOnMap(s.pos, s.text) end
+  DQA:Print("The current step has no map position.")
+  return false
+end
+
+-- "Show on map" moved the map pin: put it back on the current step (auto-pin only) once the map is closed.
+function Route:RestorePin()
+  if not (self.route and DQA.settings.routeAutoPin) then return end
+  local i = self:CurrentIndex()
+  self:Navigate(i and self.route.steps[i] or nil)
+end
+
 -- Moves the map pin (settings.routeAutoPin) and our TomTom waypoint (settings.routeTomTom) to a step.
 -- A step without a position clears them, so no pin is left on a step that is done.
 function Route:Navigate(step)
@@ -165,15 +181,67 @@ function Route:Open(area, turnIn, show)
   if not area then return false end
   if not self:Replan(area, turnIn) then return false end
   self.lastStep = nil   -- a new route: pin / TomTom to its current step
+  self.pendingRestore = nil
+  self:Save()
   self:Refresh()
   if show and DQA.MainWindow then DQA.MainWindow:Show("route") end
   return true
 end
 
+------------------------------------------------------------------------
+-- Persistence: the open route survives /reload and logout (per character, DungeonQuestAlertCharDB.route).
+-- Only { area, turnIn, auto } is saved; the route is planned again from where the player is after login,
+-- so finished quests simply drop out of it.
+------------------------------------------------------------------------
+
+function Route:Save()
+  local c = DQA.charDB
+  if not c then return end
+  local r = self.route
+  c.route = r and { area = self.area, turnIn = self.turnIn or nil, auto = r.auto or nil } or nil
+end
+
+function Route:OnLogin()
+  local saved = DQA.charDB and DQA.charDB.route
+  if type(saved) == "table" and type(saved.area) == "number" and DQA.Data.dungeons[saved.area] then
+    self.pendingRestore = { area = saved.area, turnIn = saved.turnIn and true or false, auto = saved.auto }
+  elseif DQA.charDB then
+    DQA.charDB.route = nil
+  end
+end
+
+-- Retried from NPCScanner:Tick until it succeeds: waits for a map position and for being outside an
+-- instance (an automatic turn-in route is dropped instead: entering a dungeon would have ended it).
+-- A route opened in the meantime wins.
+function Route:TryRestore()
+  local p = self.pendingRestore
+  if not p then return end
+  if self.route then self.pendingRestore = nil return end
+  if DQA.DungeonChecklist and DQA.DungeonChecklist:CurrentArea() then
+    if p.auto then
+      self.pendingRestore = nil
+      if DQA.charDB then DQA.charDB.route = nil end
+    end
+    return
+  end
+  if not DQA.NPCScanner:GetPlayerWorldPosition() then return end
+  self.pendingRestore = nil
+  if self:Open(p.area, p.turnIn) then
+    if p.auto then
+      self.route.auto = true
+      self:Save()
+    end
+    DQA:Print("Route restored: " .. self:Title(self.route) .. " (re-planned from here).")
+  elseif DQA.charDB then
+    DQA.charDB.route = nil
+  end
+end
+
 -- Ends the route: progress ticking stops, our TomTom waypoint is removed, views are told (route nil).
 function Route:End()
   if DQA.Planner.active == self.route then DQA.Planner.active = nil end
-  self.route, self.lastStep = nil, nil
+  self.route, self.lastStep, self.pendingRestore = nil, nil, nil
+  if DQA.charDB then DQA.charDB.route = nil end
   DQA.Utils.TomTom.Clear()
   Fire(nil, nil, true)
 end

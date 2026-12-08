@@ -24,7 +24,7 @@ local _, ns = ...
 local DQA = ns
 local OP = DQA:RegisterModule("OptionsPage", {})
 
-local COL_W = 350
+local COL_W = 460
 local checks, cycles = {}, {}
 
 local function CycleList(list, current, step)
@@ -172,6 +172,12 @@ function OP:Build(parent)
   Check(right, "Add other dungeons to new routes", "routeOthers",
     "New routes also collect the quests of other dungeons in your level range whose stops lie on the way. " ..
     "The same as the checkbox on the Route tab.")
+  Check(right, "Group route steps by region", "routeGrouped",
+    "On the Route tab, group the steps into foldable regions (stages). Off: one flat list of all steps. " ..
+    "The same as the checkbox on the Route tab.", nil, function(v)
+      S().routeGrouped = v
+      DQA.MainWindow:Refresh("route")
+    end)
 
   Section(right, "Tracker")
   Check(right, "Show quest checklist in dungeons", "checklist",

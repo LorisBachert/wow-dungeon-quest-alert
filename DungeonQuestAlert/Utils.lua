@@ -94,6 +94,43 @@ function Utils.SetWaypoint(entry, label, quiet)
   return true
 end
 
+-- After "Show on map" moved the map pin: closing the world map puts it back on the route's current step
+-- (Route:RestorePin, auto-pin only). Hooked once, on first use.
+local function HookMapClose()
+  if Utils.mapHooked or not (WorldMapFrame and WorldMapFrame.HookScript) then return end
+  Utils.mapHooked = true
+  WorldMapFrame:HookScript("OnHide", function()
+    if not Utils.pinMovedByMap then return end
+    Utils.pinMovedByMap = nil
+    if DQA.Route then DQA:SafeCall("Route.RestorePin", DQA.Route.RestorePin, DQA.Route) end
+  end)
+end
+
+-- Opens the world map on the entry's zone and marks the spot with the map pin (quietly), so the location
+-- is visible on the opened map. Returns true when the map was opened.
+function Utils.ShowOnMap(entry, label)
+  if not entry or not entry.mapID then
+    DQA:Print("No map position known for this location.")
+    return false
+  end
+  HookMapClose()
+  Utils.pinMovedByMap = Utils.SetWaypoint(entry, label, true) or nil
+  local ok = false
+  if type(OpenWorldMap) == "function" then
+    ok = pcall(OpenWorldMap, entry.mapID)
+  end
+  if not ok and WorldMapFrame then
+    ok = pcall(function()
+      if not WorldMapFrame:IsShown() then
+        if type(ShowUIPanel) == "function" then ShowUIPanel(WorldMapFrame) else WorldMapFrame:Show() end
+      end
+      if WorldMapFrame.SetMapID then WorldMapFrame:SetMapID(entry.mapID) end
+    end)
+  end
+  if not ok then DQA:Print("The world map cannot be opened here.") end
+  return ok
+end
+
 -- TomTom bridge (optional addon). Only ever removes the waypoint it added itself (uid).
 local TT = {}
 Utils.TomTom = TT

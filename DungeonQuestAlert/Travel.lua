@@ -184,7 +184,7 @@ function Travel:NewGraph(data, ctx)
   end
   for _, tr in ipairs(transports) do
     addEdge(tr[1], tr[2], tr[3].k, tr[3].cost)
-    addEdge(tr[2], tr[1], tr[3].k, tr[3].cost)
+    if not tr[3].oneway then addEdge(tr[2], tr[1], tr[3].k, tr[3].cost) end   -- oneway: a -> b only
   end
 
   -- Floyd-Warshall over the hubs (once per graph)

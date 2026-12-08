@@ -11,7 +11,8 @@
     | The Deadmines - 4 quests to pick up        [Plan route] Show
     +-----------------------------------------------------------+
 
-  Cards: inside (in a dungeon with its quests), turnin, route, best, group; none -> one "empty" card.
+  Cards: inside (in a dungeon with its quests), turnin, route, prepared (all quests of a dungeon in the log),
+  best, group; none -> one "empty" card.
   NowPage.Cards() builds them from the current state; Refresh() only draws.
 ]]
 
@@ -111,6 +112,45 @@ local function RouteCard()
     action = function() DQA.MainWindow:Show("route") end }
 end
 
+-- A dungeon whose quests are all in the log (nothing left to pick up, at least one not ready to turn in yet):
+-- not hidden, not the dungeon you are in or routing to. Most open quests first, ties nearer entrance.
+-- Returns area, open quests, number of other such dungeons (or nil).
+function NP.PreparedDungeon()
+  local QT, DB, R = DQA.QuestTracker, DQA.Database, DQA.Route
+  local pos = DQA.NPCScanner and DQA.NPCScanner:GetPlayerWorldPosition()
+  local inside = DQA.DungeonChecklist:CurrentArea()
+  local routed = R.route and R.route.area
+  local best, bestN, bestD, count = nil, 0, nil, 0
+  for _, area in ipairs(DB.dungeonOrder or {}) do
+    if area ~= inside and area ~= routed and not QT:IsDungeonHidden(area) then
+      local s = QT:GetDungeonSummary(area)
+      local open = (s.accepted or 0) - (s.turnIn or 0)
+      if s.available == 0 and open > 0 then
+        count = count + 1
+        local d = EntranceDistance(area, pos) or math.huge
+        if not best or open > bestN or (open == bestN and d < bestD) then
+          best, bestN, bestD = area, open, d
+        end
+      end
+    end
+  end
+  if not best then return nil end
+  return best, bestN, count - 1
+end
+
+local function PreparedCard()
+  local area, n, others = NP.PreparedDungeon()
+  if not area then return nil end
+  local DB = DQA.Database
+  local text = DB:GetDungeonName(area) .. " - " .. Plural(n, "quest", "quests") .. " in your log, nothing left to pick up"
+  if others > 0 then text = text .. " - +" .. Plural(others, "other dungeon", "other dungeons") end
+  return { key = "prepared", title = "Ready to run", area = area, text = text,
+    button = "Plan route", tip = "Plan a route to the dungeon entrance.",
+    action = function() DQA.Route:Open(area, false, true) end,
+    link = "Show", linkTip = "Show this dungeon in the Dungeons tab.",
+    linkAction = function() DQA.MainWindow:Show("dungeons", area) end }
+end
+
 local function BestCard()
   local area, n = NP.BestDungeon()
   if not area then return nil end
@@ -158,9 +198,11 @@ function NP.Cards()
   add(TurnInCard())
   local route = RouteCard()
   add(route)
+  local prepared = PreparedCard()
+  add(prepared)
   local best = BestCard()
   add(best)
-  add(GroupCard((route and route.area) or (best and best.area)))
+  add(GroupCard((route and route.area) or (prepared and prepared.area) or (best and best.area)))
   if #cards == 0 then
     cards[1] = { key = "empty", title = "Nothing to do right now",
       text = "Browse all dungeons in the Dungeons tab.", button = "Dungeons", tip = "Open the Dungeons tab.",

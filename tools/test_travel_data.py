@@ -59,6 +59,7 @@ for t in transports:
     check(t.k in ('boat', 'zeppelin', 'tram'), 'transport kind %s' % t.k)
     check(t.f in ('A', 'H', 'N'), 'transport faction %s' % t.f)
     check(t.cost > 0, 'transport cost')
+    check(t.oneway in (None, True), 'transport oneway must be true or absent')
     for end in (t.a, t.b):
         check(int(end[1]) in zones, 'transport area %s unknown' % end[1])
         check(isinstance(end[4], str), 'transport end name')

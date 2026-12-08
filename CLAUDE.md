@@ -32,11 +32,11 @@ World of Warcraft addon for the **WoW: Forever** client. It alerts the player (p
 | `QuestTracker.lua` | Quest status (`GetStatus`: AVAILABLE/ACCEPTED/COMPLETED/PREREQ/LEVEL/FACTION/CLASS/EXCLUSIVE…), `GetDungeonSummary(area).inRange`, `OnChange` listeners |
 | `NPCScanner.lua` | Periodic `Tick` (proximity alerts and route progress), `GetPlayerWorldPosition()` |
 | `AlertManager.lua`, `SoundManager.lua` | Popup and sound |
-| `Route.lua` | Route controller without frames (3.0.0): `Route.route`, `Open(area, turnIn, show)` (show = also open the Route tab; player actions pass it, the automatic turn-in does not), `Replan`, `Recalculate`, `End`, `Refresh`, `Navigate` (auto-pin + TomTom), `PinCurrent`, `OnChange(fn(route, current, changed))`, `Title`, `ProgressText`, `RemainingSeconds`, `StepIcon` |
-| `UI/MainWindow.lua` | The window "Dungeon Quests" (800x560): `AddPage(key, title, page)` (page: `Build(parent)`, `Refresh()`, optional `OnShow(arg)`), `Show(tab?, arg?)`, `Select`, `Toggle`, `Hide`, `Refresh(key?)` (only the visible page), intro overlay (`settings.introSeen`, "?" reopens), `settings.mainTab` / `mainPos` |
-| `UI/NowPage.lua` | Now tab: `NowPage.Cards()` (inside, turnin, route, best, group; else one `empty` card), `NowPage.BestDungeon()` (in range, not hidden, most AVAILABLE, ties nearer entrance) |
+| `Route.lua` | Route controller without frames (3.0.0): `Route.route`, `Open(area, turnIn, show)` (show = also open the Route tab; player actions pass it, the automatic turn-in does not), `Replan`, `Recalculate`, `End`, `Refresh`, `Navigate` (auto-pin + TomTom), `PinCurrent`, `ShowCurrentOnMap`, `RestorePin` (after "Show on map", auto-pin only), `Save` / `OnLogin` / `TryRestore` (persistence, see UI rules), `OnChange(fn(route, current, changed))`, `Title`, `ProgressText`, `RemainingSeconds`, `StepIcon` |
+| `UI/MainWindow.lua` | The window "Dungeon Quests" (1040x720): `AddPage(key, title, page)` (page: `Build(parent)`, `Refresh()`, optional `OnShow(arg)`), `Show(tab?, arg?)`, `Select`, `Toggle`, `Hide`, `Refresh(key?)` (only the visible page), intro overlay (`settings.introSeen`, "?" reopens), `settings.mainTab` / `mainPos` |
+| `UI/NowPage.lua` | Now tab: `NowPage.Cards()` (inside, turnin, route, prepared, best, group; else one `empty` card), `NowPage.BestDungeon()` (in range, not hidden, most AVAILABLE, ties nearer entrance), `NowPage.PreparedDungeon()` ("Ready to run": nothing AVAILABLE, quests in the log not ready yet, not hidden / inside / routed; most open, ties nearer entrance) |
 | `UI/DungeonsPage.lua` | Dungeons tab (the 2.x Overview, module `DungeonsPage`, local name `Overview`): list + detail, "Plan route" / "Turn in" / "..." menu (Hide/Unhide, Check party), `Show(area)`, `selected` |
-| `UI/RoutePage.lua` | Route tab: `RoutePage.Stages(route, current)` (pure: a stage per zone, a travel leg closes its stage, everything after the last quest stop is "To the dungeon"), folded stages (`RoutePage.open[k]`), End / Recalculate, other-dungeons checkbox, Notes, empty state |
+| `UI/RoutePage.lua` | Route tab: `RoutePage.Stages(route, current)` (pure: a stage per zone, a travel leg closes its stage, everything after the last quest stop is "To the dungeon"), stages open by default, foldable (`RoutePage.open[k] = false`), Collapse all / Expand all (`ToggleAll`; collapse keeps the current stage open), "Group by region" checkbox (`settings.routeGrouped`, default on, also in Options; off = one flat step list), End / Recalculate, other-dungeons checkbox, Notes, empty state |
 | `UI/PartyPage.lua` | Party tab: dungeon picker (own list, no `UIDropDownMenu`), Check party (disabled with `PartyCheck:CheckBlocked` reason), `PartyPage.Cells(area)` grid view model (You + up to 4 members, `more`), hints; default dungeon = route, else Dungeons selection, else best, until picked |
 | `UI/OptionsPage.lua` | Options tab: groups Alerts, Minimap button, Quests, Route, Tracker, Advanced; fills `Config.checkButtons` / `Config.cycleButtons` |
 | `UI/Tracker.lua` | The one frameless tracker: `Mode()` (checklist, else route, else nil), `Lines()` (title, painted lines, <= 8 + "+N more"), `Refresh()`, click / close per mode, `ResetPosition()`, `settings.trackerPos` |
@@ -88,11 +88,11 @@ Modules use `DQA:RegisterModule("Name", {})` with `OnInitialize` (runs after all
 - Titles in normal case ("Dungeon Quests", "Route: <dungeon>", "Turn in: <dungeon>"). Buttons are verbs: Plan route, Turn in, Check party, Recalculate, End, Continue, Show.
 - Every button and icon has a `GameTooltip` (`UIKit.SetTooltip`; disabled buttons explain why).
 - Minimap button supports square minimaps (`GetMinimapShape() == "SQUARE"`: position clamped to the square edge). Left-click toggles the window (last tab), right-click toggles the Options tab, shift-click opens the Route tab. `/dqa` toggles the window.
-- Collapsed sections are remembered per session: Dungeons "Completed" (`Overview.collapsed`), Route "Notes" (`RoutePage.notesOpen`), Route stages (`RoutePage.open`, reset per route; the current stage is always open).
+- Collapsed sections are remembered per session: Dungeons "Completed" (`Overview.collapsed`), Route "Notes" (`RoutePage.notesOpen`), Route stages (`RoutePage.open`, reset per route; all open by default).
 - Route time left = sum of `cost` of the not-done pickup/objective/handin/enter steps (their cost includes the legs before them); done legs are subtracted from the next timed step, so the estimate drops on arrival.
 - Auto-pin (`settings.routeAutoPin`, default on) pins the current step quietly whenever it changes, including when a route is opened or recalculated; if the new current step has no position the pin is cleared (`C_Map.ClearUserWaypoint`, guarded).
-- Closing the window never ends a route. A route ends only via the Route tab's **End** or the tracker's close button in route mode. The tracker has no `OnHide` handler (Alt-Z and cinematics must not end the route). The route is not persisted across `/reload`.
-- Tracker click: checklist -> Dungeons tab on that dungeon; route -> Route tab. The click that ends a drag is ignored.
+- Closing the window never ends a route. A route ends only via the Route tab's **End** or the tracker's close button in route mode. The tracker has no `OnHide` handler (Alt-Z and cinematics must not end the route). - The open route is saved per character (`DungeonQuestAlertCharDB.route = { area, turnIn, auto }`, written by `Route:Open` / the auto turn-in, cleared by `End`). After login or `/reload` it is planned again from the player's position (`Route:TryRestore` from `NPCScanner:Tick`: waits for a map position and for being outside an instance; an auto turn-in route found inside an instance is dropped; a route opened meanwhile wins; unknown areas are cleared). Step progress is not saved: re-planning drops finished quests.
+- Tracker click: checklist -> Dungeons tab on that dungeon; route -> Route tab; route + right-click or shift-click -> `Route:ShowCurrentOnMap`. The click that ends a drag is ignored.
 - TomTom (2.3.0, `## OptionalDeps: TomTom`): `Route:Navigate(step)` sets a TomTom waypoint when `settings.routeTomTom` (default on) and TomTom is loaded. `Utils.TomTom` only removes the uid it created; TomTom calls are `pcall`ed. Cleared on `End`, on a step without position and when the option is turned off. The option is greyed out without TomTom.
 
 ## Route Guide rules (from the approved spec)
@@ -158,14 +158,14 @@ Rules:
   - Flight nodes are keyed by Classic Era TaxiNodes ID (wago.tools). Flight master coordinates come from pfQuest (`tools/travel_seed.py`).
   - Forever-only additions (checked 2026-12-07 against wowforever.be and classicwowforever.com):
     - flight points: Farholde Keep, Rog'mar, Tainted Foothills, Summit of Eternity;
-    - ships: Stormwind Harbor↔Auberdine, the Menethil↔Southshore↔Auberdine loop, Steamwheedle↔Powderfuse;
+    - ships: Stormwind Harbor↔Auberdine, the Menethil→Southshore→Auberdine loop (the two Southshore legs are `oneway = true`, sailing a→b only; Auberdine↔Menethil is the two-way Classic boat), Steamwheedle↔Powderfuse;
     - the Valanaar transports, which are `off = true` because their position is unsourced.
   - Uncertain coordinates are tagged `-- verify`.
   - Krol'dok Stronghold, Forever's new dungeon, is **not** in the quest data.
 
 ## Tests
 
-- `python -I tests/run_tests.py`: syntax and Lua 5.1 check, then `tests/scenarios.lua` (108 checks) and `tests/route_scenarios.lua` (339 checks).
+- `python -I tests/run_tests.py`: syntax and Lua 5.1 check, then `tests/scenarios.lua` (108 checks) and `tests/route_scenarios.lua` (360 checks).
   - The Lua 5.1 check also scans `--[[ ]]` block comments line by line: don't put `~` in them.
   - Uses the `lupa` package and the mocked WoW API in `tests/wow_mock.lua` (global `MOCK`). The mock's `Hide()` fires `OnHide` like the client; tests mock `TomTom` as a global and reset it to `nil`.
   - Mocked maps:
@@ -175,7 +175,7 @@ Rules:
 - `python -I tools/test_chains.py` and `python -I tools/test_travel_data.py` test the data tools and the travel data.
 - `build_and_install.bat` runs the tests, builds `dist/DungeonQuestAlert-<version>.zip` and mirrors the addon into the local WoW: Forever AddOns folder. It writes outside the repo, so ask before running it.
 - **Mocks can't catch** in-game rendering, real API availability or coordinate errors. Open in-game checks for 3.0.0 (the 2.x window checks are obsolete):
-  - 3.0.0: every tab's layout at 800x560 (Now cards, Dungeons list + detail and "..." menu, Route stages and folding, Party picker and grid with 4 members, Options two columns fit); the intro overlay and "?" button position next to the close button; tab buttons; the tracker look (outlined text, hover backdrop, close button), dragging vs. clicking, Alt-Z; the minimap button, addon compartment and Game Menu settings panel buttons;
+  - 3.0.0: every tab's layout at 1040x720 (Now cards incl. "Ready to run", Dungeons list + detail and "..." menu, Route stages and folding, Party picker and grid with 4 members, Options two columns fit); the intro overlay and "?" button position next to the close button; tab buttons; the tracker look (outlined text at 15/13 pt with line spacing, hover backdrop, close button); the "Show on map" button (`OpenWorldMap` / `WorldMapFrame:SetMapID`, `INV_Misc_Map02` icon, pin restored on `WorldMapFrame` OnHide), tracker right-click / shift-click, the route restored after `/reload` (chat line, re-planned), dragging vs. clicking, Alt-Z; the minimap button, addon compartment and Game Menu settings panel buttons;
   - 2.7.0: addon messages between two players with the addon (`C_ChatInfo` on Forever, `CHAT_MSG_ADDON` sender format with realm), `C_QuestLog.IsUnitOnQuest` for a member without the addon;
   - 2.6.0: the turn-in route starts after leaving a dungeon (portal and hearthstone);
   - 2.5.0: the instance IDs in `TravelData.instances` (enter each dungeon), that `C_QuestLog.GetQuestObjectives` exists on Forever (else the legacy fallback);
@@ -193,12 +193,11 @@ Rules:
   - Remote `origin` = GitHub `LorisBachert/wow-dungeon-quest-alert`, branch `main`.
   - Git converts line endings to CRLF; the warnings about it are harmless.
   - `.gitignore` excludes `dist/`, `__pycache__/`, `tests/last_run.txt`, `.idea/workspace.xml` and `.superpowers/`.
-- **Pins:** reuse `Utils.SetWaypoint` for map pins (`UIKit.PinButton`) and `UIKit.NewList` for new list UIs.
+- **Pins:** reuse `Utils.SetWaypoint` for map pins (`UIKit.PinButton`), `Utils.ShowOnMap` (opens the world map on the zone and pins the spot quietly; `UIKit.MapButton`) and `UIKit.NewList` for new list UIs (every list line with a position shows both buttons).
 
 ## Known limitations / deferred ideas
 
 - Item-started quests: 11 steps have an `it` item ID; any other item-started step shows "Loot the quest item from <npc>".
 - Route stops don't use the giver positions the addon learns by meeting NPCs (`DB:Learn`).
-- The Forever Menethil↔Southshore↔Auberdine boat loop is one-way in game but modelled as two-way, so its cost can be underestimated.
 - Continent names in the flight warning are hard-coded in English.
 - A taxi map with zero recognised nodes always prints a chat message. This is intentional: it makes node-name or locale mismatches visible.

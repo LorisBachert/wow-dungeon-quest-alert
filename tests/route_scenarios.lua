@@ -148,6 +148,12 @@ do
   d3.transports = { data().transports[2] }
   local g3 = Travel:NewGraph(d3, ctx())
   check("R9 off-only transport unreachable", g3:Cost(g3:From(from, false), to) == math.huge)
+  local d4 = data()
+  d4.transports = { { k = "boat", f = "A", cost = 240, oneway = true, a = { 40, 5, 20, "Dock" }, b = { 148, 50, 50, "Far Dock" } } }
+  local g4 = Travel:NewGraph(d4, ctx())
+  local fwd, fwdLegs = g4:Cost(g4:From(from, false), to)
+  check("R10b oneway boat: sails a -> b", fwd < math.huge and hasKind(fwdLegs, "boat"), kinds(fwdLegs))
+  check("R10c oneway boat: no way back b -> a", g4:Cost(g4:From(to, false), from) == math.huge)
 end
 
 -- hub table is built once per graph, not per query
@@ -1509,6 +1515,34 @@ do
   leave()
   check("T1d after leaving the route stays", R.route == r and T:Mode() == "route")
 
+  -- T9: right-click / shift-click shows the current step on the map; closing the map puts the pin back
+  do
+    local saveMapFrame, saveOpen, saveShift, saveAuto = _G.WorldMapFrame, _G.OpenWorldMap, _G.IsShiftKeyDown, S.routeAutoPin
+    local opened
+    _G.WorldMapFrame = CreateFrame("Frame")
+    _G.OpenWorldMap = function(mapID) opened = mapID; WorldMapFrame:Show() end
+    DQA.Utils.mapHooked, DQA.Utils.pinMovedByMap = nil, nil
+    S.routeAutoPin = true
+    local step = r.steps[DQA.Planner:CurrentIndex(r)]
+    T.frame._scripts.OnClick(T.frame, "RightButton")
+    check("T9 right-click opens the map on the current step, not the window", opened == step.pos.mapID
+      and not MW:IsShown(), tostring(opened))
+    opened = nil
+    _G.IsShiftKeyDown = function() return true end
+    T.frame._scripts.OnClick(T.frame, "LeftButton")
+    _G.IsShiftKeyDown = saveShift
+    check("T9b shift-click does the same", opened == step.pos.mapID and not MW:IsShown())
+    -- show another place on the map: the pin moves there, and back to the current step when the map closes
+    DQA.Utils.ShowOnMap({ mapID = 1429, mapX = 0.1, mapY = 0.2 }, "Elsewhere")
+    local moved = MOCK.waypoint
+    WorldMapFrame:Hide()
+    check("T9c closing the map puts the pin back on the current step", moved and moved.mapID == 1429
+      and MOCK.waypoint and MOCK.waypoint.mapID == step.pos.mapID and MOCK.waypoint.x == step.pos.mapX,
+      tostring(MOCK.waypoint and MOCK.waypoint.mapID))
+    _G.WorldMapFrame, _G.OpenWorldMap, S.routeAutoPin = saveMapFrame, saveOpen, saveAuto
+    DQA.Utils.mapHooked, DQA.Utils.pinMovedByMap = nil, nil
+  end
+
   -- T2: many objectives: capped with "+N more"
   local many = {}
   for i = 1, 12 do many[i] = { text = "Thing " .. i .. ": 0/1", finished = false } end
@@ -1665,6 +1699,31 @@ do
   QT.GetDungeonSummary = realSummary
   PC.results, MOCK.party, MOCK.onQuest = {}, {}, {}
   DQA.PartyPage.picked, DQA.PartyPage.area = nil, nil
+
+  -- N10 a fully prepared dungeon (all quests in the log, nothing to pick up) gets a "Ready to run" card
+  local prep = {
+    [1581] = { available = 0, accepted = 2, turnIn = 0 }, [717] = { available = 0, accepted = 1, turnIn = 0 },
+    [1477] = { available = 0, accepted = 1, turnIn = 1 },   -- everything ready to turn in: not "to run"
+  }
+  QT.GetDungeonSummary = function(self, area)
+    local p = prep[area] or { available = 0, accepted = 0, turnIn = 0 }
+    return { available = p.available, accepted = p.accepted, turnIn = p.turnIn, inRange = true, quests = {},
+      total = p.accepted, completed = 0, locked = 0 }
+  end
+  c = card("prepared")
+  check("N10 prepared card: most open quests first, +N others", c and c.area == 1581 and c.title == "Ready to run"
+    and c.button == "Plan route" and c.text:find("The Deadmines - 2 quests in your log", 1, true) == 1
+    and c.text:find("+1 other dungeon", 1, true) ~= nil, c and c.text)
+  check("N10b no best card for a prepared dungeon", card("best") == nil)
+  QT:SetDungeonHidden(1581, true)
+  c = card("prepared")
+  check("N10c hidden dungeons are skipped", c and c.area == 717, c and tostring(c.area))
+  QT:SetDungeonHidden(1581, false)
+  R:Open(1581)
+  c = card("prepared")
+  check("N10d not for the dungeon the route goes to", c == nil or c.area ~= 1581, c and tostring(c.area))
+  R:End(); MW:Hide()
+  QT.GetDungeonSummary = realSummary
 
   -- N6 nothing to show
   MOCK.player.level = 1
@@ -2155,15 +2214,54 @@ do
   check("R5 header: title, stage and step progress", f.title:GetText() == "Route: The Deadmines"
     and f.progress:GetText():find("^Stage %d+ of %d+") ~= nil
     and f.progress:GetText():find("Step " .. cur .. " of " .. #r.steps, 1, true) ~= nil, f.progress:GetText())
-  -- only the current stage is open: fewer lines than steps + stage headers
-  local shownLines = 0
-  for i = 1, f.stepList.n do if f.lines[i].stage == nil then shownLines = shownLines + 1 end end
-  check("R4b folded stages hide their steps", shownLines < #r.steps, shownLines .. "/" .. #r.steps)
+  local function stepLines()
+    local n = 0
+    for i = 1, f.stepList.n do if f.lines[i].stage == nil then n = n + 1 end end
+    return n
+  end
+  local stageCount = #RP.Stages(r, cur)
+  check("R4a every stage is open by default", stepLines() == #r.steps and f.foldAll:GetText() == "Collapse all",
+    stepLines() .. "/" .. #r.steps .. " " .. tostring(f.foldAll:GetText()))
+  f.foldAll._scripts.OnClick(f.foldAll)
+  check("R4b Collapse all folds every stage but the current one", stageCount < 2 or (stepLines() < #r.steps
+    and f.foldAll:GetText() == "Expand all"), stepLines() .. "/" .. #r.steps)
   local header
-  for i = 1, f.stepList.n do if f.lines[i].stage and f.lines[i].stage ~= 1 then header = f.lines[i] break end end
+  for i = 1, f.stepList.n do
+    local k = f.lines[i].stage
+    if k and not RP.Stages(r, cur)[k].current then header = f.lines[i] break end
+  end
   local before = f.stepList.n
   if header then header.onClick(header) end
-  check("R4c clicking a stage header unfolds it", f.stepList.n > before)
+  check("R4c clicking a folded stage header unfolds it", stageCount < 2 or f.stepList.n > before)
+  f.foldAll._scripts.OnClick(f.foldAll)
+  f.foldAll._scripts.OnClick(f.foldAll)
+  check("R4d Expand all opens every stage again", stepLines() == #r.steps, stepLines() .. "/" .. #r.steps)
+  -- flat list: no region headers, every step, no Collapse all button
+  local saveGrouped = S.routeGrouped
+  f.grouped:SetChecked(false)
+  f.grouped._scripts.OnClick(f.grouped)
+  local headers = 0
+  for i = 1, f.stepList.n do if f.lines[i].stage then headers = headers + 1 end end
+  check("R4f flat list: all steps, no region headers", S.routeGrouped == false and headers == 0
+    and stepLines() == #r.steps and not f.foldAll:IsShown()
+    and f.progress:GetText():find("^Stage") == nil, headers .. " " .. stepLines() .. "/" .. #r.steps)
+  f.grouped:SetChecked(true)
+  f.grouped._scripts.OnClick(f.grouped)
+  check("R4g grouped again: region headers and Collapse all are back", S.routeGrouped == true
+    and f.foldAll:IsShown() and f.lines[1].stage ~= nil)
+  S.routeGrouped = saveGrouped
+  -- the current step has a Show-on-map button next to its pin
+  local mapBtn
+  for i = 1, f.stepList.n do
+    local l = f.lines[i]
+    if l.map and l.map:IsShown() and l.map.entry then mapBtn = l.map break end
+  end
+  local saveOpen, opened = _G.OpenWorldMap, nil
+  _G.OpenWorldMap = function(mapID) opened = mapID end
+  if mapBtn then mapBtn._scripts.OnClick(mapBtn) end
+  _G.OpenWorldMap = saveOpen
+  check("R4e Show on map opens the world map on the step's zone", mapBtn ~= nil and opened == mapBtn.entry.mapID,
+    tostring(opened))
   for _, s in ipairs(r.steps) do s.done = true end
   DQA.Route:Refresh()
   check("R8 every step done: 'All N steps done', no error", f.progress:GetText():find("All " .. #r.steps .. " steps done", 1, true) ~= nil,
@@ -2199,6 +2297,38 @@ do
       and DQA.Planner.active == nil)
     check("RC2 Open / End work without creating a window", DQA.MainWindow:IsShown() == mwShown)
     table.remove(Route.listeners)
+
+    -- RP: the open route survives /reload (per character) and is re-planned after login
+    local C = DQA.charDB
+    Route:Open(1581)
+    check("RP1 opening a route saves it per character", C.route and C.route.area == 1581 and not C.route.turnIn)
+    -- /reload: the in-memory route is gone, the saved one stays
+    Route.route, Route.area, DQA.Planner.active = nil, nil, nil
+    Route:OnLogin()
+    MOCK.instance = { type = "party", id = 36 }
+    MOCK.Tick()
+    check("RP2 inside an instance: restore waits", Route.route == nil and Route.pendingRestore ~= nil)
+    MOCK.instance = nil
+    local chatBefore = #MOCK.chat
+    MOCK.Tick()
+    check("RP3 outside: the route is planned again from here", Route.route ~= nil and Route.route.area == 1581
+      and Route.pendingRestore == nil and table.concat(MOCK.chat, " ", chatBefore + 1):find("Route restored", 1, true) ~= nil,
+      table.concat(MOCK.chat, " | ", chatBefore + 1))
+    Route:End()
+    check("RP4 End forgets the saved route", C.route == nil)
+    Route:OnLogin()
+    check("RP5 nothing saved: nothing to restore", Route.pendingRestore == nil)
+    -- an automatic turn-in route is dropped when the player logs in inside a dungeon
+    C.route = { area = 1581, turnIn = true, auto = true }
+    Route:OnLogin()
+    MOCK.instance = { type = "party", id = 36 }
+    MOCK.Tick()
+    check("RP6 auto turn-in route + inside a dungeon: dropped", Route.route == nil and Route.pendingRestore == nil
+      and C.route == nil)
+    MOCK.instance = nil
+    C.route = { area = 999999 }
+    Route:OnLogin()
+    check("RP7 unknown dungeon in the save: ignored and cleared", Route.pendingRestore == nil and C.route == nil)
     MOCK.player = saveP
     DQA.QuestTracker:Changed()
   end

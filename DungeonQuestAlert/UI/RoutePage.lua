@@ -2,31 +2,33 @@
   DungeonQuestAlert - UI/RoutePage.lua
   Route tab of the main window: the active route (DQA.Route), steps grouped into stages by place.
 
-    Route: The Deadmines                                   [Recalculate] [End]
+    Route: The Deadmines                   [Collapse all] [Recalculate] [End]
     Stage 2 of 3 - Step 3 of 9 - about 14 min left
     [=======-------------------------------]
     about 9 stops - 3 quests - about 25 min (+2 The Stockade)
     (!) warnings banner, only when there are any
     +---------------------------------------------------------+
-    | [+] Stormwind City - 1 pick-up, fly to Sentinel Hill    |  <- done stage, folded
-    | [-] Westfall                                            |  <- current stage, open
-    |     > (icon) 3  Pick up Red Silk Bandanas        [pin]  |
+    | [+] Stormwind City - 1 pick-up, fly to Sentinel Hill    |  <- stage folded by a click
+    | [-] Westfall                                            |  <- open (the default)
+    |     > (icon) 3  Pick up Red Silk Bandanas   [map] [pin] |
     |       (icon) 4  Turn in The Defias Brotherhood          |
-    | [+] To the dungeon - walk, enter                        |  <- later stage, folded
+    | [-] To the dungeon - walk, enter                        |
     | [+] Notes (3)                                           |
     +---------------------------------------------------------+
     [ ] Include quests for other dungeons on the way
 
   A stage is a run of steps in one zone. A travel leg (fly, boat, zeppelin, tram, hearthstone, or a walk
   into another zone) closes the stage it leaves from and is its last line. The stage with the "enter" step
-  is "To the dungeon". Stages can be opened / closed by clicking (per route, this session).
+  is "To the dungeon". All stages start open; they can be folded by clicking (per route, this session).
+  "Collapse all" folds every stage but the current one; "Expand all" opens them all again.
+  "Group by region" (settings.routeGrouped, default on, also in Options) off: one flat list of all steps.
 ]]
 
 local _, ns = ...
 local DQA = ns
 local RP = DQA:RegisterModule("RoutePage", {})
 
-RP.open = {}          -- [stage index] = true / false (clicked); nil = default (only the current stage open)
+RP.open = {}          -- [stage index] = true / false (clicked); nil = default (open)
 RP.notesOpen = false
 
 local TRAVEL = { fly = true, boat = true, zeppelin = true, tram = true, hearth = true }
@@ -128,6 +130,14 @@ function RP:Build(parent)
     "Plan the route again from where you are now. The order of the steps only changes when you press this.")
   recalc:SetPoint("RIGHT", endBtn, "LEFT", -6, 0)
   f.recalc = recalc
+  local foldAll = K.Button(f, "Collapse all", 110, 24, function() RP:ToggleAll() end)
+  foldAll:SetPoint("RIGHT", recalc, "LEFT", -6, 0)
+  K.SetTooltip(foldAll, function() return RP.anyOpen and "Collapse all" or "Expand all" end,
+    function()
+      if (RP.stageCount or 0) <= 1 then return "This route has only one stage." end
+      return RP.anyOpen and "Fold every stage except the current one." or "Show the steps of every stage."
+    end)
+  f.foldAll = foldAll
 
   local progress = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
   progress:SetJustifyH("LEFT")
@@ -168,6 +178,14 @@ function RP:Build(parent)
   cb:SetPoint("BOTTOMLEFT", 0, 0)
   f.others = cb
 
+  local grouped = K.CheckButton(f, "Group by region", function(self)
+    DQA.settings.routeGrouped = self:GetChecked() and true or false
+    RP.scrollPending = true
+    RP:Refresh()
+  end, "Group by region", "Group the steps into foldable regions (stages). Off: one flat list of all steps.")
+  grouped:SetPoint("BOTTOMLEFT", 440, 0)
+  f.grouped = grouped
+
   -- Empty state
   local empty = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
   empty:SetPoint("CENTER", 0, 30)
@@ -177,7 +195,24 @@ function RP:Build(parent)
     "Go to Dungeons", "Open the Dungeons tab to choose a dungeon.")
   go:SetPoint("TOP", empty, "BOTTOM", 0, -12)
   f.goBtn = go
-  f.routeWidgets = { title, endBtn, recalc, progress, bar, summary, panel, cb }
+  f.routeWidgets = { title, endBtn, recalc, foldAll, progress, bar, summary, panel, cb, grouped }
+end
+
+-- A stage is open unless it was folded by a click (or by "Collapse all").
+local function IsOpen(k)
+  return RP.open[k] ~= false
+end
+
+-- Expand all stages, or collapse all but the current one when any other stage is open.
+function RP:ToggleAll()
+  local route = DQA.Route.route
+  if not route then return end
+  local stages = RP.Stages(route, DQA.Planner:CurrentIndex(route))
+  local collapse = self.anyOpen
+  for k, st in ipairs(stages) do
+    self.open[k] = (not collapse) or (st.current == true)
+  end
+  self:Refresh()
 end
 
 -- Header block (banner, progress, summary) and the step panel below it.
@@ -260,8 +295,11 @@ function RP:Refresh()
   for _, s in ipairs(route.steps) do if s.done then done = done + 1 end end
   local stageNo
   for k, st in ipairs(stages) do if st.current then stageNo = k end end
+  local grouped = S.routeGrouped ~= false
+  f.grouped:SetChecked(grouped)
+  f.foldAll:SetShown(grouped)
   local progress = Route:ProgressText(route, current)
-  if stageNo then progress = "Stage " .. stageNo .. " of " .. #stages .. K.DOT .. progress end
+  if grouped and stageNo then progress = "Stage " .. stageNo .. " of " .. #stages .. K.DOT .. progress end
   f.progress:SetText(progress)
   K.SetProgress(f.progressBar, done, total, current and "accepted" or "ready")
 
@@ -279,9 +317,23 @@ function RP:Refresh()
   for _, l in ipairs(list.lines) do l.stage = nil end
   list:Begin()
   local currentTop
+  self.anyOpen = false
   for k, st in ipairs(stages) do
-    local open = self.open[k]
-    if open == nil then open = st.current and true or false end
+    if not st.current and IsOpen(k) then self.anyOpen = true end
+  end
+  f.foldAll:SetText(self.anyOpen and "Collapse all" or "Expand all")
+  self.stageCount = #stages
+  f.foldAll:SetEnabled(#stages > 1)
+  if not grouped then
+    -- flat list: every step in route order, no region headers
+    for i = 1, #route.steps do
+      local line = StepLine(list, route, i, current)
+      if i == current then currentTop = line.top end
+    end
+    stages = {}
+  end
+  for k, st in ipairs(stages) do
+    local open = IsOpen(k)
     local label
     if st.done then
       label = K.Paint("completed", st.title .. (st.summary ~= "" and (" - " .. st.summary) or ""))

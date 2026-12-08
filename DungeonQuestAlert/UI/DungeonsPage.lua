@@ -29,8 +29,8 @@ local DQA = ns
 local Overview = DQA:RegisterModule("DungeonsPage", {})
 
 local ROW_HEIGHT = 30
-local LIST_WIDTH = 280
-local WIDTH = 780   -- page width inside the main window
+local LIST_WIDTH = 320
+local WIDTH = DQA.MainWindow.WIDTH - 20   -- page width inside the main window
 local DETAIL_TOP = 74      -- height of the fixed detail header block
 
 local ICONS = {
