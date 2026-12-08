@@ -140,7 +140,7 @@ function MB:OnClick(button)
     DQA.Config:ToggleWindow()
   elseif IsShiftKeyDown and IsShiftKeyDown() then
     local area = DQA.RouteUI and DQA.RouteUI.area
-    if area then DQA.RouteUI:Open(area) else DQA.Overview:Show() end
+    if area then DQA.RouteUI:Open(area, DQA.RouteUI.turnIn) else DQA.Overview:Show() end
   else
     DQA.Overview:Toggle()
   end

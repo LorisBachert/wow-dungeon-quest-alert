@@ -124,6 +124,7 @@ local HELP = {
   "/dqa interval <minutes> - repeat interval per quest giver (0 = once per session)",
   "/dqa faction mine | all - faction filter",
   "/dqa route <dungeon> - plan a quest and travel route to a dungeon",
+  "/dqa turnin <dungeon> - plan a route to turn in the dungeon's finished quests",
   "/dqa checklist - show the quest checklist again (inside a dungeon)",
   "/dqa hide <dungeon> | unhide <dungeon> - hide a dungeon (no alerts, not listed, not on routes)",
   "/dqa test - show a test alert",
@@ -222,6 +223,19 @@ local function HandleSlash(msg)
     MB:SetVisible(ParseToggle(arg, MB:IsVisible()))
     Config:Refresh()
     DQA:Print("Minimap button " .. OnOff(MB:IsVisible()))
+  elseif cmd == "turnin" then
+    local area, matches = FindDungeon(arg)
+    if area then
+      if DQA.DungeonChecklist:ReadyCount(area) > 0 then
+        DQA.RouteUI:Open(area, true)
+      else
+        DQA:Print("No quests of " .. DQA.Database:GetDungeonName(area) .. " are ready to turn in.")
+      end
+    elseif matches and #matches > 1 then
+      DQA:Print("Ambiguous dungeon name: " .. table.concat(matches, ", "))
+    else
+      DQA:Print("Usage: /dqa turnin <dungeon name>")
+    end
   elseif cmd == "checklist" then
     DQA.DungeonChecklist:Reopen()
   elseif cmd == "hide" or cmd == "unhide" then

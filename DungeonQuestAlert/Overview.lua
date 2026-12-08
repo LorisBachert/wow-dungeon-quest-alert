@@ -134,7 +134,7 @@ function Overview:Create()
 
   local name = right:CreateFontString(nil, "OVERLAY", "GameFontHighlightLarge")
   name:SetPoint("TOPLEFT", 14, -12)
-  name:SetPoint("RIGHT", -216, 0)
+  name:SetPoint("RIGHT", -302, 0)
   name:SetJustifyH("LEFT")
   name:SetWordWrap(false)
   f.detailName = name
@@ -171,6 +171,12 @@ function Overview:Create()
   end)
   hideBtn:SetPoint("RIGHT", routeBtn, "LEFT", -6, 0)
   f.hideBtn = hideBtn
+
+  local turnInBtn = K.Button(right, "Turn in", 80, 26, function()
+    if Overview.selected then DQA.RouteUI:Open(Overview.selected, true) end
+  end, "Turn in")
+  turnInBtn:SetPoint("RIGHT", hideBtn, "LEFT", -6, 0)
+  f.turnInBtn = turnInBtn
 
   local divider = K.Divider(right)
   divider:SetPoint("TOPLEFT", 10, -DETAIL_TOP + 4)
@@ -357,6 +363,12 @@ function Overview:RenderDetail(area, s)
   local pos = DQA.NPCScanner:GetPlayerWorldPosition()
   f.hideBtn:SetText(QT:IsDungeonHidden(area) and "Unhide" or "Hide")
   f.hideBtn:SetEnabled(true)
+  local ready = DQA.DungeonChecklist:ReadyCount(area)
+  f.turnInBtn:SetEnabled(ready > 0)
+  f.turnInBtn.tooltipText = ready > 0
+    and ("Plan a route to turn in the " .. ready .. " ready quest" .. (ready == 1 and "" or "s") ..
+      " of this dungeon (and ready quests of other dungeons that cost at most 1 minute extra).")
+    or "No quests of this dungeon are ready to turn in."
   list:Begin()
 
   -- Header block
@@ -517,6 +529,8 @@ function Overview:Refresh()
     self:UpdateRouteButton(nil)
     f.hideBtn:SetText("Hide")
     f.hideBtn:SetEnabled(false)
+    f.turnInBtn:SetEnabled(false)
+    f.turnInBtn.tooltipText = "Select a dungeon first."
     f.detailList:Begin()
     f.detailList:Add(30, K.Paint("muted", "No dungeon matches the filters."), { font = "GameFontHighlight" })
     f.detailList:Finish()

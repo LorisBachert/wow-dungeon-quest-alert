@@ -31,7 +31,8 @@ Config.DEFAULTS = {
   ovOnlyRange     = false,
   routeOthers     = false,
   routeAutoPin    = true,     -- route window: move the map pin to the current step
-  checklist       = true,     -- quest checklist inside dungeons (DungeonChecklist)
+  checklist       = true,
+  routeTurnIn     = true,     -- open the turn-in route when leaving a dungeon with ready quests     -- quest checklist inside dungeons (DungeonChecklist)
   routeTomTom     = true,     -- route: TomTom waypoint on the current step, if TomTom is loaded
   -- routeMiniPos (no default): saved position of the mini route tracker { point, relPoint, x, y }
   minimap         = { hide = false, angle = 215 },   -- minimap button (angle in degrees)
@@ -150,11 +151,12 @@ end
 --   [Test Alert] [Reset popup position]  Route
 --                                        [x] Auto-pin next step
 --                                        [x] Use TomTom arrow (disabled without TomTom)
+--                                        [x] Plan turn-in route after a dungeon
 --                                        [x] Show quest checklist in dungeons
 --                                        [Dungeon Overview] [Close]
 ------------------------------------------------------------------------
 
-local WIN_W, WIN_H = 600, 490
+local WIN_W, WIN_H = 600, 514
 local COL_W = 262
 Config.checkButtons, Config.cycleButtons = {}, {}
 local checks, cycles = {}, {}
@@ -297,6 +299,9 @@ function Config:CreateWindow()
       end
     end)
   tomtom.enabled = function() return DQA.Utils.TomTom.Available() end
+  Check(right, "Plan turn-in route after a dungeon", "routeTurnIn",
+    "When you leave a dungeon with quests ready to turn in, open a route to their quest givers. " ..
+    "Also: the Turn in button in the Dungeon Overview and /dqa turnin <dungeon>.")
   Check(right, "Show quest checklist in dungeons", "checklist",
     "Inside a dungeon, show a small list of the quests you carry for it with their objectives. " ..
     "Also: /dqa checklist.", nil, function(v)

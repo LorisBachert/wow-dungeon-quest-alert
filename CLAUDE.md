@@ -43,6 +43,7 @@ Modules use `DQA:RegisterModule("Name", {})` with `OnInitialize` (runs after all
 ### Shared shapes
 
 - **Pos** = `{ continent, x, y, mapID, mapX, mapY, area }`. `x`/`y` are world yards; compare distances only on the same continent.
+- **Turn-in route (2.6.0):** `Planner:Plan(area, { turnIn = true })` -> `route.turnIn`: hand-in stops for the dungeon's quests in the log (`d == area` or `ins == area`) that are ready; not ready -> blocked "not ready to turn in yet"; no entrance, chains, breadcrumbs, "other dungeons" checkbox or quest-log warning; ordered without an end point. Ready quests of other (not hidden) dungeons are inserted cheapest-first while the insertion costs <= `Planner.TURNIN_DETOUR` (60 s); they count in `route.extra`. `RouteUI:Open(area, turnIn)` / `RouteUI.turnIn` keep the mode through Recalculate; title "Turn in: <dungeon>". Opens automatically on leaving a dungeon (`DungeonChecklist:TryTurnIn`, `settings.routeTurnIn`, default on) when a quest is ready, the dungeon is not hidden and no route for another dungeon is open; waits for a map position. Manual: Overview "Turn in" button, `/dqa turnin <dungeon>`. No follow-up quests (the data has no "next quest").
 - **Dungeon checklist (2.5.0):** lists quests in the log with `d == area` or `ins == area` (quests and chain steps), objectives from `C_QuestLog.GetQuestObjectives`, else the legacy leaderboard API, else title only. Shown when `settings.checklist` and there is at least one quest; its close button hides it until the next instance entry (`/dqa checklist` reopens). It never touches the route. `TravelData.instances` maps Classic instance IDs to dungeon areas (all `-- verify`).
 - **Hidden dungeons (2.4.0):** per character in `DungeonQuestAlertCharDB.hiddenDungeons` (`QT:IsDungeonHidden` / `SetDungeonHidden`). Muted everywhere: `QT:GetAlertableQuests` skips their quests, the Overview hides them unless `settings.ovShowHidden` (right-click a row or the detail Hide button toggles), they are not counted in the Overview summary or the minimap tooltip, and the Planner never adds them as other dungeons (`ctx.isHidden` in tests, else QuestTracker). An explicitly planned route to a hidden dungeon still works.
 - **Units (2.4.0):** yards internally everywhere; the UI shows meters only (`Utils.YardsToMeters` / `MetersToYards`, `Utils.FormatDistance`, `UIKit.ShortDistance`). Detection radius settings are meters: `radiusMeters` (default 500) outside cities, `cityRadiusMeters` (default 50) in rested areas (`IsResting()`: capitals and inns); `Config:RadiusYards()` picks one per scan. The old yard setting `radius` is dropped on load.
@@ -92,7 +93,7 @@ Rules:
 - **Start and end:**
   - The route starts at the player's position and ends at the dungeon entrance.
   - It is planned outside instances only. Inside one, the player gets "Leave the instance to plan a route".
-  - Turn-ins after the run are out of scope.
+  - Turn-ins after the run: a separate turn-in route (2.6.0), see below.
 - **Full chains:** each chain starts at its first *unfinished* step. Every step becomes up to three stops: pickup → objective → handin.
   - The dungeon quest itself is **pickup only**.
   - Order rules: objective comes after pickup; step N is handed in before step N+1 is picked up.
@@ -153,7 +154,7 @@ Rules:
 
 ## Tests
 
-- `python -I tests/run_tests.py`: syntax and Lua 5.1 check, then `tests/scenarios.lua` (108 checks) and `tests/route_scenarios.lua` (208 checks).
+- `python -I tests/run_tests.py`: syntax and Lua 5.1 check, then `tests/scenarios.lua` (108 checks) and `tests/route_scenarios.lua` (232 checks).
   - The Lua 5.1 check also scans `--[[ ]]` block comments line by line: don't put `~` in them.
   - Uses the `lupa` package and the mocked WoW API in `tests/wow_mock.lua` (global `MOCK`). The mock's `Hide()` fires `OnHide` like the client; tests mock `TomTom` as a global and reset it to `nil`.
   - Mocked maps:
@@ -162,7 +163,8 @@ Rules:
   - Add maps there when a real-data test needs them, and restore any `MOCK` state a test changes.
 - `python -I tools/test_chains.py` and `python -I tools/test_travel_data.py` test the data tools and the travel data.
 - `build_and_install.bat` runs the tests, builds `dist/DungeonQuestAlert-<version>.zip` and mirrors the addon into the local WoW: Forever AddOns folder. It writes outside the repo, so ask before running it.
-- **Mocks can't catch** in-game rendering, real API availability or coordinate errors. Open in-game checks for 2.1.0-2.5.0:
+- **Mocks can't catch** in-game rendering, real API availability or coordinate errors. Open in-game checks for 2.1.0-2.6.0:
+  - 2.6.0: the turn-in route opens after leaving a dungeon (portal and hearthstone), the Overview header fits three buttons, Options window height 514;
   - 2.5.0: the instance IDs in `TravelData.instances` (enter each dungeon), that `C_QuestLog.GetQuestObjectives` exists on Forever (else the legacy fallback), the checklist look and its "+N more" cap, Options window height 490;
   - 2.4.0: the Overview header fits the "Show hidden (N)" checkbox next to the other filters; Hide/Unhide button left of Plan Route; Options window with the extra "Radius in cities" row; whether 500 m outside cities alerts too often;
   - 2.3.0: the mini tracker (look, dragging, click vs. drag, wrapping), the collapse icon position in the Route title bar, and the TomTom arrow with a real TomTom;
@@ -173,7 +175,7 @@ Rules:
 
 ## Conventions
 
-- **Version:** lives in the TOC (`## Version:`), currently 2.5.0. Bump it for releases.
+- **Version:** lives in the TOC (`## Version:`), currently 2.6.0. Bump it for releases.
 - **Git:**
   - Remote `origin` = GitHub `LorisBachert/wow-dungeon-quest-alert`, branch `main`.
   - Git converts line endings to CRLF; the warnings about it are harmless.

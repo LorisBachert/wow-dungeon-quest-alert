@@ -56,6 +56,11 @@ have not accepted yet, it shows a popup and plays a sound. It works in any clien
     and the route shows "Flight paths not verified for <continent> - open any flight master".
   - Verify in game: dock and entrance coordinates that are marked as approximate (about 2%) and
     the Dalaran / Valanaar transports, which are disabled.
+- **Turn-in route**: when you leave a dungeon with quests ready to turn in, a route to their quest givers
+  opens (Route window or mini tracker, with pins and TomTom), ordered by travel time and ending at the last
+  turn-in. Ready quests of other dungeons are added when they cost at most 1 minute extra. Also from the
+  **Turn in** button in the Dungeon Overview and `/dqa turnin <dungeon>`; turn the automatic route off in
+  the options. Follow-up quests are not included (the quest data has no "next quest").
 - **Quest checklist in dungeons**: when you enter a dungeon, a small movable list shows the quests you
   carry for it (and quests whose objectives are inside it) with live objective progress; done
   objectives are ticked, and "All done - leave the dungeon to turn in" appears when everything is
@@ -109,6 +114,7 @@ options) and Game Menu → Options → AddOns → DungeonQuestAlert work too.
 | `/dqa dungeons` | Dungeon Overview |
 | `/dqa minimap [on\|off]` | Show or hide the minimap button |
 | `/dqa route <dungeon>` | Route Guide window for a dungeon |
+| `/dqa turnin <dungeon>` | Route to turn in a dungeon's finished quests |
 | `/dqa checklist` | Show the quest checklist again (inside a dungeon) |
 | `/dqa hide <dungeon>` / `unhide <dungeon>` | Hide a dungeon (no alerts, not listed, not on routes), or show it again |
 | `/dqa on` / `off` | Enable or disable the addon |
@@ -137,7 +143,7 @@ The options window ("Dungeon Quests - Options") is grouped:
   Hide quests missing prerequisites · Hide quests above my level · Alert for quests already accepted
 - **Popup:** Popup duration · Alert sound · Test Alert · Reset popup position
 - **Advanced:** Debug mode
-- **Route:** Auto-pin next step · Use TomTom arrow (greyed out when TomTom is not loaded) · Show quest checklist in dungeons
+- **Route:** Auto-pin next step · Use TomTom arrow (greyed out when TomTom is not loaded) · Plan turn-in route after a dungeon · Show quest checklist in dungeons
 
 Value buttons (radius, interval, ...): left-click for the next value, right-click for the previous
 one. Every option has a tooltip. The route window's "Include quests for other dungeons on the way"

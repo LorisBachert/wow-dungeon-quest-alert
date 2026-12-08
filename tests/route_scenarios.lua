@@ -1378,6 +1378,8 @@ do
   local function leave() MOCK.instance = nil; MOCK.Fire("ZONE_CHANGED_NEW_AREA") end
   MOCK.onQuest, MOCK.questComplete, MOCK.objectives = {}, {}, {}
   check("K14 checklist option defaults to on", DQA.Config.DEFAULTS.checklist == true and S.checklist == true)
+  local saveTurnIn = S.routeTurnIn
+  S.routeTurnIn = false   -- these checks are about the checklist; the turn-in route has its own block
 
   enter(36)
   check("K12 no quests for the dungeon: no checklist", not shown())
@@ -1434,6 +1436,98 @@ do
   SlashCmdList.DUNGEONQUESTALERT("checklist")
   check("K13b /dqa checklist outside a dungeon explains", not shown()
     and table.concat(MOCK.chat, " "):find("inside dungeons", 1, true) ~= nil)
+  S.routeTurnIn = saveTurnIn
+end
+
+-- Turn-in route: automatic on leaving a dungeon, Overview button, /dqa turnin -------------------------
+do
+  local UI, Planner, S, DC, QT = DQA.RouteUI, DQA.Planner, DQA.settings, DQA.DungeonChecklist, DQA.QuestTracker
+  local savePlayer = MOCK.player
+  MOCK.player = { faction = "Alliance", classID = 1, level = 20, mapID = 1436, x = 0.55, y = 0.45 }
+  MOCK.onQuest, MOCK.questComplete, MOCK.objectives, MOCK.completed = {}, {}, {}, { [155] = true }
+  QT:Changed()
+  local function reset() if UI.route then UI:End() end; UI.mode = "full" end
+  local function enter() MOCK.instance = { type = "party", id = 36 }; MOCK.Fire("ZONE_CHANGED_NEW_AREA") end
+  local function leave() MOCK.instance = nil; MOCK.Fire("ZONE_CHANGED_NEW_AREA") end
+  check("X0 turn-in option defaults to on", DQA.Config.DEFAULTS.routeTurnIn == true and S.routeTurnIn == true)
+
+  reset()
+  MOCK.onQuest[166], MOCK.questComplete[166] = true, true
+  QT:Changed()
+  enter(); leave()
+  check("X1 leaving with a ready quest opens the turn-in route", UI.route ~= nil and UI.route.turnIn == true
+    and UI.route.area == 1581 and UI.frame:IsShown() and UI.frame.TitleText._text == "Turn in: The Deadmines",
+    UI.frame and UI.frame.TitleText._text)
+  local hasHandin
+  for _, s in ipairs(UI.route and UI.route.steps or {}) do if s.kind == "handin" and s.qid == 166 then hasHandin = true end end
+  check("X1b the route turns in the dungeon quest", hasHandin)
+  UI:Recalculate()
+  check("X6 Recalculate keeps the turn-in mode", UI.route and UI.route.turnIn == true
+    and UI.frame.TitleText._text == "Turn in: The Deadmines")
+  check("X6b other-dungeons checkbox disabled in turn-in mode", not UI.frame.others:IsEnabled())
+
+  -- no position right after leaving: opens on the first update with a position
+  reset()
+  enter()
+  MOCK.player.mapID = nil
+  leave()
+  check("X2 no position yet: nothing opened, no error", UI.route == nil and not table.concat(MOCK.chat, " "):find("Internal error", 1, true))
+  MOCK.player.mapID = 1436
+  MOCK.Fire("QUEST_LOG_UPDATE")
+  check("X2b opened on the first update with a position", UI.route ~= nil and UI.route.turnIn == true)
+
+  reset()
+  MOCK.questComplete[166] = nil
+  QT:Changed()
+  enter(); leave()
+  check("X3 nothing ready: no turn-in route", UI.route == nil)
+  MOCK.questComplete[166] = true
+  S.routeTurnIn = false
+  QT:Changed()
+  enter(); leave()
+  check("X3b option off: no turn-in route", UI.route == nil)
+  S.routeTurnIn = true
+
+  SlashCmdList.DUNGEONQUESTALERT("route stockade")
+  local other = UI.route
+  enter(); leave()
+  check("X4 an active route for another dungeon is untouched", other ~= nil and UI.route == other and other.area == 717
+    and not other.turnIn)
+  reset()
+
+  QT:SetDungeonHidden(1581, true)
+  enter(); leave()
+  check("X5 hidden dungeon: no automatic turn-in route", UI.route == nil)
+  QT:SetDungeonHidden(1581, false)
+
+  -- Overview button and slash command
+  local OV = DQA.Overview
+  OV:Show(1581)
+  local b = OV.frame.turnInBtn
+  check("X7 Overview Turn in button enabled with a ready quest", b ~= nil and b:IsEnabled())
+  if b then b._scripts.OnClick(b) end
+  check("X7b Turn in button opens the turn-in route", UI.route ~= nil and UI.route.turnIn == true)
+  reset()
+  MOCK.questComplete[166] = nil
+  QT:Changed()
+  OV:Refresh()
+  check("X7c Turn in button disabled when nothing is ready", b ~= nil and not b:IsEnabled()
+    and tostring(b.tooltipText):find("ready", 1, true) ~= nil, b and tostring(b.tooltipText))
+  OV.frame:Hide()
+  MOCK.Reset()
+  SlashCmdList.DUNGEONQUESTALERT("turnin deadmines")
+  check("X8 /dqa turnin with nothing ready explains", UI.route == nil
+    and table.concat(MOCK.chat, " "):find("No quests of The Deadmines are ready to turn in", 1, true) ~= nil,
+    table.concat(MOCK.chat, " "))
+  MOCK.questComplete[166] = true
+  QT:Changed()
+  SlashCmdList.DUNGEONQUESTALERT("turnin deadmines")
+  check("X8b /dqa turnin opens the turn-in route", UI.route ~= nil and UI.route.turnIn == true)
+  reset()
+
+  MOCK.player = savePlayer
+  MOCK.onQuest, MOCK.questComplete, MOCK.objectives, MOCK.instance, MOCK.completed = {}, {}, {}, nil, {}
+  QT:Changed()
 end
 
 print(string.format("\nroute: %d passed, %d failed", results.pass, results.fail))

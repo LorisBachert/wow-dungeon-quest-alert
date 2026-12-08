@@ -41,6 +41,13 @@ local RouteUI = DQA:RegisterModule("RouteUI", {})
 
 local WIDTH, HEIGHT = 540, 600
 local MINI_WIDTH = 260
+local OTHERS_TIP = "Adds the quests of other dungeons in your level range, but only when every stop of their " ..
+  "quest chains lies in a zone this route visits anyway (zones you only fly over do not count). Re-plans the route."
+
+-- Window / tracker title: "Route: <dungeon>" or "Turn in: <dungeon>".
+function RouteUI:Title(route)
+  return (route.turnIn and "Turn in: " or "Route: ") .. DQA.Database:GetDungeonName(route.area)
+end
 -- Inline textures: the check mark / triangle glyphs are missing from WoW's default fonts.
 local CHECK = "|TInterface\\Buttons\\UI-CheckBox-Check:14|t"
 local CURRENT = "|TInterface\\ChatFrame\\ChatFrameExpandArrow:14|t"
@@ -93,9 +100,7 @@ function RouteUI:Create()
   local cb = K.CheckButton(f, "Include quests for other dungeons on the way", function(self)
     DQA.settings.routeOthers = self:GetChecked() and true or false
     RouteUI:Recalculate()
-  end, "Include quests for other dungeons on the way",
-    "Adds the quests of other dungeons in your level range, but only when every stop of their quest " ..
-    "chains lies in a zone this route visits anyway (zones you only fly over do not count). Re-plans the route.")
+  end, "Include quests for other dungeons on the way", OTHERS_TIP)
   cb:SetPoint("TOPLEFT", 12, -28)
   f.others = cb
 
@@ -193,8 +198,7 @@ function RouteUI:CreateMini()
   m.progress = progress
 
   K.SetTooltip(m, function()
-    local area = RouteUI.route and RouteUI.route.area
-    return area and ("Route: " .. DQA.Database:GetDungeonName(area)) or "Route"
+    return RouteUI.route and RouteUI:Title(RouteUI.route) or "Route"
   end, "Click to expand the route. Drag to move.")
   m:Hide()
   self.mini = m
@@ -298,8 +302,12 @@ end
 function RouteUI:RefreshFull(route, current)
   local f = self.frame
   local DB, K, S = DQA.Database, DQA.UIKit, DQA.settings
-  if f.TitleText then f.TitleText:SetText("Route: " .. DB:GetDungeonName(route.area)) end
+  if f.TitleText then f.TitleText:SetText(self:Title(route)) end
   f.others:SetChecked(S.routeOthers and true or false)
+  -- Turn-in routes add other dungeons' ready quests by detour cost instead of the checkbox.
+  f.others:SetEnabled(not route.turnIn)
+  f.others.tooltipText = route.turnIn and ("Turn-in routes add ready quests of other dungeons automatically " ..
+    "when they cost at most 1 minute extra.") or OTHERS_TIP
   f.autoPin:SetChecked(S.routeAutoPin and true or false)
   LayoutTop(f, route.warnings or {})
 
@@ -449,13 +457,15 @@ function RouteUI:Expand()
 end
 
 -- Plans and shows the route; returns false (after telling the player) when there is no start position.
-function RouteUI:Replan(area)
-  local route = DQA.Planner:Plan(area, { includeOthers = DQA.settings.routeOthers and true or false })
+-- turnIn: a turn-in route (Planner turnIn mode) instead of the collect route.
+function RouteUI:Replan(area, turnIn)
+  local route = DQA.Planner:Plan(area, { includeOthers = DQA.settings.routeOthers and true or false,
+    turnIn = turnIn and true or nil })
   if route.noStart then
     DQA:Print(route.warnings[1])
     return false
   end
-  self.area = area
+  self.area, self.turnIn = area, turnIn and true or false
   self.route = route
   DQA.Planner.active = route
   DQA.Planner:UpdateProgress(route, DQA.NPCScanner:GetPlayerWorldPosition())
@@ -464,14 +474,14 @@ end
 
 function RouteUI:Recalculate()
   if not self.area then return end
-  if self:Replan(self.area) then self:Refresh() end
+  if self:Replan(self.area, self.turnIn) then self:Refresh() end
 end
 
--- Opens the view used last this session (RouteUI.mode), never both.
-function RouteUI:Open(area)
+-- Opens the view used last this session (RouteUI.mode), never both. turnIn: plan a turn-in route.
+function RouteUI:Open(area, turnIn)
   if not area then return end
   local f = self:Create()
-  if not self:Replan(area) then return end
+  if not self:Replan(area, turnIn) then return end
   self.lastStep = nil   -- a new route: pin / TomTom / scroll to its current step
   if self.mode == "mini" then
     self.switching = true

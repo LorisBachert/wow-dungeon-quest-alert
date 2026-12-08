@@ -52,9 +52,10 @@ local function Objectives(qid)
   return out
 end
 
--- Rows for the checklist: { quests = { { qid, title, ready, objectives } }, allReady }.
-function DC:Collect(area)
-  local QT, DB, D = DQA.QuestTracker, DQA.Database, DQA.Data
+-- Quests in the log that belong to a dungeon: its own quests (d) and quests / chain steps whose
+-- objectives are inside it (ins). Sorted quest IDs.
+function DC:QuestIds(area)
+  local QT, D = DQA.QuestTracker, DQA.Data
   local seen, ids = {}, {}
   local function add(qid)
     if not seen[qid] and QT:IsOnQuest(qid) then seen[qid] = true; ids[#ids + 1] = qid end
@@ -66,6 +67,22 @@ function DC:Collect(area)
     if q.ins == area then add(qid) end
   end
   table.sort(ids)
+  return ids
+end
+
+-- Number of those quests that are ready to turn in.
+function DC:ReadyCount(area)
+  local n = 0
+  for _, qid in ipairs(self:QuestIds(area)) do
+    if DQA.QuestTracker:IsReadyForTurnIn(qid) then n = n + 1 end
+  end
+  return n
+end
+
+-- Rows for the checklist: { quests = { { qid, title, ready, objectives } }, allReady }.
+function DC:Collect(area)
+  local QT, DB = DQA.QuestTracker, DQA.Database
+  local ids = self:QuestIds(area)
   local result, allReady = { quests = {} }, #ids > 0
   for _, qid in ipairs(ids) do
     local ready = QT:IsReadyForTurnIn(qid)
@@ -138,8 +155,11 @@ end
 function DC:Update()
   local area = self:CurrentArea()
   if area ~= self.area then
+    -- left a dungeon: offer its turn-in route (once there is a map position); entering one cancels that
+    self.leftArea = (area == nil) and self.area or nil
     self.area, self.closed = area, nil   -- a new dungeon (or outside): a closed checklist may show again
   end
+  if self.leftArea then self:TryTurnIn() end
   local c = (DQA.settings.checklist and area and not self.closed) and self:Collect(area) or nil
   if not c or #c.quests == 0 then
     if self.frame then self.frame:Hide() end
@@ -150,6 +170,20 @@ function DC:Update()
   f.body:SetText(table.concat(self:Lines(c), "\n"))
   f:SetHeight(math.max(44, (f.title:GetStringHeight() or 14) + (f.body:GetStringHeight() or 14) + 22))
   f:Show()
+end
+
+-- After leaving a dungeon: open its turn-in route when the option is on, the dungeon is not hidden, at
+-- least one of its quests is ready and no route for another dungeon is open. Waits for a map position
+-- (none during / right after the loading screen); gives up quietly when nothing is ready.
+function DC:TryTurnIn()
+  local area = self.leftArea
+  local S, QT, UI = DQA.settings, DQA.QuestTracker, DQA.RouteUI
+  if not S.routeTurnIn or QT:IsDungeonHidden(area) then self.leftArea = nil return end
+  if not DQA.NPCScanner:GetPlayerWorldPosition() then return end
+  self.leftArea = nil
+  if self:ReadyCount(area) == 0 then return end
+  if UI.route and UI.route.area ~= area then return end
+  UI:Open(area, true)
 end
 
 -- /dqa checklist: show it again after closing it.
