@@ -76,7 +76,7 @@ Modules use `DQA:RegisterModule("Name", {})` with `OnInitialize` (runs after all
 - Collapsed sections are remembered per session: Overview "Completed" (`Overview.collapsed`), Route "Notes" (`RouteUI.notesOpen`).
 - Route time left = sum of `cost` of the not-done pickup/objective/handin/enter steps (their cost includes the legs before them); done legs are subtracted from the next timed step, so the estimate drops on arrival.
 - Auto-pin (`settings.routeAutoPin`, default on) pins the current step quietly whenever it changes, including when a route is opened or recalculated; if the new current step has no position the pin is cleared (`C_Map.ClearUserWaypoint`, guarded).
-- Mini tracker (2.3.0): `RouteUI.mode` = `"full"`/`"mini"` (session only); both views read `RouteUI.route`. The route ends (`RouteUI:End`) only via the full window's Escape/close or the mini tracker's close button; the full window's `OnHide` skips `End` while `RouteUI.switching`. The mini frame has no `OnHide` handler (Alt-Z must not end the route). Position in `settings.routeMiniPos`. The route is not persisted across `/reload`.
+- Mini tracker (2.3.0): `RouteUI.mode` = `"full"`/`"mini"` (session only); both views read `RouteUI.route`. The route ends (`RouteUI:End`) only via the full window's Escape/close or the mini tracker's close button; the full window's `OnHide` skips `End` while `RouteUI.switching` or while it is still shown (parent hidden by Alt-Z or a cinematic). The mini frame has no `OnHide` handler (Alt-Z must not end the route). Position in `settings.routeMiniPos`. The route is not persisted across `/reload`.
 - TomTom (2.3.0, `## OptionalDeps: TomTom`): `RouteUI:Navigate(step)` sets a TomTom waypoint when `settings.routeTomTom` (default on) and TomTom is loaded. `Utils.TomTom` only removes the uid it created; TomTom calls are `pcall`ed. Cleared on `End`, on a step without position and when the option is turned off. The option is greyed out without TomTom.
 
 ## Route Guide rules (from the approved spec)
@@ -149,7 +149,7 @@ Rules:
 
 ## Tests
 
-- `python -I tests/run_tests.py`: syntax and Lua 5.1 check, then `tests/scenarios.lua` (91 checks) and `tests/route_scenarios.lua` (186 checks).
+- `python -I tests/run_tests.py`: syntax and Lua 5.1 check, then `tests/scenarios.lua` (91 checks) and `tests/route_scenarios.lua` (187 checks).
   - The Lua 5.1 check also scans `--[[ ]]` block comments line by line: don't put `~` in them.
   - Uses the `lupa` package and the mocked WoW API in `tests/wow_mock.lua` (global `MOCK`). The mock's `Hide()` fires `OnHide` like the client; tests mock `TomTom` as a global and reset it to `nil`.
   - Mocked maps:

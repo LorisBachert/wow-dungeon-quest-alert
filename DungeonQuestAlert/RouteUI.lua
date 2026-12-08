@@ -78,9 +78,11 @@ function RouteUI:Create()
   local f = K.Window("DungeonQuestAlertRoute", "Route", WIDTH, HEIGHT)
   f:ClearAllPoints()
   f:SetPoint("CENTER", 120, 0)
-  -- Escape / X ends the route; hiding it to switch to the mini tracker does not.
-  f:SetScript("OnHide", function()
-    if not RouteUI.switching then RouteUI:End() end
+  -- Escape / X ends the route; hiding it to switch to the mini tracker does not, and neither does
+  -- hiding the whole UI (Alt-Z, cinematics): then OnHide fires but the window itself stays shown.
+  f:SetScript("OnHide", function(self)
+    if RouteUI.switching or self:IsShown() then return end
+    RouteUI:End()
   end)
 
   local collapse = K.IconButton(f, K.ICON.minus, 16, function() RouteUI:Collapse() end, "Collapse",

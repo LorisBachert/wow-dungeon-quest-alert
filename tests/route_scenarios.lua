@@ -1213,6 +1213,10 @@ do
     UI:Expand()
     check("M8 expand: full shown, mini hidden", UI.frame:IsShown() and not UI.mini:IsShown() and UI.mode == "full")
     check("M12 collapse button exists", UI.frame.collapse ~= nil and UI.frame.collapse._scripts.OnClick ~= nil)
+    -- Alt-Z / cinematic: the parent is hidden, OnHide fires but the window itself stays shown
+    UI.frame._scripts.OnHide(UI.frame)
+    check("M14 hiding the UI (parent hidden) keeps the route in the full view",
+      Planner.active == r and UI.route == r and UI.frame:IsShown())
 
     local before = #adds
     local nxt = advanceToPositioned(r)
