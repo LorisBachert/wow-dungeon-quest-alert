@@ -63,6 +63,7 @@ function FrameMT.HookScript(self, name, f)
   self._scripts[name] = function(...) if old then old(...) end f(...) end
 end
 function FrameMT.RegisterEvent(self, ev) MOCK.eventFrames[self] = true; self._events[ev] = true end
+function FrameMT.UnregisterEvent(self, ev) self._events[ev] = nil end
 function FrameMT.SetText(self, t) self._text = t end
 function FrameMT.GetText(self) return self._text end
 -- 14 per line of text, so frames sized from their text grow with it
@@ -149,6 +150,10 @@ function UnitOnTaxi() return MOCK.onTaxi == true end
 function UnitExists(u) return MOCK.units[u] ~= nil end
 function UnitGUID(u) return MOCK.units[u] and MOCK.units[u].guid end
 function UnitName(u) return MOCK.units[u] and MOCK.units[u].name end
+function UnitIsDead(u) return MOCK.units[u] and MOCK.units[u].dead or false end
+-- Combat log: MOCK.cleu = { timestamp, subevent, hideCaster, srcGUID, srcName, srcFlags, srcRaidFlags,
+--   destGUID, destName, destFlags, destRaidFlags }
+function CombatLogGetCurrentEventInfo() return (table.unpack or unpack)(MOCK.cleu or {}) end
 function UnitIsPlayer(u) return MOCK.units[u] and MOCK.units[u].isPlayer or false end
 
 -- Maps

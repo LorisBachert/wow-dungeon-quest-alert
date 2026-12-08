@@ -1511,7 +1511,7 @@ do
   local cb = C.checkButtons.routeTomTom
   local missing = {}
   for _, k in ipairs({ "enabled", "popup", "sound", "soundMaster", "chat", "detectTarget", "minimap", "hidePrereq",
-      "levelFilter", "alertAccepted", "routeAutoPin", "routeTomTom", "routeTurnIn", "routeOthers", "checklist", "debug" }) do
+      "levelFilter", "alertAccepted", "routeAutoPin", "routeTomTom", "routeTurnIn", "routeOthers", "checklist", "lootReminder", "debug" }) do
     if not C.checkButtons[k] then missing[#missing + 1] = k end
   end
   for _, k in ipairs({ "radiusMeters", "cityRadiusMeters", "repeatMinutes", "soundKey", "factionFilter" }) do
@@ -1656,6 +1656,113 @@ do
   DQA.Data.items[990100], DQA.Data.items[990101] = nil, nil
   MOCK.onQuest, MOCK.questComplete, MOCK.objectives, MOCK.instance, MOCK.itemNames = {}, {}, {}, nil, nil
   MOCK.Fire("ZONE_CHANGED_NEW_AREA")
+end
+
+-- Loot reminder ------------------------------------------------------------------------------------
+do
+  local LR, T, S = DQA.LootReminder, DQA.Tracker, DQA.settings
+  check("M0 loot reminder module loaded, option defaults to on", LR ~= nil and DQA.Config.DEFAULTS.lootReminder == true)
+  if LR then
+    local function hasLine(lines, text)
+      for _, l in ipairs(lines or {}) do if l:find(text, 1, true) then return true end end
+      return false
+    end
+    local saveSteps = {}
+    local function inject(qid, rec) saveSteps[qid] = DQA.Data.steps[qid] or false; DQA.Data.steps[qid] = rec end
+    local BOSS = "Creature-0-1-0-1-9001-0000A"
+    local function died(guid, name)
+      MOCK.cleu = { 1, "UNIT_DIED", false, "", "", 0, 0, guid, name, 0, 0 }
+      MOCK.Fire("COMBAT_LOG_EVENT_UNFILTERED")
+      MOCK.cleu = nil
+    end
+    local function enter() MOCK.instance = { type = "party", id = 36 }; MOCK.Fire("ZONE_CHANGED_NEW_AREA") end
+    local function leave() MOCK.instance = nil; MOCK.Fire("ZONE_CHANGED_NEW_AREA") end
+    local saveTime, saveSetting = MOCK.time, S.lootReminder
+    MOCK.time = 1000
+    S.lootReminder = true
+    MOCK.onQuest, MOCK.questComplete, MOCK.objectives, MOCK.itemNames = {}, {}, {}, {}
+    inject(990004, { n = "Boss Loot", ins = 1581, lt = { { 990100, { 9001 }, 1 }, { 990101, { 9002, 9003, 9004, 9005 }, 4 } } })
+    DQA.Data.items[990100], DQA.Data.items[990101] = "Alpha Gem", "Beta Rune"
+    MOCK.onQuest[990004] = true
+    local function open(a, b)
+      MOCK.objectives[990004] = { { text = "Alpha Gem: " .. a .. "/1", type = "item", finished = a == 1 },
+                                  { text = "Beta Rune: " .. b .. "/1", type = "item", finished = b == 1 } }
+    end
+    open(0, 0)
+    enter()
+    MOCK.sounds = {}
+    died(BOSS, "Gem Keeper")
+    local title, lines = T:Lines()
+    check("M1 boss with an open quest item dies: reminder, sound, first tracker line",
+      #LR.active == 1 and #MOCK.sounds == 1 and lines and lines[1]:find("Loot Gem Keeper", 1, true) ~= nil
+      and lines[1]:find("Alpha Gem", 1, true) ~= nil, lines and lines[1])
+    MOCK.units.target = { guid = BOSS, name = "Gem Keeper", dead = true }
+    MOCK.Fire("PLAYER_TARGET_CHANGED")
+    check("M2 same corpse seen again: one reminder, one sound", #LR.active == 1 and #MOCK.sounds == 1)
+    MOCK.units.target = nil
+    LR:Clear()
+    local saveCLEU = CombatLogGetCurrentEventInfo
+    CombatLogGetCurrentEventInfo = nil
+    check("M3a no combat log API: no error", pcall(died, BOSS, "Gem Keeper"))
+    MOCK.units.target = { guid = BOSS, name = "Gem Keeper", dead = true }
+    MOCK.Fire("PLAYER_TARGET_CHANGED")
+    check("M3 no combat log: a dead target still reminds", #LR.active == 1)
+    CombatLogGetCurrentEventInfo = saveCLEU
+    MOCK.units.target = nil
+    LR:Clear()
+    open(1, 0)
+    died(BOSS, "Gem Keeper")
+    check("M4 objective already done: no reminder", #LR.active == 0)
+    open(0, 0)
+    died("Creature-0-1-0-1-9002-0000B", "Rune Thief")
+    check("M5 item with 4 droppers: no reminder", #LR.active == 0)
+    _, lines = T:Lines()
+    check("M5b its drops-from line still shows", hasLine(lines, "drops from"))
+    died(BOSS, "Gem Keeper")
+    open(1, 0)
+    MOCK.Fire("QUEST_LOG_UPDATE")
+    check("M6 objective counted up: reminder gone", #LR.active == 0)
+    LR:Clear()
+    open(0, 0)
+    died(BOSS, "Gem Keeper")
+    MOCK.time = MOCK.time + 121
+    LR:Prune()
+    check("M7 after 120 s: reminder gone", #LR.active == 0)
+    LR:Clear()
+    died(BOSS, "Gem Keeper")
+    leave()
+    check("M8 leaving the instance clears reminders", #LR.active == 0 and T:Mode() ~= "checklist")
+    enter()
+    S.lootReminder = false
+    died(BOSS, "Gem Keeper")
+    check("M9 option off: no reminder", #LR.active == 0)
+    S.lootReminder = true
+    leave()
+    MOCK.units.target = { guid = "Creature-0-1-0-1-9001-0000C", name = "Gem Keeper", dead = true }
+    MOCK.Fire("PLAYER_TARGET_CHANGED")
+    check("M10 outside an instance: no reminder", #LR.active == 0)
+    MOCK.units.target = nil
+    enter()
+    DQA.DungeonChecklist.closed = true
+    died(BOSS, "Gem Keeper")
+    title, lines = T:Lines()
+    check("M11 closed checklist: the reminder still shows", T:Mode() == "checklist" and hasLine(lines, "Loot Gem Keeper"))
+    -- an unreadable GUID: matched by the dropper's name
+    LR:Clear()
+    DQA.DungeonChecklist.closed = nil
+    local saveSecret = DQA.Utils.Readable
+    DQA.Utils.Readable = function(v) if v == BOSS then return nil end return v end
+    DQA.Data.npcs[9001] = { n = "Gem Keeper" }
+    died(BOSS, "Gem Keeper")
+    check("M12 unreadable GUID: matched by name", #LR.active == 1)
+    DQA.Utils.Readable = saveSecret
+    DQA.Data.npcs[9001] = nil
+    leave()
+    for qid, rec in pairs(saveSteps) do DQA.Data.steps[qid] = rec or nil end
+    DQA.Data.items[990100], DQA.Data.items[990101] = nil, nil
+    MOCK.onQuest, MOCK.questComplete, MOCK.objectives, MOCK.itemNames = {}, {}, {}, nil
+    MOCK.time, S.lootReminder = saveTime, saveSetting
+  end
 end
 
 -- Dungeon checklist frame, events, option, slash ------------------------------------------------

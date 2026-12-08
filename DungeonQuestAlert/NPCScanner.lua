@@ -51,6 +51,7 @@ function Scanner:Tick()
   -- A pending turn-in route after leaving a dungeon (waits for walking away from the entrance).
   local DC = DQA.DungeonChecklist
   if DC and DC.leftArea then DC:TryTurnIn() end
+  if DQA.LootReminder then DQA.LootReminder:Prune() end   -- loot reminders time out
   -- a route saved before /reload or logout (waits for a map position, outside instances)
   if DQA.Route and DQA.Route.pendingRestore then DQA.Route:TryRestore() end
   local pos = self:GetPlayerWorldPosition()

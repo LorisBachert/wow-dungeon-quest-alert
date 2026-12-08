@@ -159,6 +159,7 @@ function DC:Update()
     local R = DQA.Route
     if area and R and R.route and R.route.auto then R:End() end
     self.area, self.closed = area, nil   -- a new dungeon (or outside): a closed checklist may show again
+    if DQA.LootReminder then DQA.LootReminder:OnArea(area) end
   end
   if self.leftArea then self:TryTurnIn() end
   if DQA.Tracker then DQA.Tracker:Refresh() end

@@ -38,10 +38,14 @@ end
 function T:Checklist()
   local DC, S = DQA.DungeonChecklist, DQA.settings
   local area = DC.area
-  if not (S.checklist and area and not DC.closed) then return nil end
-  local c = DC:Collect(area)
-  if #c.quests == 0 then return nil end
-  return area, c
+  if not area then return nil end
+  -- loot reminders (own option) show even when the checklist is off, closed or empty
+  local reminders = DQA.LootReminder and DQA.LootReminder:Lines() or {}
+  local list = S.checklist and not DC.closed
+  if not list and #reminders == 0 then return nil end
+  local c = list and DC:Collect(area) or { quests = {} }
+  if #c.quests == 0 and #reminders == 0 then return nil end
+  return area, c, reminders
 end
 
 function T:Mode()
@@ -63,11 +67,12 @@ end
 -- title, { body lines } for the current mode (nil when hidden).
 function T:Lines()
   local K, DB, Route = DQA.UIKit, DQA.Database, DQA.Route
-  local area, c = self:Checklist()
+  local area, c, reminders = self:Checklist()
   if area then
     local ready = 0
     for _, q in ipairs(c.quests) do if q.ready then ready = ready + 1 end end
     local lines = {}
+    for _, r in ipairs(reminders) do lines[#lines + 1] = r end   -- loot reminders first
     -- completed quests (ready to turn in) leave the list; the title still counts them
     for _, q in ipairs(c.quests) do
       if not q.ready then
@@ -82,6 +87,7 @@ function T:Lines()
     end
     -- no cap: the tracker grows to fit every open quest and objective
     if c.allReady then lines[#lines + 1] = K.Paint("ready", "All done - leave the dungeon to turn in") end
+    if #c.quests == 0 then return DB:GetDungeonName(area), lines end
     return DB:GetDungeonName(area) .. " - " .. ready .. " of " .. #c.quests .. " ready", lines
   end
   local route = Route.route

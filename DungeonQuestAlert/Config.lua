@@ -32,6 +32,7 @@ Config.DEFAULTS = {
   routeGrouped    = true,     -- Route tab: steps grouped by region (stages), else one flat list
   routeAutoPin    = true,     -- route: move the map pin to the current step
   checklist       = true,     -- tracker: quest checklist inside dungeons (DungeonChecklist)
+  lootReminder    = true,     -- sound + tracker line when a boss dies that drops an open quest item (LootReminder)
   routeTurnIn     = true,     -- start the turn-in route when leaving a dungeon with ready quests
   routeTomTom     = true,     -- route: TomTom waypoint on the current step, if TomTom is loaded
   routeShortcuts  = true,     -- route: optional Hearthstone / mage teleport hints on steps (never required)
