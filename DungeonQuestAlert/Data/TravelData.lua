@@ -337,3 +337,26 @@ T.entrances = {
   [2437] = { 1637, 52.4, 48.7 },  -- Ragefire Chasm
   [2557] = { 357, 60.5, 30.7 },  -- Dire Maul (outer gate)
 }
+
+-- Instance map ID (8th return of GetInstanceInfo) -> dungeon areaID (Classic instance IDs; verify in game)
+T.instances = {
+  [389] = 2437,  -- Ragefire Chasm -- verify
+  [43]  = 718,   -- Wailing Caverns -- verify
+  [36]  = 1581,  -- The Deadmines -- verify
+  [33]  = 209,   -- Shadowfang Keep -- verify
+  [48]  = 719,   -- Blackfathom Deeps -- verify
+  [34]  = 717,   -- The Stockade -- verify
+  [90]  = 721,   -- Gnomeregan -- verify
+  [47]  = 491,   -- Razorfen Kraul -- verify
+  [189] = 796,   -- Scarlet Monastery -- verify
+  [129] = 722,   -- Razorfen Downs -- verify
+  [70]  = 1337,  -- Uldaman -- verify
+  [109] = 1477,  -- Sunken Temple -- verify
+  [209] = 1176,  -- Zul'Farrak -- verify
+  [349] = 2100,  -- Maraudon -- verify
+  [230] = 1584,  -- Blackrock Depths -- verify
+  [229] = 1583,  -- Blackrock Spire (Lower and Upper) -- verify
+  [429] = 2557,  -- Dire Maul -- verify
+  [329] = 2017,  -- Stratholme -- verify
+  [289] = 2057,  -- Scholomance -- verify
+}

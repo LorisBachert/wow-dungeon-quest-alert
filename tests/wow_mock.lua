@@ -199,7 +199,26 @@ C_QuestLog = {
   RequestLoadQuestByID = function() end,
   GetLogIndexForQuestID = function() return nil end,
   GetNumQuestLogEntries = function() return MOCK.logCount or 0, MOCK.logCount or 0 end,
+  -- MOCK.objectives[qid] = { { text, finished, numFulfilled, numRequired }, ... }; MOCK.noModernObjectives hides it
+  GetQuestObjectives = function(id) return MOCK.objectives and MOCK.objectives[id] end,
 }
+-- Legacy quest log leaderboard (fallback): the log index is the quest ID itself in the mock
+function GetQuestLogIndexByID(id) return MOCK.onQuest[id] and id or 0 end
+function GetNumQuestLeaderBoards(index) local o = MOCK.objectives and MOCK.objectives[index]; return o and #o or 0 end
+function GetQuestLogLeaderBoard(i, index)
+  local o = MOCK.objectives[index][i]
+  return o.text, "monster", o.finished
+end
+-- Instances: MOCK.instance = { type = "party", id = 36 } or nil (outside)
+function IsInInstance()
+  if MOCK.instance then return true, MOCK.instance.type end
+  return false, "none"
+end
+function GetInstanceInfo()
+  local i = MOCK.instance
+  if not i then return "World", "none", 0, "", 0, 0, false, 0 end
+  return "Instance", i.type, 1, "Normal", 5, 0, false, i.id
+end
 C_GossipInfo = { GetAvailableQuests = function() return MOCK.gossipQuests or {} end }
 function GetNumAvailableQuests() return 0 end
 function GetAvailableQuestInfo() return nil end

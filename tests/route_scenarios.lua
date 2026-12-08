@@ -1280,5 +1280,59 @@ do
   win:Hide()
 end
 
+-- Dungeon checklist ------------------------------------------------------------------------------
+do
+  local DC = DQA.DungeonChecklist
+  check("K0 checklist module loaded", DC ~= nil)
+  if DC then
+    MOCK.onQuest, MOCK.questComplete, MOCK.objectives = {}, {}, {}
+    MOCK.instance = { type = "party", id = 36 }
+    check("K1 Deadmines instance maps to 1581", DC:CurrentArea() == 1581, tostring(DC:CurrentArea()))
+    MOCK.onQuest[166] = true
+    MOCK.objectives[166] = { { text = "Edwin VanCleef slain: 0/1", finished = false } }
+    local c = DC:Collect(1581)
+    local q1 = c.quests[1]
+    check("K2 own dungeon quest listed with objectives", #c.quests == 1 and q1.qid == 166
+      and q1.objectives[1].text == "Edwin VanCleef slain: 0/1" and q1.objectives[1].done == false
+      and q1.ready == false and c.allReady == false and type(q1.title) == "string")
+    MOCK.questComplete[166] = true
+    c = DC:Collect(1581)
+    check("K3 all ready", c.allReady == true and c.quests[1].ready == true)
+    MOCK.questComplete[166] = nil
+    -- a quest of another dungeon (or a chain step) whose objectives are inside this instance
+    local other
+    for qid, q in pairs(DQA.Data.steps) do
+      local dq = DQA.Data.quests[qid]
+      if q.ins == 1581 and not (dq and dq.d == 1581) then other = qid break end
+    end
+    local injected
+    if not other then other, injected = 990001, true; DQA.Data.steps[990001] = { n = "Inside", ins = 1581 } end
+    MOCK.onQuest[other] = true
+    c = DC:Collect(1581)
+    local found
+    for _, q in ipairs(c.quests) do if q.qid == other then found = true end end
+    check("K4 quest with objectives inside this instance listed", found and #c.quests == 2, tostring(other))
+    MOCK.onQuest[other] = nil
+    if injected then DQA.Data.steps[990001] = nil end
+    MOCK.instance = { type = "party", id = 99999 }
+    check("K5 unknown instance -> no area", DC:CurrentArea() == nil)
+    local saveGII = GetInstanceInfo
+    GetInstanceInfo = nil
+    MOCK.instance = { type = "party", id = 36 }
+    check("K5b missing GetInstanceInfo -> no area, no error", pcall(DC.CurrentArea, DC) and DC:CurrentArea() == nil)
+    GetInstanceInfo = saveGII
+    local saveGQO = C_QuestLog.GetQuestObjectives
+    C_QuestLog.GetQuestObjectives = nil
+    c = DC:Collect(1581)
+    check("K7 legacy leaderboard fallback", c.quests[1] ~= nil and c.quests[1].objectives[1] ~= nil
+      and c.quests[1].objectives[1].text == "Edwin VanCleef slain: 0/1")
+    MOCK.objectives = {}
+    c = DC:Collect(1581)
+    check("K7b no objectives at all: title only, no error", c.quests[1] ~= nil and #c.quests[1].objectives == 0)
+    C_QuestLog.GetQuestObjectives = saveGQO
+    MOCK.onQuest, MOCK.questComplete, MOCK.objectives, MOCK.instance = {}, {}, {}, nil
+  end
+end
+
 print(string.format("\nroute: %d passed, %d failed", results.pass, results.fail))
 return results.fail

@@ -26,5 +26,6 @@ AlertManager.lua
 NPCScanner.lua
 Overview.lua
 RouteUI.lua
+DungeonChecklist.lua
 Config.lua
 MinimapButton.lua
