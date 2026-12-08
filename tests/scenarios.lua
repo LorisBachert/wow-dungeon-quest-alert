@@ -50,7 +50,7 @@ check("Westfall resolved to a map", DQA.Database.zoneMap[40] == 1436, tostring(D
 check("database has quests", (DQA.Database:GetCounts()) > 150)
 
 MOCK.completed[155] = true    -- prerequisite of "The Defias Brotherhood" (166) and "Red Silk Bandanas" (214)
-DQA.settings.radius = 20
+DQA.settings.radiusMeters = 20
 fresh()
 
 -- 1. Approaching a quest giver ---------------------------------------------
@@ -64,7 +64,7 @@ check("1 popup names quest, giver, dungeon, distance",
   DQA.AlertManager.popup.body._text:find("The Defias Brotherhood", 1, true)
   and DQA.AlertManager.popup.body._text:find("Gryan Stoutmantle", 1, true)
   and DQA.AlertManager.popup.body._text:find("The Deadmines", 1, true)
-  and DQA.AlertManager.popup.body._text:find("about 15 yards", 1, true), DQA.AlertManager.popup.body._text)
+  and DQA.AlertManager.popup.body._text:find("about 15 m", 1, true), DQA.AlertManager.popup.body._text)
 MOCK.Tick(); MOCK.Tick(); MOCK.Tick()
 check("1 no repeat while staying near the giver", alerts() == 1)
 
@@ -105,7 +105,7 @@ check("6 popup off: sound but no popup", not popupShown() and #MOCK.sounds == 1)
 DQA.Config:Set("popup", true)
 
 -- 7. Several quest givers -------------------------------------------------------
-fresh(); DQA.Config:Set("radius", 40)
+fresh(); DQA.Config:Set("radiusMeters", 50)
 nearGryan(); MOCK.Tick()
 check("7 Gryan and Scout Riell both alert", alerts() == 2, alerts())
 check("7 one sound for simultaneous alerts", #MOCK.sounds == 1, #MOCK.sounds)
@@ -114,7 +114,7 @@ check("7 popup title is plural for several entries", DQA.AlertManager.popup.titl
   DQA.AlertManager.popup.title._text)
 
 -- 8. Leaving the radius and coming back ---------------------------------------
-fresh(); DQA.Config:Set("radius", 20)
+fresh(); DQA.Config:Set("radiusMeters", 20)
 nearGryan(); MOCK.Tick()
 far(); MOCK.Tick(); nearGryan(); MOCK.Tick()
 check("8 re-entering within the repeat interval: no new alert", alerts() == 1)
@@ -127,9 +127,25 @@ far(); MOCK.Tick(); nearGryan(); MOCK.Tick()
 check("8 interval 0 = once per session", alerts() == 2)
 DQA.Config:Set("repeatMinutes", 5)
 
+-- 8b. Meters display and the city radius --------------------------------------------
+check("8b defaults: 500 m outside, 50 m in cities", DQA.Config.DEFAULTS.radiusMeters == 500
+  and DQA.Config.DEFAULTS.cityRadiusMeters == 50 and DQA.Config.DEFAULTS.radius == nil)
+check("8b distance texts in meters", DQA.Utils.FormatDistance(100) == "about 90 m"
+  and DQA.UIKit.ShortDistance(100) == "90 m" and DQA.Utils.FormatDistance(2) == "very close",
+  DQA.Utils.FormatDistance(100) .. " / " .. tostring(DQA.UIKit.ShortDistance(100)))
+fresh(); DQA.settings.radiusMeters = 20; DQA.settings.cityRadiusMeters = 10   -- Gryan is ~14 yd = 13 m away
+MOCK.resting = true
+far(); MOCK.Tick(); nearGryan(); MOCK.Tick()
+check("8b in a city (rested area) the city radius applies", alerts() == 0, alerts())
+MOCK.resting = false
+MOCK.Tick()
+check("8b outside cities the normal radius applies", alerts() == 1, alerts())
+check("8b radius in yards follows the rested state", math.abs(DQA.Config:RadiusYards() - 20 / 0.9144) < 1e-6)
+DQA.settings.cityRadiusMeters = 50
+
 -- 9. Prerequisites ------------------------------------------------------------
 MOCK.completed[155] = nil
-fresh(); DQA.Config:Set("radius", 40)
+fresh(); DQA.Config:Set("radiusMeters", 50)
 nearGryan(); MOCK.Tick()
 check("9 no alert when the prerequisite is missing", alerts() == 0)
 check("9 status says prerequisites missing", DQA.QuestTracker:GetStatus(214) == "PREREQ")
@@ -289,13 +305,14 @@ end
 -- 18. Slash commands -----------------------------------------------------------------
 fresh()
 for _, cmd in ipairs({ "", "help", "status", "near", "list", "quest 166", "ignore 166", "unignore 166",
-                       "radius 30", "radius 7", "interval 10", "faction all", "faction mine", "popup off",
+                       "radius 300", "radius 7", "cityradius 100", "cityradius 3", "interval 10", "faction all", "faction mine", "popup off",
                        "popup on", "sound", "sound", "chat on", "debug on", "debug off", "test", "reset",
                        "forget", "dungeons", "off", "on", "bogus" }) do
   SlashCmdList.DUNGEONQUESTALERT(cmd)
 end
 check("18 all slash commands run without errors", not chatHas("Internal error"))
-check("18 radius command validated", DQA.settings.radius == 30)
+check("18 radius commands validated (meters)", DQA.settings.radiusMeters == 300 and DQA.settings.cityRadiusMeters == 100,
+  tostring(DQA.settings.radiusMeters) .. "/" .. tostring(DQA.settings.cityRadiusMeters))
 check("18 ignore/unignore round trip", DQA.QuestTracker:GetStatus(166) ~= "IGNORED")
 
 -- 19. Options window ------------------------------------------------------------------
@@ -306,12 +323,14 @@ DungeonQuestAlert_OnAddonCompartmentClick("DungeonQuestAlert", "LeftButton")
 check("19 addon compartment toggles the overview", not chatHas("Internal error"))
 check("19 options title", DQA.Config.window.TitleText._text == "Dungeon Quests - Options", DQA.Config.window.TitleText._text)
 do
-  local cb = DQA.Config.cycleButtons and DQA.Config.cycleButtons.radius
-  DQA.Config:Set("radius", 30)
+  local cb = DQA.Config.cycleButtons and DQA.Config.cycleButtons.radiusMeters
+  DQA.Config:Set("radiusMeters", 100)
   if cb then cb._scripts.OnClick(cb, "RightButton") end
-  check("19 cycle right-click goes to the previous value", DQA.settings.radius == 20, DQA.settings.radius)
+  check("19 cycle right-click goes to the previous value", DQA.settings.radiusMeters == 50, DQA.settings.radiusMeters)
   if cb then cb._scripts.OnClick(cb, "LeftButton") end
-  check("19 cycle left-click goes to the next value", DQA.settings.radius == 30, DQA.settings.radius)
+  check("19 cycle left-click goes to the next value", DQA.settings.radiusMeters == 100, DQA.settings.radiusMeters)
+  check("19 radius buttons show meters", cb and cb._text == "100 m"
+    and DQA.Config.cycleButtons.cityRadiusMeters ~= nil, cb and cb._text)
 end
 
 do

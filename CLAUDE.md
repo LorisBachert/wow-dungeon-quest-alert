@@ -42,6 +42,7 @@ Modules use `DQA:RegisterModule("Name", {})` with `OnInitialize` (runs after all
 ### Shared shapes
 
 - **Pos** = `{ continent, x, y, mapID, mapX, mapY, area }`. `x`/`y` are world yards; compare distances only on the same continent.
+- **Units (2.4.0):** yards internally everywhere; the UI shows meters only (`Utils.YardsToMeters` / `MetersToYards`, `Utils.FormatDistance`, `UIKit.ShortDistance`). Detection radius settings are meters: `radiusMeters` (default 500) outside cities, `cityRadiusMeters` (default 50) in rested areas (`IsResting()`: capitals and inns); `Config:RadiusYards()` picks one per scan. The old yard setting `radius` is dropped on load.
 - **Quest record** (`Data.quests` / `Data.steps`):
 
   | Key | Meaning |
@@ -149,7 +150,7 @@ Rules:
 
 ## Tests
 
-- `python -I tests/run_tests.py`: syntax and Lua 5.1 check, then `tests/scenarios.lua` (91 checks) and `tests/route_scenarios.lua` (187 checks).
+- `python -I tests/run_tests.py`: syntax and Lua 5.1 check, then `tests/scenarios.lua` (97 checks) and `tests/route_scenarios.lua` (187 checks).
   - The Lua 5.1 check also scans `--[[ ]]` block comments line by line: don't put `~` in them.
   - Uses the `lupa` package and the mocked WoW API in `tests/wow_mock.lua` (global `MOCK`). The mock's `Hide()` fires `OnHide` like the client; tests mock `TomTom` as a global and reset it to `nil`.
   - Mocked maps:
@@ -167,7 +168,7 @@ Rules:
 
 ## Conventions
 
-- **Version:** lives in the TOC (`## Version:`), currently 2.3.0. Bump it for releases.
+- **Version:** lives in the TOC (`## Version:`), currently 2.4.0. Bump it for releases.
 - **Git:**
   - Remote `origin` = GitHub `LorisBachert/wow-dungeon-quest-alert`, branch `main`.
   - Git converts line endings to CRLF; the warnings about it are harmless.

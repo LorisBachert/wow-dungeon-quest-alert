@@ -119,7 +119,8 @@ local HELP = {
   "/dqa on | off - enable or disable the addon",
   "/dqa popup [on|off] - toggle the popup",
   "/dqa sound [on|off] - toggle the alert sound",
-  "/dqa radius <10|20|30|40|50|100> - detection radius in yards",
+  "/dqa radius <20|50|100|200|300|500|1000> - detection radius in meters outside cities",
+  "/dqa cityradius <20|50|100|200|300|500|1000> - detection radius in meters in cities and inns",
   "/dqa interval <minutes> - repeat interval per quest giver (0 = once per session)",
   "/dqa faction mine | all - faction filter",
   "/dqa route <dungeon> - plan a quest and travel route to a dungeon",
@@ -139,7 +140,8 @@ local function ShowStatus()
   local interval = (s.repeatMinutes or 0) > 0 and (s.repeatMinutes .. " min") or "once per session"
   DQA:Print("Addon " .. OnOff(s.enabled) .. ", popup " .. OnOff(s.popup) .. ", sound " .. OnOff(s.sound) ..
     ", chat " .. OnOff(s.chat) .. ", target/mouseover " .. OnOff(s.detectTarget) .. ", debug " .. OnOff(s.debug))
-  DQA:Print("Radius " .. s.radius .. " yards, repeat interval " .. interval .. ", faction filter: " ..
+  DQA:Print("Radius " .. s.radiusMeters .. " m, in cities " .. s.cityRadiusMeters .. " m (now: " ..
+    (DQA.Config:InCity() and "city" or "outside") .. "), repeat interval " .. interval .. ", faction filter: " ..
     (s.factionFilter == "all" and "all factions" or "my faction"))
   local pos = DQA.NPCScanner:GetPlayerWorldPosition()
   if pos then
@@ -189,12 +191,14 @@ local function HandleSlash(msg)
   elseif cmd == "popup" or cmd == "sound" or cmd == "chat" or cmd == "debug" then
     Config:Set(cmd, ParseToggle(arg, s[cmd]))
     DQA:Print(cmd:gsub("^%l", string.upper) .. " " .. OnOff(s[cmd]))
-  elseif cmd == "radius" then
+  elseif cmd == "radius" or cmd == "cityradius" then
     local n = tonumber(rest)
+    local key = cmd == "radius" and "radiusMeters" or "cityRadiusMeters"
     if n and Config:IsValidRadius(n) then
-      Config:Set("radius", n); DQA:Print("Detection radius set to " .. n .. " yards.")
+      Config:Set(key, n)
+      DQA:Print((cmd == "radius" and "Detection radius" or "Detection radius in cities") .. " set to " .. n .. " m.")
     else
-      DQA:Print("Valid radius values: 10, 20, 30, 40, 50, 100 (yards).")
+      DQA:Print("Valid radius values: " .. table.concat(Config.RADII, ", ") .. " (meters).")
     end
   elseif cmd == "interval" then
     local n = tonumber(rest)

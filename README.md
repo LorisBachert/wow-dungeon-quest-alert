@@ -6,7 +6,9 @@ have not accepted yet, it shows a popup and plays a sound. It works in any clien
 ## Features
 
 - **Automatic proximity alerts**: a popup and a sound when you enter the radius of a dungeon quest
-  giver (10/20/30/40/50/100 yards, default 40).
+  giver. The radius adapts to where you are: 500 m by default, 50 m in cities and inns (rested
+  areas), where many quest givers stand close together. Both can be set to 20/50/100/200/300/500/1000 m.
+  All distances are shown in meters.
 - **Target/mouseover recognition** by NPC ID. This also works inside instances.
 - **Server-accurate quest status**. Accepted and completed quests never trigger alerts, including
   quests completed before you installed the addon.
@@ -76,7 +78,7 @@ Explore the world as usual. When a dungeon quest giver is near, you get:
 ```
 Dungeon quest nearby                                  [x]
 The Defias Brotherhood (level 22)
-from Gryan Stoutmantle · about 25 yards (north-east)
+from Gryan Stoutmantle · about 25 m (north-east)
 The Deadmines
 [pin] [Plan Route] [Overview]
 ```
@@ -100,7 +102,8 @@ options) and Game Menu → Options → AddOns → DungeonQuestAlert work too.
 | `/dqa route <dungeon>` | Route Guide window for a dungeon |
 | `/dqa on` / `off` | Enable or disable the addon |
 | `/dqa popup [on\|off]`, `/dqa sound [on\|off]`, `/dqa chat [on\|off]` | Toggle outputs |
-| `/dqa radius <10\|20\|30\|40\|50\|100>` | Detection radius in yards |
+| `/dqa radius <20\|50\|100\|200\|300\|500\|1000>` | Detection radius in meters outside cities |
+| `/dqa cityradius <20\|50\|100\|200\|300\|500\|1000>` | Detection radius in meters in cities and inns |
 | `/dqa interval <minutes>` | Repeat interval per giver (0 = once per session) |
 | `/dqa faction mine\|all` | Faction filter |
 | `/dqa near` | Nearest givers with eligible quests |
@@ -119,7 +122,7 @@ The options window ("Dungeon Quests - Options") is grouped:
 
 - **General:** Enable addon · Show minimap button · Show popup · Play sound · Sound even when
   muted · Chat message
-- **Detection:** Detection radius · Repeat interval · Detect on target/mouseover · Faction filter ·
+- **Detection:** Detection radius · Radius in cities · Repeat interval · Detect on target/mouseover · Faction filter ·
   Hide quests missing prerequisites · Hide quests above my level · Alert for quests already accepted
 - **Popup:** Popup duration · Alert sound · Test Alert · Reset popup position
 - **Advanced:** Debug mode

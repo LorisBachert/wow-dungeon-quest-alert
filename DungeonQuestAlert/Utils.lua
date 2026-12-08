@@ -54,13 +54,18 @@ function Utils.Direction(ax, ay, bx, by)
 end
 
 -- Distances come from map data; they are estimates, never labelled as exact.
+-- Distances are yards internally (the game's world unit) and shown in meters.
+Utils.YARD_IN_METERS = 0.9144
+function Utils.YardsToMeters(yards) return yards * Utils.YARD_IN_METERS end
+function Utils.MetersToYards(meters) return meters / Utils.YARD_IN_METERS end
+
 function Utils.FormatDistance(yards, dir)
   if not yards then return "unknown" end
   local text
   if yards < 5 then
     text = "very close"
   else
-    text = "about " .. (math.floor(yards / 5 + 0.5) * 5) .. " yards"
+    text = "about " .. (math.floor(Utils.YardsToMeters(yards) / 5 + 0.5) * 5) .. " m"
   end
   if dir and yards >= 5 then text = text .. " (" .. dir .. ")" end
   return text

@@ -64,7 +64,7 @@ function Scanner:Tick()
     if not nearest[key] or d < nearest[key].d then nearest[key] = { e = e, d = d } end
   end
 
-  local radius = s.radius or 40
+  local radius = DQA.Config:RadiusYards()   -- yards; smaller in cities (rested areas)
   local leaveRadius = radius * 1.2 + 5     -- hysteresis against flickering at the border
   for key, n in pairs(nearest) do
     if n.d <= radius then

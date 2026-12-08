@@ -105,6 +105,7 @@ DEFAULT_CHAT_FRAME = { AddMessage = function(_, msg) table.insert(MOCK.chat, msg
 
 -- Misc API
 function GetTime() return MOCK.time end
+function IsResting() return MOCK.resting == true end
 function GetCursorPosition() return MOCK.cursorX or 0, MOCK.cursorY or 0 end
 function IsShiftKeyDown() return MOCK.shift == true end
 function GetLocale() return MOCK.locale end

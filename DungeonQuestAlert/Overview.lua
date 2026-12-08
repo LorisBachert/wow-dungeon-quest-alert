@@ -10,7 +10,7 @@
     |                           | |----------------------------------------------------------|
     |                           | | To pick up (2)                                           |
     |                           | |   Quest name (level 22)                             [pin]|
-    |                           | |   Giver - Zone - 120 yd north-east                       |
+    |                           | |   Giver - Zone - 110 m north-east                        |
     |                           | | In your quest log (1)  /  Not available yet (n)          |
     |                           | | [+] Completed (3)            (collapsed by default)      |
     +---------------------------+ +----------------------------------------------------------+
@@ -296,7 +296,7 @@ function Overview:UpdateRouteButton(s)
     "(including quest chains and travel) and ends at the dungeon entrance."
 end
 
--- "Giver - Zone - 120 yd north-east", the giver position and the giver name.
+-- "Giver - Zone - 110 m north-east", the giver position and the giver name.
 local function PickupText(questID, pos)
   local DB, K = DQA.Database, UIKit()
   local info = DB:GetPickupInfo(questID, pos)

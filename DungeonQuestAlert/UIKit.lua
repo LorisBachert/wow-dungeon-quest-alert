@@ -71,11 +71,11 @@ function UIKit.IconTex(path, size)
   return string.format("|T%s:%d:%d:0:0:64:64:5:59:5:59|t", path, size, size)
 end
 
--- Short distance text: "120 yd north-east".
+-- Short distance text: "110 m north-east" (yards in, meters out).
 function UIKit.ShortDistance(yards, dir)
   if not yards then return nil end
   if yards < 5 then return "here" end
-  local text = (math.floor(yards / 5 + 0.5) * 5) .. " yd"
+  local text = (math.floor(DQA.Utils.YardsToMeters(yards) / 5 + 0.5) * 5) .. " m"
   if dir then text = text .. " " .. dir end
   return text
 end

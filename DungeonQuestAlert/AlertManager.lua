@@ -36,7 +36,7 @@ end
 -- Popup
 --   (icon) Dungeon quest nearby                              [x]
 --   The Defias Brotherhood (level 22)
---   from Gryan Stoutmantle - about 15 yards (north)
+--   from Gryan Stoutmantle - about 15 m (north)
 --   The Deadmines
 --   [pin] [Plan Route] [Overview]
 ------------------------------------------------------------------------
@@ -264,7 +264,7 @@ end
 
 function Alert:ShowTest()
   -- A real quest from the database so names are shown in the client language.
-  local entry = { kind = "npc", id = 234, quests = { 166 }, distanceText = "about 25 yards (north-east)",
+  local entry = { kind = "npc", id = 234, quests = { 166 }, distanceText = "about 25 m (north-east)",
                   source = "test", key = "test" }
   self:ShowEntry(entry)
   DQA.SoundManager:Play(true)

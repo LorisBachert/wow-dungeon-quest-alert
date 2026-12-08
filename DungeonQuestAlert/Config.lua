@@ -16,7 +16,8 @@ Config.DEFAULTS = {
   soundMaster   = true,      -- play on the Master channel (audible with effects muted)
   chat          = true,
   detectTarget  = true,
-  radius        = 40,        -- yards
+  radiusMeters     = 500,     -- detection radius outside cities (shown in meters; yards internally)
+  cityRadiusMeters = 50,      -- detection radius in cities and inns (rested areas)
   repeatMinutes = 5,         -- 0 = once per session
   factionFilter = "mine",    -- "mine" | "all"
   hidePrereq    = true,
@@ -35,7 +36,7 @@ Config.DEFAULTS = {
   minimap         = { hide = false, angle = 215 },   -- minimap button (angle in degrees)
 }
 
-Config.RADII     = { 10, 20, 30, 40, 50, 100 }
+Config.RADII     = { 20, 50, 100, 200, 300, 500, 1000 }   -- meters
 Config.INTERVALS = { 1, 2, 5, 10, 15, 30, 60, 0 }
 Config.DURATIONS = { 5, 8, 10, 15, 20 }
 Config.FACTIONS  = { "mine", "all" }
@@ -64,7 +65,10 @@ function Config:InitSavedVariables()
       s[k] = v
     end
   end
-  if not self:IsValidRadius(s.radius) then s.radius = self.DEFAULTS.radius end
+  -- 2.4.0: radii are in meters. The old yard value ("radius") is dropped, not reinterpreted.
+  s.radius = nil
+  if not self:IsValidRadius(s.radiusMeters) then s.radiusMeters = self.DEFAULTS.radiusMeters end
+  if not self:IsValidRadius(s.cityRadiusMeters) then s.cityRadiusMeters = self.DEFAULTS.cityRadiusMeters end
   -- Positions learned by v1 (zone names) are not compatible with world coordinates.
   if db.version and db.version:sub(1, 1) == "1" then db.learned = nil end
   EnsureTable(db, "learned")
@@ -85,6 +89,19 @@ function Config:IsValidRadius(n)
   return tContains(self.RADII, n)
 end
 
+-- In a city: a rested area (capital cities and inns), where many quest givers stand close together.
+function Config:InCity()
+  return (IsResting and IsResting()) and true or false
+end
+
+-- The detection radius for where the player is now, in yards (the game's world unit).
+function Config:RadiusYards()
+  local s = DQA.settings
+  local m = self:InCity() and (s.cityRadiusMeters or self.DEFAULTS.cityRadiusMeters)
+    or (s.radiusMeters or self.DEFAULTS.radiusMeters)
+  return DQA.Utils.MetersToYards(m)
+end
+
 function Config:Set(key, value)
   DQA.settings[key] = value
   if key == "enabled" then
@@ -92,7 +109,7 @@ function Config:Set(key, value)
     DQA.NPCScanner:ResetRangeState()
   elseif key == "popup" and not value then
     DQA.AlertManager:HidePopup()
-  elseif key == "radius" then
+  elseif key == "radiusMeters" or key == "cityRadiusMeters" then
     DQA.NPCScanner:ResetRangeState()
   elseif key == "scanInterval" then
     DQA.NPCScanner:RestartTimer()
@@ -119,7 +136,7 @@ end
 ------------------------------------------------------------------------
 -- Options window ("Dungeon Quests - Options"), two columns:
 --   General                              Detection
---   [x] Enable addon                     Detection radius:  [40 yards]
+--   [x] Enable addon                     Detection radius:  [500 m]
 --   [x] Show minimap button              Repeat interval:   [5 minutes]
 --   [x] Show popup                       [x] Detect on target / mouseover
 --   [x] Play sound                       Faction filter:    [My faction only]
@@ -198,7 +215,7 @@ function Config:CreateWindow()
 
   local sub = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
   sub:SetPoint("TOP", 0, -30)
-  sub:SetText("Version " .. DQA.version .. K.DOT .. "distances in yards are approximate")
+  sub:SetText("Version " .. DQA.version .. K.DOT .. "distances are approximate")
 
   local left, right = Column(f, 20, -50), Column(f, 20 + COL_W + 28, -50)
   local MB = function() return DQA.MinimapButton end
@@ -236,9 +253,12 @@ function Config:CreateWindow()
   left.y = left.y - 28
 
   Section(right, "Detection")
-  Cycle(right, "Detection radius", "radius", function() return DQA.settings.radius .. " yards" end,
-    function(st) Config:Set("radius", CycleList(Config.RADII, DQA.settings.radius, st)) end,
-    "Distance at which a quest giver triggers an alert.")
+  Cycle(right, "Detection radius", "radiusMeters", function() return DQA.settings.radiusMeters .. " m" end,
+    function(st) Config:Set("radiusMeters", CycleList(Config.RADII, DQA.settings.radiusMeters, st)) end,
+    "Distance at which a quest giver triggers an alert, outside cities.")
+  Cycle(right, "Radius in cities", "cityRadiusMeters", function() return DQA.settings.cityRadiusMeters .. " m" end,
+    function(st) Config:Set("cityRadiusMeters", CycleList(Config.RADII, DQA.settings.cityRadiusMeters, st)) end,
+    "Detection radius in cities and inns (rested areas), where many quest givers stand close together.")
   Cycle(right, "Repeat interval", "repeatMinutes", function() return IntervalText(DQA.settings.repeatMinutes) end,
     function(st) Config:Set("repeatMinutes", CycleList(Config.INTERVALS, DQA.settings.repeatMinutes, st)) end,
     "Minimum time before the same quest giver can alert again.")
