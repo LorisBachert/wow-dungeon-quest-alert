@@ -1605,6 +1605,59 @@ do
   end
 end
 
+-- Dungeon checklist: who drops quest items ("drops from" lines) ----------------------------------
+do
+  local DC, T = DQA.DungeonChecklist, DQA.Tracker
+  local function hasLine(lines, text)
+    for _, l in ipairs(lines or {}) do if l:find(text, 1, true) then return true end end
+    return false
+  end
+  local saveSteps = {}
+  local function inject(qid, rec) saveSteps[qid] = DQA.Data.steps[qid] or false; DQA.Data.steps[qid] = rec end
+  MOCK.onQuest, MOCK.questComplete, MOCK.objectives = {}, {}, {}
+  MOCK.instance = { type = "party", id = 36 }
+  MOCK.Fire("ZONE_CHANGED_NEW_AREA")
+  MOCK.itemNames = {}
+  -- 166 The Defias Brotherhood: Head of VanCleef (3637) drops from Edwin VanCleef (639)
+  MOCK.onQuest[166] = true
+  MOCK.objectives[166] = { { text = "Head of VanCleef: 0/1", type = "item", finished = false } }
+  MOCK.itemNames[3637] = "Head of VanCleef"
+  local _, lines = T:Lines()
+  check("L1 drops-from line under an open item objective", hasLine(lines, "drops from Edwin VanCleef"))
+  MOCK.itemNames = {}
+  _, lines = T:Lines()
+  check("L2 uncached item name falls back to the English name", hasLine(lines, "drops from Edwin VanCleef"))
+  MOCK.objectives[166] = { { text = "Head of VanCleef: 1/1", type = "item", finished = true } }
+  _, lines = T:Lines()
+  check("L3 finished objective: no drops-from line", not hasLine(lines, "drops from"))
+  MOCK.onQuest[166] = nil
+  -- two items, matched by name; one with many droppers
+  inject(990002, { n = "Two Items", ins = 1581, lt = { { 990100, { 639 }, 1 }, { 990101, { 642, 643, 644 }, 9 } } })
+  DQA.Data.items[990100], DQA.Data.items[990101] = "Alpha Gem", "Beta Rune"
+  MOCK.onQuest[990002] = true
+  MOCK.objectives[990002] = { { text = "Beta Rune: 0/5", type = "item", finished = false },
+                              { text = "Alpha Gem: 0/1", type = "item", finished = false } }
+  local c = DC:Collect(1581)
+  local q
+  for _, x in ipairs(c.quests) do if x.qid == 990002 then q = x end end
+  check("L4 each objective matched to its own item by name", q ~= nil
+    and q.objectives[1].loot and q.objectives[1].loot[1] == 990101
+    and q.objectives[2].loot and q.objectives[2].loot[1] == 990100)
+  check("L5 many droppers: first two and N more", q ~= nil and q.objectives[1].droppers ~= nil
+    and q.objectives[1].droppers:find(" and 7 more", 1, true) ~= nil, q and tostring(q.objectives[1].droppers))
+  -- one item objective whose text does not contain the name (other wording): matched directly
+  inject(990003, { n = "One Item", ins = 1581, lt = { { 990100, { 639 }, 1 } } })
+  MOCK.onQuest[990003] = true
+  MOCK.objectives[990003] = { { text = "Something odd: 0/1", type = "item", finished = false } }
+  c = DC:Collect(1581)
+  for _, x in ipairs(c.quests) do if x.qid == 990003 then q = x end end
+  check("L6 single item objective matched without the name", q.objectives[1].loot ~= nil)
+  for qid, rec in pairs(saveSteps) do DQA.Data.steps[qid] = rec or nil end
+  DQA.Data.items[990100], DQA.Data.items[990101] = nil, nil
+  MOCK.onQuest, MOCK.questComplete, MOCK.objectives, MOCK.instance, MOCK.itemNames = {}, {}, {}, nil, nil
+  MOCK.Fire("ZONE_CHANGED_NEW_AREA")
+end
+
 -- Dungeon checklist frame, events, option, slash ------------------------------------------------
 do
   local DC, S, UI, Planner = DQA.DungeonChecklist, DQA.settings, DQA.Route, DQA.Planner

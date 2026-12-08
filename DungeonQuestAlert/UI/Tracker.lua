@@ -74,6 +74,9 @@ function T:Lines()
         lines[#lines + 1] = K.Paint("accepted", q.title)
         for _, o in ipairs(q.objectives) do
           lines[#lines + 1] = "    " .. (o.done and (Route.CHECK .. " " .. K.Paint("completed", o.text)) or o.text)
+          if not o.done and o.droppers then
+            lines[#lines + 1] = "        " .. K.Paint("muted", "drops from " .. o.droppers)
+          end
         end
       end
     end

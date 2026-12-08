@@ -194,6 +194,11 @@ C_Map = {
 -- Travel
 function GetBindLocation() return MOCK.bind end
 function GetItemCooldown() return MOCK.hearthCD or 0, 3600, 1 end
+-- Item names: MOCK.itemNames = { [itemID] = "localized name" }; missing = not cached yet (nil)
+function GetItemInfo(id) return MOCK.itemNames and MOCK.itemNames[id] end
+C_Item = C_Item or {}
+C_Item.GetItemNameByID = function(id) return MOCK.itemNames and MOCK.itemNames[id] end
+C_Item.RequestLoadItemDataByID = function(id) MOCK.itemRequests = (MOCK.itemRequests or 0) + 1 end
 function GetItemCount(id)
   if id == 6948 then return MOCK.hearthCount or 1 end
   return (MOCK.items and MOCK.items[id]) or 0

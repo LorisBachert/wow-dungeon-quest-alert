@@ -35,7 +35,9 @@ local function Objectives(qid)
     local list = C_QuestLog.GetQuestObjectives(qid)
     if type(list) == "table" and #list > 0 then
       for _, o in ipairs(list) do
-        if o.text and o.text ~= "" then out[#out + 1] = { text = o.text, done = o.finished and true or false } end
+        if o.text and o.text ~= "" then
+          out[#out + 1] = { text = o.text, type = o.type, done = o.finished and true or false }
+        end
       end
       return out
     end
@@ -44,12 +46,63 @@ local function Objectives(qid)
     local index = GetQuestLogIndexByID(qid)
     if index and index > 0 then
       for i = 1, GetNumQuestLeaderBoards(index) or 0 do
-        local text, _, finished = GetQuestLogLeaderBoard(i, index)
-        if text and text ~= "" then out[#out + 1] = { text = text, done = finished and true or false } end
+        local text, kind, finished = GetQuestLogLeaderBoard(i, index)
+        if text and text ~= "" then out[#out + 1] = { text = text, type = kind, done = finished and true or false } end
       end
     end
   end
   return out
+end
+
+-- Quest item name: client-localized when cached (else requested, GET_ITEM_INFO_RECEIVED refreshes),
+-- else the English name from Data.items.
+function DC:ItemName(itemID)
+  local name = GetItemInfo and DQA.Utils.Readable(GetItemInfo(itemID))
+  if type(name) == "string" and name ~= "" then return name end
+  if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, itemID) end
+  local items = DQA.Data.items
+  return items and items[itemID]
+end
+
+-- The loot table entry { itemID, { npcID... }, total } of a quest objective: the item whose name is in the
+-- objective text (localized, else English), else the quest's only entry when it has one item objective.
+function DC:LootFor(qid, text, itemObjectives)
+  local step = DQA.Data.steps[qid]
+  local lt = step and step.lt
+  if not lt or not text then return nil end
+  for _, e in ipairs(lt) do
+    local loc = self:ItemName(e[1])
+    local en = DQA.Data.items and DQA.Data.items[e[1]]
+    if (loc and text:find(loc, 1, true)) or (en and text:find(en, 1, true)) then return e end
+  end
+  if #lt == 1 and itemObjectives == 1 then return lt[1] end
+  return nil
+end
+
+DC.DROPPER_NAMES = 2   -- names shown in a "drops from" line; the rest as "and N more"
+
+-- "A, B and N more" for a loot table entry.
+function DC:DropperText(entry)
+  local DB, names = DQA.Database, {}
+  for i = 1, math.min(#entry[2], self.DROPPER_NAMES) do names[#names + 1] = DB:GetGiverName("npc", entry[2][i]) end
+  if #names == 0 then return nil end
+  local text = table.concat(names, ", ")
+  local more = (entry[3] or #entry[2]) - #names
+  if more > 0 then text = text .. " and " .. more .. " more" end
+  return text
+end
+
+-- Adds loot (loot table entry) and droppers (text) to a quest's objectives.
+local function AddLoot(qid, objectives)
+  local items = 0
+  for _, o in ipairs(objectives) do if o.type == "item" then items = items + 1 end end
+  if items == 0 and #objectives == 1 then items = 1 end   -- no type (legacy API): a lone objective
+  for _, o in ipairs(objectives) do
+    if o.type == "item" or o.type == nil then
+      o.loot = DC:LootFor(qid, o.text, items)
+      o.droppers = o.loot and DC:DropperText(o.loot) or nil
+    end
+  end
 end
 
 -- Quests in the log that belong to a dungeon: its own quests (d) and quests / chain steps whose
@@ -87,8 +140,10 @@ function DC:Collect(area)
   for _, qid in ipairs(ids) do
     local ready = QT:IsReadyForTurnIn(qid)
     if not ready then allReady = false end
+    local objectives = Objectives(qid)
+    AddLoot(qid, objectives)
     result.quests[#result.quests + 1] = { qid = qid, title = DB:GetQuestName(qid), ready = ready,
-      objectives = Objectives(qid) }
+      objectives = objectives }
   end
   result.allReady = allReady
   return result
@@ -107,6 +162,10 @@ function DC:Update()
   end
   if self.leftArea then self:TryTurnIn() end
   if DQA.Tracker then DQA.Tracker:Refresh() end
+end
+
+function DC:OnItemInfo()
+  if self.area and DQA.Tracker then DQA.Tracker:Refresh() end
 end
 
 DC.LEAVE_DISTANCE = 200   -- yards from the dungeon entrance before the turn-in route opens
@@ -151,5 +210,7 @@ function DC:OnInitialize()
   DQA:RegisterEvent("PLAYER_ENTERING_WORLD", self, "Update")
   DQA:RegisterEvent("ZONE_CHANGED_NEW_AREA", self, "Update")
   DQA:RegisterEvent("QUEST_LOG_UPDATE", self, "Update")
+  -- quest item names arrive later on a cold cache: refresh the "drops from" lines (inside a dungeon only)
+  DQA:RegisterEvent("GET_ITEM_INFO_RECEIVED", self, "OnItemInfo")
   DQA.QuestTracker:OnChange(function() DC:Update() end)
 end
