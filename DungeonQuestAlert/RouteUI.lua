@@ -165,49 +165,16 @@ end
 function RouteUI:CreateMini()
   if self.mini then return self.mini end
   local K = DQA.UIKit
-  local m = CreateFrame("Button", "DungeonQuestAlertRouteMini", UIParent, "BackdropTemplate")
-  m:SetSize(MINI_WIDTH, 44)
-  m:SetFrameStrata("MEDIUM")
-  m:SetClampedToScreen(true)
-  m:SetMovable(true)
-  m:EnableMouse(true)
-  if m.SetBackdrop then
-    m:SetBackdrop({
-      bgFile = "Interface\\Buttons\\WHITE8X8",
-      edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-      edgeSize = 12, insets = { left = 3, right = 3, top = 3, bottom = 3 },
-    })
-    m:SetBackdropColor(0.04, 0.04, 0.05, 0.85)
-    m:SetBackdropBorderColor(0.5, 0.45, 0.35, 0.9)
-  end
-  local p = DQA.settings and DQA.settings.routeMiniPos
-  m:ClearAllPoints()
-  if type(p) == "table" and p.point then
-    m:SetPoint(p.point, UIParent, p.relPoint or p.point, p.x or 0, p.y or 0)
-  else
-    m:SetPoint("TOP", UIParent, "TOP", 0, -180)
-  end
-  m:RegisterForDrag("LeftButton")
-  m:RegisterForClicks("LeftButtonUp")
-  m:SetScript("OnDragStart", function(self) self.dragging = true; self:StartMoving() end)
-  m:SetScript("OnDragStop", function(self)
-    self:StopMovingOrSizing()
-    local point, _, relPoint, x, y = self:GetPoint()
-    if point then DQA.settings.routeMiniPos = { point = point, relPoint = relPoint, x = x, y = y } end
-  end)
+  local m = K.TrackerFrame("DungeonQuestAlertRouteMini", MINI_WIDTH, "routeMiniPos", { "TOP", "TOP", 0, -180 })
   -- a drag ends with a click on some clients: ignore the click that ends a drag
   m:SetScript("OnClick", function(self)
     if self.dragging then self.dragging = nil return end
     RouteUI:Expand()
   end)
-  m:SetScript("OnMouseDown", function(self) self.dragging = nil end)
 
-  local close = CreateFrame("Button", nil, m, "UIPanelCloseButton")
-  close:SetSize(20, 20)
-  close:SetPoint("TOPRIGHT", -2, -2)
+  local close = m.close
   close:SetScript("OnClick", function() RouteUI:End() end)
   K.SetTooltip(close, "Close route", "Stop following this route.")
-  m.close = close
 
   local pin = K.PinButton(m, 16)
   pin:SetPoint("RIGHT", close, "LEFT", -2, 0)
