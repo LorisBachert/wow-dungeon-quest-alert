@@ -300,7 +300,7 @@ function Planner:Plan(area, opts)
     end
     return QT:GetDungeonSummary(a).inRange
   end
-  -- Hidden dungeons (Overview / per character) are never added as "other dungeons".
+  -- Hidden dungeons (Dungeons tab / per character) are never added as "other dungeons".
   local function IsHidden(a)
     if ctx.isHidden then return ctx.isHidden(a) end
     return QT:IsDungeonHidden(a)

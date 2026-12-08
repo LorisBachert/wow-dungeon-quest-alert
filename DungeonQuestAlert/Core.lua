@@ -91,7 +91,7 @@ function DQA:OnPlayerLogin()
     if m.OnLogin then self:SafeCall(m.moduleName .. ".OnLogin", m.OnLogin, m) end
   end
   local quests, givers = self.Database:GetCounts()
-  self:Print(string.format("v%s loaded - %d dungeon quests from %d quest givers. Type |cffffff00/dqa|r for options.",
+  self:Print(string.format("v%s loaded - %d dungeon quests from %d quest givers. Type |cffffff00/dqa|r to open the Dungeon Quests window.",
     self.version, quests, givers))
 end
 
@@ -113,7 +113,8 @@ local function ParseToggle(arg, current)
 end
 
 local HELP = {
-  "/dqa - open the options window",
+  "/dqa - open or close the Dungeon Quests window",
+  "/dqa options - open the Options tab",
   "/dqa dungeons - open the Dungeons tab",
   "/dqa minimap [on|off] - show or hide the minimap button",
   "/dqa on | off - enable or disable the addon",
@@ -181,8 +182,10 @@ local function HandleSlash(msg)
   local arg = rest:lower()
   local Config, s = DQA.Config, DQA.settings
 
-  if cmd == "" or cmd == "config" or cmd == "options" then
-    Config:ToggleWindow()
+  if cmd == "" then
+    DQA.MainWindow:Toggle()
+  elseif cmd == "config" or cmd == "options" then
+    DQA.MainWindow:Show("options")
   elseif cmd == "dungeons" or cmd == "overview" or cmd == "ui" then
     DQA.MainWindow:Show("dungeons")
   elseif cmd == "help" or cmd == "?" then

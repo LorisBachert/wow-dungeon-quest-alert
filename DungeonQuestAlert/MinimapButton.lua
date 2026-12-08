@@ -137,7 +137,7 @@ end
 
 function MB:OnClick(button)
   if button == "RightButton" then
-    DQA.Config:ToggleWindow()
+    DQA.Config:ToggleOptions()
   elseif IsShiftKeyDown and IsShiftKeyDown() then
     DQA.MainWindow:Show("route")
   else

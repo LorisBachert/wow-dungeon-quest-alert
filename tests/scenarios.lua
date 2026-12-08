@@ -316,12 +316,18 @@ check("18 radius commands validated (meters)", DQA.settings.radiusMeters == 300 
 check("18 ignore/unignore round trip", DQA.QuestTracker:GetStatus(166) ~= "IGNORED")
 
 -- 19. Options window ------------------------------------------------------------------
-DQA.Config:CreateWindow():Hide()
-DQA.Config:ToggleWindow()
-check("19 options window opens", DQA.Config.window:IsShown() and not chatHas("Internal error"))
-DungeonQuestAlert_OnAddonCompartmentClick("DungeonQuestAlert", "LeftButton")
-check("19 addon compartment toggles the overview", not chatHas("Internal error"))
-check("19 options title", DQA.Config.window.TitleText._text == "Dungeon Quests - Options", DQA.Config.window.TitleText._text)
+local saveIntro19 = DQA.settings.introSeen
+DQA.settings.introSeen = true
+DQA.MainWindow:Hide()
+SlashCmdList.DUNGEONQUESTALERT("options")
+check("19 /dqa options opens the Options tab", DQA.OptionsPage:IsShown() and not chatHas("Internal error"))
+DQA.MainWindow:Hide()
+SlashCmdList.DUNGEONQUESTALERT("")
+check("19 /dqa toggles the main window (last tab)", DQA.MainWindow:IsShown() and DQA.OptionsPage:IsShown())
+SlashCmdList.DUNGEONQUESTALERT("")
+check("19 /dqa again closes it", not DQA.MainWindow:IsShown())
+DungeonQuestAlert_OnAddonCompartmentClick("DungeonQuestAlert", "RightButton")
+check("19 addon compartment right-click opens the Options tab", DQA.OptionsPage:IsShown() and not chatHas("Internal error"))
 do
   local cb = DQA.Config.cycleButtons and DQA.Config.cycleButtons.radiusMeters
   DQA.Config:Set("radiusMeters", 100)
@@ -338,24 +344,21 @@ do
   Settings = { RegisterCanvasLayoutCategory = function(panel, name) return { panel = panel, name = name } end,
                RegisterAddOnCategory = function(cat) registered = cat end }
   local ok = pcall(DQA.Config.RegisterSettingsPanel, DQA.Config)
-  DQA.Config.window:Hide()
+  DQA.MainWindow:Hide()
   local b = DQA.Config.settingsOptionsButton
   if b then b._scripts.OnClick(b) end
-  check("19 Game Menu AddOns entry registers and opens the options", ok and registered and registered.name == "DungeonQuestAlert"
-    and DQA.Config.window:IsShown())
-  DQA.Config.window:Hide()
+  check("19 (O4) Game Menu AddOns entry registers and its Options button opens the Options tab", ok and registered
+    and registered.name == "DungeonQuestAlert" and DQA.OptionsPage:IsShown())
+  DQA.MainWindow:Show("dungeons"); DQA.MainWindow:Hide()
+  local m = DQA.Config.settingsMainButton
+  if m then m._scripts.OnClick(m) end
+  check("19 (O4b) its Open Dungeon Quests button opens the main window", m ~= nil and DQA.MainWindow:IsShown()
+    and DQA.MainWindow.current == "dungeons")
+  DQA.MainWindow:Hide()
   Settings = nil
 end
 
-do
-  local Config, OV = DQA.Config, DQA.DungeonsPage
-  Config.window:Show(); DQA.MainWindow:Hide()
-  local b = Config.window.overviewButton
-  if b then b._scripts.OnClick(b) end
-  check("19 options 'Dungeon Overview' closes the options and opens the overview", b and not Config.window:IsShown()
-    and OV:IsShown())
-  DQA.MainWindow:Hide()
-end
+DQA.settings.introSeen = saveIntro19
 
 -- 20. Minimap button ---------------------------------------------------------------------
 do
@@ -375,11 +378,11 @@ do
     check("20 left-click opens the overview", OV:IsShown())
     click("LeftButton")
     check("20 left-click again closes the overview", not OV:IsShown())
-    Config:CreateWindow():Hide()
+    DQA.MainWindow:Hide()
     click("RightButton")
-    check("20 right-click opens the options", Config.window:IsShown())
+    check("20 right-click opens the Options tab", DQA.OptionsPage:IsShown())
     click("RightButton")
-    check("20 right-click again closes the options", not Config.window:IsShown())
+    check("20 right-click again closes the window", not DQA.MainWindow:IsShown())
 
     MOCK.shift = true
     local ok, err = click("LeftButton")
@@ -391,7 +394,7 @@ do
     check("20 tooltip renders", ok2 and (MB:SummaryText() or ""):find("ready", 1, true) ~= nil, MB.SummaryText and MB:SummaryText())
 
     local opt = Config.checkButtons and Config.checkButtons.minimap
-    Config.window:Show()
+    DQA.MainWindow:Show("options")
     if opt then opt:SetChecked(false); opt._scripts.OnClick(opt) end
     check("20 option hides the button", DQA.settings.minimap.hide == true and not b:IsShown())
     SlashCmdList.DUNGEONQUESTALERT("minimap")
@@ -400,7 +403,7 @@ do
     check("20 /dqa minimap off hides it", DQA.settings.minimap.hide == true and not b:IsShown())
     SlashCmdList.DUNGEONQUESTALERT("minimap on")
     check("20 /dqa minimap on shows it", DQA.settings.minimap.hide == false and b:IsShown())
-    Config.window:Hide()
+    DQA.MainWindow:Hide()
 
     Minimap._cx, Minimap._cy = 500, 400
     MOCK.cursorX, MOCK.cursorY = 500, 500   -- straight above the minimap centre

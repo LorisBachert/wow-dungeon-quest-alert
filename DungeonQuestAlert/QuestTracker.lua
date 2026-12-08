@@ -149,7 +149,7 @@ function QT:GetAlertableQuests(kind, id)
   return result
 end
 
--- Hidden dungeons (per character): no alerts, not listed in the Overview, never added to a route.
+-- Hidden dungeons (per character): no alerts, not listed in the Dungeons tab, never added to a route.
 function QT:IsDungeonHidden(area)
   local c = CharDB()
   return (c and c.hiddenDungeons and c.hiddenDungeons[area]) and true or false
@@ -175,7 +175,7 @@ function QT:SetIgnored(questID, ignored)
 end
 
 ------------------------------------------------------------------------
--- Dungeon summary (used by the overview window)
+-- Dungeon summary (used by the Dungeons tab, Now tab and minimap tooltip)
 ------------------------------------------------------------------------
 
 QT.DUNGEON_STATE = { COMPLETED = "COMPLETED", READY = "READY", OPEN = "OPEN", NONE = "NONE" }

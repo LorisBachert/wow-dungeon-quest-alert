@@ -1297,10 +1297,29 @@ end
 -- Options: Route section with the TomTom checkbox -------------------------------------------------
 do
   local C, S, U = DQA.Config, DQA.settings, DQA.Utils
-  local win = C:CreateWindow()
-  win:Show()
+  local saveIntro = S.introSeen
+  S.introSeen = true
+  DQA.MainWindow:Show("options")
   local cb = C.checkButtons.routeTomTom
-  check("O1 options have the TomTom and auto-pin checkboxes", cb ~= nil and C.checkButtons.routeAutoPin ~= nil)
+  local missing = {}
+  for _, k in ipairs({ "enabled", "popup", "sound", "soundMaster", "chat", "detectTarget", "minimap", "hidePrereq",
+      "levelFilter", "alertAccepted", "routeAutoPin", "routeTomTom", "routeTurnIn", "routeOthers", "checklist", "debug" }) do
+    if not C.checkButtons[k] then missing[#missing + 1] = k end
+  end
+  for _, k in ipairs({ "radiusMeters", "cityRadiusMeters", "repeatMinutes", "popupDuration", "soundKey", "factionFilter" }) do
+    if not C.cycleButtons[k] then missing[#missing + 1] = k end
+  end
+  check("O1 every 2.7.0 option is on the Options tab", #missing == 0, table.concat(missing, ","))
+  local f = DQA.OptionsPage.frame
+  check("O1c Test Alert / Reset popup / Reset tracker buttons", f.testAlert and f.resetPopup and f.resetTracker)
+  local saveLevel = S.levelFilter
+  local lf = C.checkButtons.levelFilter
+  lf:SetChecked(not saveLevel); lf._scripts.OnClick(lf)
+  check("O1b a checkbox toggles its setting", S.levelFilter == not saveLevel)
+  lf:SetChecked(saveLevel); lf._scripts.OnClick(lf)
+  S.trackerPos = { point = "TOPLEFT", relPoint = "TOPLEFT", x = 1, y = 2 }
+  f.resetTracker._scripts.OnClick(f.resetTracker)
+  check("O3 Reset tracker position clears the saved position", S.trackerPos == nil)
   if cb then
     TomTom = nil
     C:Refresh()
@@ -1314,13 +1333,14 @@ do
     U.TomTom.Set({ mapID = 1436, mapX = 0.5, mapY = 0.5 }, "x")
     local uid = U.TomTom.uid
     cb:SetChecked(false); cb._scripts.OnClick(cb)
-    check("O3 unchecking clears our TomTom waypoint", S.routeTomTom == false and uid and removes[1] == uid
+    check("O3b unchecking clears our TomTom waypoint", S.routeTomTom == false and uid and removes[1] == uid
       and U.TomTom.uid == nil)
     cb:SetChecked(true); cb._scripts.OnClick(cb)
-    check("O4 checking saves the setting", S.routeTomTom == true)
+    check("O4c checking saves the setting", S.routeTomTom == true)
   end
   TomTom = nil
-  win:Hide()
+  DQA.MainWindow:Hide()
+  S.introSeen = saveIntro
 end
 
 -- Dungeon checklist ------------------------------------------------------------------------------

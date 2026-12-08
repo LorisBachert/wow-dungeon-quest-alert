@@ -1,6 +1,6 @@
 --[[
   DungeonQuestAlert - UIKit.lua
-  Shared UI building blocks for the Overview, Route, Options and popup windows:
+  Shared UI building blocks for the main window pages, the tracker and the popup:
   colour palette, windows/panels/scroll frames, tooltips, (icon) buttons, progress bars and a
   pooled list of text lines (with optional map pin button and collapsible section headers).
   No Unicode glyphs: WoW's default fonts lack them, so icons are inline textures (|T...|t).
