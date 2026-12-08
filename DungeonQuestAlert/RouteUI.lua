@@ -21,7 +21,7 @@
 
     +--------------------------------------------------+
     | (icon) Pick up The Defias Brotherhood   [pin][x] |
-    |        Step 3 of 35 - ~21 min left               |
+    |        Step 3 of 35 - about 21 min left             |
     +--------------------------------------------------+
 
   Both views read RouteUI.route. The route ends (RouteUI:End) only via the full window's
