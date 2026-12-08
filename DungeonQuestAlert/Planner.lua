@@ -6,7 +6,10 @@
   legs from the Travel graph. Ends at the dungeon entrance.
 
   Planner:Plan(area, opts) -> Route
-    opts = { includeOthers = bool, start = Pos, data = { quests, steps, travel, npcs, objects }?, ctx = ctx? }
+    opts = { includeOthers = bool, turnIn = bool, start = Pos, data = { quests, steps, travel, npcs, objects }?,
+             ctx = ctx? }
+    turnIn: route to the turn-ins of the dungeon's ready quests instead (route.turnIn = true; no entrance, no
+    chains); ready quests of other dungeons are added when inserting them costs <= Planner.TURNIN_DETOUR s.
     ctx  = Travel context (faction, known, hearth, hearthName) plus optional quest state overrides
            (level, classID, isDone, isActive, isReady); missing fields come from the QuestTracker.
   Planner:OrderStops(stops, costFn, startKey, finishKey) -> ordered stops   (pure)
@@ -21,6 +24,7 @@ local Planner = DQA:RegisterModule("Planner", {})
 local INF = math.huge
 local BIG = 1e12            -- stands in for math.huge in cost arithmetic (INF - INF is NaN)
 local LOG_MAX = 20
+Planner.TURNIN_DETOUR = 60   -- seconds: max extra travel for a turn-in of another dungeon "on the way"
 local QUEST_STOP = { pickup = true, objective = true, handin = true }
 local ARRIVAL = { fly = true, boat = true, zeppelin = true, tram = true, hearth = true }
 
@@ -315,7 +319,7 @@ function Planner:Plan(area, opts)
   local startTree = Tree("start")
 
   local entrance
-  do
+  if not opts.turnIn then
     local e = travel.entrances and travel.entrances[area]
     local p = e and DB:ResolvePoint(e[1], e[2], e[3])
     if p then
@@ -402,11 +406,34 @@ function Planner:Plan(area, opts)
     end
   end
 
-  local exp = Chains:Expand(area, cctx)
+  local groups, crumbs, badQ, inRoute = {}, {}, {}, {}
+  local exp = { plans = {}, blocked = {}, runs = {} }
+  if opts.turnIn then
+    -- turn-in route: the dungeon's quests in the log (own quests and quests with objectives inside it)
+    route.turnIn = true
+    local ids, seen = {}, {}
+    local function consider(qid, rec)
+      if not seen[qid] and (rec.d == area or rec.ins == area) and cctx.isActive(qid) then
+        seen[qid] = true
+        ids[#ids + 1] = qid
+      end
+    end
+    for qid, rec in pairs(quests) do consider(qid, rec) end
+    for qid, rec in pairs(steps) do consider(qid, rec) end
+    table.sort(ids)
+    for _, qid in ipairs(ids) do
+      if cctx.isReady(qid) then
+        exp.plans[#exp.plans + 1] = { qid = qid, owner = area, handin = true }
+      else
+        AddBlocked(qid, "not ready to turn in yet")
+      end
+    end
+  else
+    exp = Chains:Expand(area, cctx)
+  end
   for _, b in ipairs(exp.blocked) do AddBlocked(b.qid or b[1], b.reason or b[2]) end
   AddRuns(exp.runs, area)
 
-  local groups, crumbs, badQ, inRoute = {}, {}, {}, {}
   for _, plan in ipairs(exp.plans) do
     local g = BuildGroup(plan)
     if plan.breadcrumbFor then
@@ -498,13 +525,53 @@ function Planner:Plan(area, opts)
     return out, total
   end
 
+  local lastOrder
   local function OrderAndBuild(list)
     local stops = Collect(list)
     local order = self:OrderStops(stops, Cost, "start", entrance and "finish" or nil)
+    lastOrder = order
     route.steps, route.seconds = Build(order)
   end
 
   OrderAndBuild(groups)
+
+  if opts.turnIn then
+    -- On the way: ready quests of other (not hidden) dungeons, cheapest insertion first, while <= the limit.
+    local cands = {}
+    for qid, rec in pairs(quests) do
+      if rec.d and rec.d ~= area and not inRoute[qid] and not IsHidden(rec.d)
+        and cctx.isActive(qid) and cctx.isReady(qid) then
+        local g = BuildGroup({ qid = qid, owner = rec.d, handin = true })
+        if not g.bad and g.stops[1] then
+          local s = g.stops[1]
+          posOf[s.key] = s.pos
+          cands[#cands + 1] = { qid = qid, owner = rec.d, stop = s }
+        end
+      end
+    end
+    table.sort(cands, function(a, b) return a.qid < b.qid end)
+    local order = lastOrder or {}
+    while #cands > 0 do
+      local bestI, bestPos, bestDelta
+      for ci, c in ipairs(cands) do
+        local prev = "start"
+        for i = 1, #order + 1 do
+          local nxt = order[i]
+          local delta = Cost(prev, c.stop.key)
+          if nxt then delta = delta + Cost(c.stop.key, nxt.key) - Cost(prev, nxt.key) end
+          if not bestDelta or delta < bestDelta then bestI, bestPos, bestDelta = ci, i, delta end
+          if nxt then prev = nxt.key end
+        end
+      end
+      if not bestDelta or bestDelta > Planner.TURNIN_DETOUR then break end
+      local c = table.remove(cands, bestI)
+      table.insert(order, bestPos, c.stop)
+      inRoute[c.qid] = true
+      route.extra[c.owner] = (route.extra[c.owner] or 0) + 1
+    end
+    route.steps, route.seconds = Build(order)
+    return route
+  end
 
   -- Additions: breadcrumbs and (checkbox) other dungeons, only with every stop in the route's zone set.
   local zones = self:ZoneSet(route)

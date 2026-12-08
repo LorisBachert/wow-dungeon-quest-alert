@@ -392,7 +392,7 @@ do
   end
   local function plan(q, st, n, t)
     t = t or {}
-    return Planner:Plan(t.area or 1581, { includeOthers = t.others, start = t.start or P(40, 20, 10),
+    return Planner:Plan(t.area or 1581, { includeOthers = t.others, turnIn = t.turnIn, start = t.start or P(40, 20, 10),
       data = { quests = q, steps = st, travel = t.travel or TD(), npcs = n, objects = t.objects or {} },
       ctx = pctx(t) })
   end
@@ -529,6 +529,41 @@ do
     check("P6 no others without the checkbox", next(r2.extra) == nil and find(r2, "pickup", 30) == nil)
     local rh = plan(q, CHAIN_S, n, { others = true, level = 24, hidden = { [718] = true } })
     check("P6 hidden dungeon is never added", rh.extra[718] == nil and find(rh, "pickup", 30) == nil, stepKinds(rh))
+  end
+
+  -- turn-in mode: route to the turn-ins of ready quests, other ready quests within 60 s on the way
+  do
+    local n = npcs({ [301] = { n = "Main Ender", s = { { 40, 30, 30 } } },
+                     [302] = { n = "Near Ender", s = { { 40, 26, 22 } } },   -- on the line start (20,10) -> (30,30)
+                     [303] = { n = "Far Ender", s = { { 40, 90, 90 } } },
+                     [304] = { n = "Hidden Ender", s = { { 40, 26, 21 } } } })
+    local q = { [50] = { n = "Main Ready", d = 1581, g = { 301 }, e = { 301 } },
+                [51] = { n = "Main Unready", d = 1581, g = { 301 }, e = { 301 } },
+                [52] = { n = "Near Other", d = 718, g = { 302 }, e = { 302 } },
+                [53] = { n = "Far Other", d = 718, g = { 303 }, e = { 303 } },
+                [54] = { n = "Hidden Other", d = 209, g = { 304 }, e = { 304 } },
+                [55] = { n = "Nowhere Other", d = 718, g = { 999 }, e = { 999 } } }
+    local active = { [50] = true, [51] = true, [52] = true, [53] = true, [54] = true, [55] = true }
+    local ready = { [50] = true, [52] = true, [53] = true, [54] = true, [55] = true }
+    local ok, r = pcall(plan, q, {}, n, { turnIn = true, active = active, ready = ready, hidden = { [209] = true } })
+    check("TI0 turn-in plan runs", ok, r)
+    if ok then
+      local allowed = { handin = true, walk = true, fly = true, boat = true, zeppelin = true, tram = true, hearth = true }
+      local onlyHandins = true
+      for _, s in ipairs(r.steps) do if not allowed[s.kind] then onlyHandins = false end end
+      check("TI1 only turn-ins of ready quests, no enter step", r.turnIn == true and find(r, "handin", 50) ~= nil
+        and onlyHandins and find(r, "enter") == nil and find(r, "handin", 51) == nil, stepKinds(r))
+      check("TI2 not ready quest listed as blocked", has(r.blocked, 51))
+      local h52 = find(r, "handin", 52)
+      check("TI3 ready quest of another dungeon on the way is added with its owner",
+        h52 ~= nil and h52.owner == 718 and r.extra[718] == 1, stepKinds(r))
+      check("TI4 far ready quest is not added", find(r, "handin", 53) == nil, stepKinds(r))
+      check("TI5 hidden dungeon's quest is never added", find(r, "handin", 54) == nil, stepKinds(r))
+      check("TI6 candidate without a position is skipped", find(r, "handin", 55) == nil)
+    end
+    local rn = plan(q, {}, n, { active = active, ready = ready })
+    check("TI7 normal plan still ends at the entrance", rn.turnIn == nil and rn.steps[#rn.steps]
+      and rn.steps[#rn.steps].kind == "enter", stepKinds(rn))
   end
 
   -- breadcrumbs
