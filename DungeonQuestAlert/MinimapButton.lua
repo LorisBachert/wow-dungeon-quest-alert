@@ -13,9 +13,9 @@ local _, ns = ...
 local DQA = ns
 local MB = DQA:RegisterModule("MinimapButton", {})
 
--- All four are standard minimap button textures of the Classic UI; the icon is a vanilla item icon
--- (in-game check: INV_Misc_Map_02).
-MB.ICON       = "Interface\\Icons\\INV_Misc_Map_02"
+-- All four are standard minimap button textures of the Classic UI. The icon is the gossip "!"
+-- (available quest): Classic UI art, the same as the TOC IconTexture.
+MB.ICON       = "Interface\\GossipFrame\\AvailableQuestIcon"
 MB.BORDER     = "Interface\\Minimap\\MiniMap-TrackingBorder"
 MB.BACKGROUND = "Interface\\Minimap\\UI-Minimap-Background"
 MB.HIGHLIGHT  = "Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight"
@@ -45,7 +45,7 @@ function MB:Create()
   local icon = b:CreateTexture(nil, "ARTWORK")
   icon:SetSize(17, 17)
   icon:SetTexture(MB.ICON)
-  icon:SetTexCoord(0.05, 0.95, 0.05, 0.95)
+  icon:SetTexCoord(0, 1, 0, 1)   -- UI art, not an item icon: no border to trim
   icon:SetPoint("TOPLEFT", 7, -6)
   b.icon = icon
 
