@@ -25,6 +25,7 @@ PC.ERROR_TEXT = {
   ["not in a group"] = "Join a party first.",
   ["no addon messages"] = "Addon messages are not available.",
   pending = "Still waiting for your party's answers - try again in a moment.",
+  ["no dungeon"] = "Pick a dungeon first.",
 }
 PC.results = {}       -- [area] = { area, nonce, pending, players = { [name] = { unit, codes, level, addon } } }
 PC.lastRequest = {}   -- [sender .. ":" .. area] = time of the last answered request
@@ -176,20 +177,35 @@ local function Send(msg)
   end
 end
 
-local function RefreshOverview()
-  if DQA.MainWindow then DQA.MainWindow:Refresh() end
+PC.listeners = {}
+
+-- fn() is called whenever a result changes (request sent, reply merged, timeout).
+function PC:OnChange(fn)
+  self.listeners[#self.listeners + 1] = fn
+end
+
+local function Changed()
+  for _, fn in ipairs(PC.listeners) do DQA:SafeCall("PartyCheck listener", fn) end
 end
 
 ------------------------------------------------------------------------
 -- Requests
 
--- Asks the group; returns true or false plus "not in a group" / "no addon messages" / "pending"
--- (a check for this dungeon is still waiting for answers).
+-- nil when a check for area can start, else "no addon messages" / "pending" (a check for this dungeon is
+-- still waiting for answers) / "not in a group" / "no dungeon".
+function PC:CheckBlocked(area)
+  if not area then return "no dungeon" end
+  if not CanSend() then return "no addon messages" end
+  if self.results[area] and self.results[area].pending then return "pending" end
+  if #self:Members() == 0 then return "not in a group" end
+  return nil
+end
+
+-- Asks the group; returns true or false plus the CheckBlocked reason.
 function PC:Request(area)
-  if not CanSend() then return false, "no addon messages" end
-  if self.results[area] and self.results[area].pending then return false, "pending" end
+  local why = self:CheckBlocked(area)
+  if why then return false, why end
   local members = self:Members()
-  if #members == 0 then return false, "not in a group" end
   nonceCounter = nonceCounter + 1
   local nonce = string.format("%x%x", math.floor((GetTime and GetTime() or 0) * 10) % 1048576, nonceCounter)
   local players = {}
@@ -199,7 +215,7 @@ function PC:Request(area)
   if C_Timer and C_Timer.After then
     C_Timer.After(self.TIMEOUT, function() PC:Finish(area, nonce) end)
   end
-  RefreshOverview()
+  Changed()
   return true
 end
 
@@ -229,7 +245,7 @@ function PC:Finish(area, nonce)
       end
     end
   end
-  RefreshOverview()
+  Changed()
 end
 
 function PC:OnAddonMessage(_, prefix, msg, _, sender)
@@ -256,7 +272,7 @@ function PC:OnAddonMessage(_, prefix, msg, _, sender)
   if not p.addon then p.codes = {} end
   p.addon, p.level = true, d.level
   for q, c in pairs(d.codes) do p.codes[q] = c end
-  RefreshOverview()
+  Changed()
 end
 
 -- Share / missing-prerequisite hints for the last result of a dungeon.

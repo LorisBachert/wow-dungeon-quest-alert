@@ -1786,47 +1786,80 @@ do
     check("Y13 secret sender / message ignored", okS and okM and #MOCK.sent == 0)
     PC.results, PC.lastRequest = {}, {}
 
-    -- Z: Overview Party section and /dqa party
-    local OV = DQA.DungeonsPage
+    -- Party page (grid) and /dqa party
+    local PP, MW, S = DQA.PartyPage, DQA.MainWindow, DQA.settings
+    local saveIntro = S.introSeen
+    S.introSeen = true
     PC.results, PC.lastRequest = {}, {}
     MOCK.party, MOCK.sent, MOCK.unitQuests = { "Sam", "Alex" }, {}, { Alex = { [166] = true } }
-    OV:Show(1581)
-    local function lines()
-      local out, list = {}, OV.frame.detailList
-      for i = 1, list.n do
-        local l = list.lines[i]
-        local t = (l.title:GetText() or "") .. " | " .. (l.sub:GetText() or "")
-        out[#out + 1] = { line = l, text = t:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "") }
-      end
-      return out
+    PP.picked, PP.area = nil, nil
+    local function row(qid, grid)
+      for _, r in ipairs((grid or PP.Cells(1581)).rows) do if r.qid == qid then return r end end
     end
-    local function findLine(s)
-      for _, l in ipairs(lines()) do if l.text:find(s, 1, true) then return l end end
-    end
-    local cl = findLine("Check party")
-    check("Z1 Party section with a Check party line", findLine("Party") ~= nil and cl ~= nil and cl.line.onClick ~= nil)
-    if cl then cl.line.onClick(cl.line) end
+    MW:Show("party", 1581)
+    local f = PP.frame
+    local g0 = PP.Cells(1581)
+    check("P0 before a check: You plus members, members unknown", PP:IsShown() and g0.header[1] == "You"
+      and g0.header[2] == "Alex" and g0.header[3] == "Sam" and row(166, g0) and row(166, g0).cells[1].word == "in log"
+      and row(166, g0).cells[2].word == "?", table.concat(g0.header, ","))
+    check("P4 Check party enabled in a group", f.checkBtn:IsEnabled())
+    f.checkBtn._scripts.OnClick(f.checkBtn)
     local zres = PC.results[1581]
-    check("Z2 clicking Check party sends a request", #MOCK.sent == 1 and zres ~= nil and findLine("Asking the party") ~= nil)
+    check("P5a Check party sends a request", #MOCK.sent == 1 and zres ~= nil)
+    local gp = PP.Cells(1581)
+    check("P1a while asking: members without an answer show ...", row(166, gp).cells[2].word == "...")
+    check("P4b Check party disabled while asking, with the reason", not f.checkBtn:IsEnabled()
+      and tostring(f.checkBtn.tooltipText(f.checkBtn)):find("Still waiting", 1, true) ~= nil)
     if zres then
       fire("1|S|1581|" .. zres.nonce .. "|1/1|18|166A", "Sam")
       PC:Finish(1581, zres.nonce)
     end
-    check("Z3 statuses and share hint shown", findLine("Sam: can pick up") ~= nil and findLine("Alex: has it") ~= nil
-      and findLine("share it") ~= nil and findLine("You: in log") ~= nil)
-    local saveF = QT.faction; QT.faction = "Horde"; QT:Changed(); OV:Refresh()
-    check("Z3b quests nobody in the group can take are not listed", findLine("Red Silk Bandanas") == nil
-      and findLine("The Defias Brotherhood") ~= nil)
+    local g = PP.Cells(1581)
+    local r166 = row(166, g)
+    check("P1 grid cells: You in log, Alex has it (no addon), Sam can take", r166 and r166.cells[1].word == "in log"
+      and r166.cells[2].word == "has it" and r166.cells[3].word == "can take"
+      and g.header[2] == "Alex (no addon)" and g.header[3] == "Sam"
+      and r166.cells[3].tip == "Sam: can pick up", r166 and r166.cells[3].tip)
+    local hintShown = false
+    for _, l in ipairs(f.labels) do
+      if l._shown ~= false and (l._text or ""):find("share it", 1, true) then hintShown = true end
+    end
+    check("P1b share hint shown below the grid", hintShown)
+    local saveF = QT.faction; QT.faction = "Horde"; QT:Changed()
+    local gh = PP.Cells(1581)
+    check("P1c quests nobody in the group can take are not listed", row(166, gh) ~= nil and #gh.rows == 1, #gh.rows)
     QT.faction = saveF; QT:Changed()
+
+    -- raid: 4 columns + "+N more"
+    PC.results = {}
+    MOCK.party = { "Sam", "Alex", "Bo", "Cy", "Di", "Ed" }
+    local gr = PP.Cells(1581)
+    check("P2 more than 4 others: 4 member columns and +N more", #gr.header == 5 and gr.more == 2, #gr.header .. "/" .. gr.more)
+
     MOCK.party = {}
-    OV:Refresh()
-    check("Z4 not in a group: join a party first", findLine("join a party first") ~= nil)
+    MW:Refresh()
+    check("P4c not in a group: empty state, Check party disabled", f.empty:IsShown() and not f.checkBtn:IsEnabled()
+      and tostring(f.checkBtn.tooltipText(f.checkBtn)):find("Join a party", 1, true) ~= nil)
+
+    -- default dungeon: route > Dungeons selection
+    PP.picked = nil
+    DQA.DungeonsPage.selected = 717
+    PP:Refresh()
+    check("P3 default dungeon: the Dungeons selection without a route", PP.area == 717, tostring(PP.area))
+    DQA.Route:Open(1581)
+    PP:Refresh()
+    check("P3b default dungeon: the route's dungeon first", PP.area == 1581, tostring(PP.area))
+    DQA.Route:End()
+    PC.results, PC.lastRequest = {}, {}
+
     MOCK.party, MOCK.sent = { "Sam" }, {}
-    OV.selected = 717; OV:Refresh()
+    MW:Show("party", 717)
     SlashCmdList.DUNGEONQUESTALERT("party deadmines")
-    check("Z5 /dqa party <dungeon> requests and selects it", #MOCK.sent == 1 and OV.selected == 1581
-      and MOCK.sent[1].msg:find("^1|R|1581|") ~= nil)
-    DQA.MainWindow:Hide()
+    check("P5 /dqa party <dungeon> opens the Party tab and requests", #MOCK.sent == 1 and PP:IsShown()
+      and PP.area == 1581 and MOCK.sent[1].msg:find("^1|R|1581|") ~= nil)
+    MW:Hide()
+    PP.picked, PP.area = nil, nil
+    S.introSeen = saveIntro
     PC.results, PC.lastRequest = {}, {}
 
     MOCK.party, MOCK.sent, MOCK.unitQuests = {}, {}, {}

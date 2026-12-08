@@ -226,9 +226,9 @@ local function HandleSlash(msg)
     DQA:Print("Minimap button " .. OnOff(MB:IsVisible()))
   elseif cmd == "party" then
     local area, matches
-    if arg == "" then area = DQA.DungeonsPage.selected else area, matches = FindDungeon(arg) end
+    if arg == "" then area = DQA.PartyPage:DefaultArea() else area, matches = FindDungeon(arg) end
     if area then
-      DQA.DungeonsPage:Show(area)
+      DQA.PartyPage:Show(area)
       local ok, err = DQA.PartyCheck:Request(area)
       if not ok then DQA:Print(DQA.PartyCheck.ERROR_TEXT[err] or err) end
     elseif matches and #matches > 1 then
