@@ -157,6 +157,9 @@ function DC:Update()
   if area ~= self.area then
     -- left a dungeon: offer its turn-in route (once there is a map position); entering one cancels that
     self.leftArea = (area == nil) and self.area or nil
+    -- entering a dungeon (e.g. the next wing) ends a turn-in route that was opened automatically
+    local UI = DQA.RouteUI
+    if area and UI and UI.route and UI.route.auto then UI:End() end
     self.area, self.closed = area, nil   -- a new dungeon (or outside): a closed checklist may show again
   end
   if self.leftArea then self:TryTurnIn() end
@@ -172,18 +175,29 @@ function DC:Update()
   f:Show()
 end
 
+DC.LEAVE_DISTANCE = 200   -- yards from the dungeon entrance before the turn-in route opens
+
 -- After leaving a dungeon: open its turn-in route when the option is on, the dungeon is not hidden, at
--- least one of its quests is ready and no route for another dungeon is open. Waits for a map position
--- (none during / right after the loading screen); gives up quietly when nothing is ready.
+-- least one of its quests is ready and no route for another dungeon is open. Waits (retried by the
+-- events and NPCScanner:Tick) while there is no map position, while dead or a ghost (corpse run) and
+-- while the player is still near the entrance (walking between wings); gives up when nothing is ready.
+-- The route is marked auto: entering a dungeon ends it again.
 function DC:TryTurnIn()
   local area = self.leftArea
   local S, QT, UI = DQA.settings, DQA.QuestTracker, DQA.RouteUI
   if not S.routeTurnIn or QT:IsDungeonHidden(area) then self.leftArea = nil return end
-  if not DQA.NPCScanner:GetPlayerWorldPosition() then return end
+  if UnitIsDeadOrGhost and UnitIsDeadOrGhost("player") then return end
+  local pos = DQA.NPCScanner:GetPlayerWorldPosition()
+  if not pos then return end
+  local e = DQA.TravelData.entrances and DQA.TravelData.entrances[area]
+  local ep = e and DQA.Database:ResolvePoint(e[1], e[2], e[3])
+  if ep and ep.continent == pos.continent
+    and DQA.Utils.Distance(pos.x, pos.y, ep.x, ep.y) < self.LEAVE_DISTANCE then return end
   self.leftArea = nil
   if self:ReadyCount(area) == 0 then return end
   if UI.route and UI.route.area ~= area then return end
   UI:Open(area, true)
+  if UI.route and UI.route.turnIn then UI.route.auto = true end
 end
 
 -- /dqa checklist: show it again after closing it.

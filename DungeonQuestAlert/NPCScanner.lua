@@ -47,6 +47,9 @@ end
 function Scanner:Tick()
   local s = DQA.settings
   if self.paused then return end
+  -- A pending turn-in route after leaving a dungeon (waits for walking away from the entrance).
+  local DC = DQA.DungeonChecklist
+  if DC and DC.leftArea then DC:TryTurnIn() end
   local pos = self:GetPlayerWorldPosition()
   -- Route progress is independent of the alert settings (also runs with alerts disabled).
   if DQA.Planner then DQA.Planner:RefreshActive(pos) end

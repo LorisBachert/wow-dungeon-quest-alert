@@ -1525,6 +1525,35 @@ do
   check("X8b /dqa turnin opens the turn-in route", UI.route ~= nil and UI.route.turnIn == true)
   reset()
 
+  -- dead / ghost after a wipe: no turn-in route during the corpse run
+  MOCK.dead = true
+  enter(); leave()
+  check("X9 released as a ghost: no turn-in route", UI.route == nil)
+  MOCK.dead = false
+  MOCK.Tick()
+  check("X9b alive again outside: the scanner tick opens it", UI.route ~= nil and UI.route.turnIn == true)
+  reset()
+
+  -- standing at the entrance (between wings): wait until the player has walked away
+  MOCK.player.x, MOCK.player.y = 0.426, 0.717   -- The Deadmines entrance in Westfall
+  enter(); leave()
+  check("X10 at the dungeon entrance: no turn-in route yet", UI.route == nil)
+  MOCK.player.x, MOCK.player.y = 0.55, 0.45
+  MOCK.Tick()
+  check("X10b walked away: the scanner tick opens it", UI.route ~= nil and UI.route.turnIn == true)
+  -- entering a dungeon (the next wing) ends an automatically opened turn-in route
+  enter()
+  check("X11 entering a dungeon ends an automatic turn-in route", UI.route == nil)
+  leave()
+  reset()
+  -- a turn-in route opened by hand stays when entering a dungeon
+  SlashCmdList.DUNGEONQUESTALERT("turnin deadmines")
+  local manual = UI.route
+  enter()
+  check("X11b a turn-in route opened by hand is kept", manual ~= nil and UI.route == manual)
+  MOCK.instance = nil
+  reset()
+
   MOCK.player = savePlayer
   MOCK.onQuest, MOCK.questComplete, MOCK.objectives, MOCK.instance, MOCK.completed = {}, {}, {}, nil, {}
   QT:Changed()
