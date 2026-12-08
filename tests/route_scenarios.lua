@@ -1557,6 +1557,146 @@ do
   QT:Changed()
 end
 
+-- Now page: cards ----------------------------------------------------------------------------------------
+do
+  local NP, R, QT, PC, MW, S = DQA.NowPage, DQA.Route, DQA.QuestTracker, DQA.PartyCheck, DQA.MainWindow, DQA.settings
+  local savePlayer, saveTurnIn, saveIntro = MOCK.player, S.routeTurnIn, S.introSeen
+  S.routeTurnIn, S.introSeen = false, true
+  MOCK.player = { faction = "Alliance", classID = 1, level = 20, mapID = 1436, x = 0.55, y = 0.45 }
+  MOCK.onQuest, MOCK.questComplete, MOCK.objectives, MOCK.completed = {}, {}, {}, {}
+  MOCK.party, MOCK.sent = {}, {}
+  PC.results = {}
+  R:End()
+  QT:Changed()
+  local function card(key)
+    for _, c in ipairs(NP.Cards()) do if c.key == key then return c end end
+  end
+
+  -- N1 inside a dungeon with its quests
+  MOCK.onQuest[166] = true
+  MOCK.instance = { type = "party", id = 36 }; MOCK.Fire("ZONE_CHANGED_NEW_AREA")
+  local c = card("inside")
+  check("N1 inside card", c and c.text == "You are in The Deadmines - 0 of 1 quest ready" and c.button == "Show quests",
+    c and c.text)
+  if c then c.action() end
+  check("N7 inside card button opens the Dungeons tab on the dungeon", DQA.DungeonsPage:IsShown()
+    and DQA.DungeonsPage.selected == 1581)
+  MW:Hide()
+  MOCK.instance = nil; MOCK.Fire("ZONE_CHANGED_NEW_AREA")
+  check("N1b outside: no inside card", card("inside") == nil)
+
+  -- N2 ready to turn in, with another dungeon
+  MOCK.questComplete[166] = true
+  MOCK.onQuest[386], MOCK.questComplete[386] = true, true
+  QT:Changed()
+  c = card("turnin")
+  check("N2 turn-in card with +N other dungeons", c and c.area ~= nil and c.text:find("ready to turn in", 1, true) ~= nil
+    and c.text:find("+1 other dungeon", 1, true) ~= nil and c.button == "Turn in", c and c.text)
+  if c then c.action() end
+  check("N7b Turn in opens the turn-in route in the Route tab", R.route and R.route.turnIn and DQA.RoutePage:IsShown())
+  check("N2b no turn-in card for the dungeon whose turn-in route is open", card("turnin") == nil
+    or card("turnin").area ~= R.route.area)
+  R:End(); MW:Hide()
+  MOCK.onQuest, MOCK.questComplete = {}, {}
+  QT:Changed()
+
+  -- N3 route card
+  R:Open(1581)
+  c = card("route")
+  check("N3 route card: stage and minutes", c and c.text:find("^Route: The Deadmines %- stage 1 of %d+, about %d+ min left") ~= nil,
+    c and c.text)
+  if c then c.action() end
+  check("N3b Continue opens the Route tab", DQA.RoutePage:IsShown())
+
+  -- N8 the visible page refreshes on route changes
+  MW:Show("now")
+  local function shownTitles()
+    local t = {}
+    for _, w in ipairs(NP.frame.cards) do if w:IsShown() then t[#t + 1] = w.title._text end end
+    return table.concat(t, ",")
+  end
+  check("N8 visible page shows the route card", shownTitles():find("Current route", 1, true) ~= nil, shownTitles())
+  R:End()
+  check("N8b ending the route refreshes the visible page", shownTitles():find("Current route", 1, true) == nil, shownTitles())
+  MOCK.party = { "Sam", "Alex" }
+  MOCK.Fire("GROUP_ROSTER_UPDATE")
+  check("N8c joining a group refreshes the visible page", shownTitles():find("Your group", 1, true) ~= nil, shownTitles())
+  MW:Hide()
+
+  -- N4 best dungeon: most to pick up, in range, not hidden, ties nearer
+  local realSummary = QT.GetDungeonSummary
+  local fake = {
+    [1581] = { available = 3, inRange = true }, [717] = { available = 3, inRange = true },
+    [1477] = { available = 9, inRange = false },
+  }
+  QT.GetDungeonSummary = function(self, area)
+    local f = fake[area]
+    if f then return { available = f.available, inRange = f.inRange, quests = {}, total = 0, completed = 0,
+      accepted = 0, turnIn = 0, locked = 0 } end
+    return { available = 0, inRange = false, quests = {}, total = 0, completed = 0, accepted = 0, turnIn = 0, locked = 0 }
+  end
+  local best = NP.BestDungeon()
+  check("N4 best: tie broken by the nearer entrance (Deadmines from Westfall)", best == 1581, tostring(best))
+  fake[717].available = 4
+  check("N4b best: most quests to pick up; out of range ignored", NP.BestDungeon() == 717, tostring(NP.BestDungeon()))
+  QT:SetDungeonHidden(717, true)
+  check("N4c best: hidden dungeons are skipped", NP.BestDungeon() == 1581)
+  QT:SetDungeonHidden(717, false)
+  c = card("best")
+  check("N4d best card: Plan route plus a Show link", c and c.button == "Plan route" and c.link == "Show"
+    and c.text == "The Stockade - 4 quests to pick up", c and c.text)
+  if c then c.linkAction() end
+  check("N7c Show opens the Dungeons tab on it", DQA.DungeonsPage:IsShown() and DQA.DungeonsPage.selected == 717)
+  MW:Hide()
+
+  -- N5 group card for the best dungeon
+  c = card("group")
+  check("N5 group card: not checked yet", c and c.text == "Alex, Sam - not checked yet" or c and c.text == "Sam, Alex - not checked yet",
+    c and c.text)
+  MOCK.onQuest[386] = true
+  PC.results[717] = { area = 717, nonce = "x", pending = false,
+    players = { Sam = { codes = { [386] = "A" }, addon = true }, Alex = { codes = { [386] = "C" }, addon = true } } }
+  c = card("group")
+  check("N5b group card: result summary for the card's dungeon", c and c.text == "The Stockade: 1 can pick up quests you could share",
+    c and c.text)
+  if c then c.action() end
+  check("N7d Check party opens the Party tab on that dungeon", DQA.PartyPage:IsShown() and DQA.PartyPage.area == 717)
+  MW:Hide()
+  QT.GetDungeonSummary = realSummary
+  PC.results, MOCK.party, MOCK.onQuest = {}, {}, {}
+  DQA.PartyPage.picked, DQA.PartyPage.area = nil, nil
+
+  -- N6 nothing to show
+  MOCK.player.level = 1
+  QT:RefreshPlayer(); QT:Changed()
+  local cards = NP.Cards()
+  check("N6 nothing to do: one empty card", #cards == 1 and cards[1].key == "empty"
+    and cards[1].title == "Nothing to do right now", cards[1] and cards[1].key)
+  MOCK.player.level = 20
+  QT:RefreshPlayer(); QT:Changed()
+
+  -- N9 APIs missing: every page and the tracker still draw without errors
+  local names = { "C_Map", "IsInInstance", "GetInstanceInfo", "C_ChatInfo", "SendAddonMessage", "IsInGroup", "IsInRaid",
+    "GetNumGroupMembers", "UnitIsDeadOrGhost", "IsResting", "C_TaxiMap", "GetItemCount", "GetItemCooldown" }
+  local saved = {}
+  for _, n in ipairs(names) do saved[n] = _G[n]; _G[n] = nil end
+  MOCK.Reset()
+  local ok, err = pcall(function()
+    for _, t in ipairs(MW.TABS) do MW:Show(t[1]) end
+    R:Open(1581)
+    DQA.Tracker:Refresh()
+    MW:Show("now")
+    R:End()
+  end)
+  for _, n in ipairs(names) do _G[n] = saved[n] end
+  check("N9 missing APIs: no errors on any page or the tracker", ok and not table.concat(MOCK.chat, " "):find("Internal error", 1, true),
+    tostring(err) .. " " .. table.concat(MOCK.chat, " | "))
+  MW:Hide()
+  MOCK.player, S.routeTurnIn, S.introSeen = savePlayer, saveTurnIn, saveIntro
+  MOCK.onQuest, MOCK.questComplete, MOCK.completed = {}, {}, {}
+  QT:RefreshPlayer(); QT:Changed()
+end
+
 -- Turn-in route: automatic on leaving a dungeon, Overview button, /dqa turnin -------------------------
 do
   local UI, Planner, S, DC, QT = DQA.Route, DQA.Planner, DQA.settings, DQA.DungeonChecklist, DQA.QuestTracker

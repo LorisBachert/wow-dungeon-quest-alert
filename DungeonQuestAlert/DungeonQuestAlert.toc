@@ -34,4 +34,5 @@ UI\DungeonsPage.lua
 UI\RoutePage.lua
 UI\Tracker.lua
 UI\PartyPage.lua
+UI\NowPage.lua
 UI\OptionsPage.lua

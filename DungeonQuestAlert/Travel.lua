@@ -41,7 +41,7 @@ function Travel:GetHearthPos(data)
   local bind = GetBindLocation and GetBindLocation()
   if not bind or bind == "" then return nil end
   for _, inn in ipairs(data.inns or {}) do
-    if C_Map.GetAreaInfo(inn.sub) == bind then
+    if C_Map and C_Map.GetAreaInfo and C_Map.GetAreaInfo(inn.sub) == bind then
       return ns.Database:ResolvePoint(inn.a, inn.x, inn.y), bind
     end
   end

@@ -22,6 +22,7 @@ Scanner.paused = true
 -- Returns { continent, x, y (world yards), mapID, mapX, mapY (0..1) } or nil
 -- (instances and restricted areas have no map position).
 function Scanner:GetPlayerWorldPosition()
+  if not (C_Map and C_Map.GetBestMapForUnit and C_Map.GetPlayerMapPosition) then return nil end
   local mapID = DQA.Utils.Readable(C_Map.GetBestMapForUnit("player"))
   if not mapID then return nil end
   local pos = C_Map.GetPlayerMapPosition(mapID, "player")

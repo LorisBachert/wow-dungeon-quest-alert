@@ -111,14 +111,23 @@ function DB:GetQuestName(questID)
   return (q and q.n) or (s and s.n) or ("Quest " .. tostring(questID))
 end
 
+-- C_Map wrappers: nil when the API is missing.
+local function AreaInfo(area)
+  return C_Map and C_Map.GetAreaInfo and C_Map.GetAreaInfo(area)
+end
+
+local function MapInfo(mapID)
+  return C_Map and C_Map.GetMapInfo and C_Map.GetMapInfo(mapID)
+end
+
 function DB:GetDungeonName(area)
-  local name = C_Map.GetAreaInfo and C_Map.GetAreaInfo(area)
+  local name = AreaInfo(area)
   if name and name ~= "" then return name end
   return Data.dungeons[area] or ("Area " .. tostring(area))
 end
 
 function DB:GetZoneName(area)
-  local name = C_Map.GetAreaInfo and C_Map.GetAreaInfo(area)
+  local name = AreaInfo(area)
   if name and name ~= "" then return name end
   local z = Data.zones[area]
   return z and z[1] or ("Area " .. tostring(area))
@@ -147,7 +156,7 @@ end
 
 local function MapName(mapID)
   if not mapID or mapID == 0 then return nil end
-  local info = C_Map.GetMapInfo(mapID)
+  local info = MapInfo(mapID)
   return info and info.name
 end
 
@@ -155,7 +164,7 @@ function DB:ResolveZones()
   -- Index of all zone maps by their (client-localized) name.
   local byName = {}
   for _, root in ipairs({ 947, 946 }) do
-    local ok, children = pcall(C_Map.GetMapChildrenInfo, root, nil, true)
+    local ok, children = pcall(C_Map and C_Map.GetMapChildrenInfo, root, nil, true)
     if ok and children then
       for _, info in ipairs(children) do
         if info.mapType == Enum.UIMapType.Zone and info.name and not byName[info.name] then
@@ -166,7 +175,7 @@ function DB:ResolveZones()
   end
   self.zoneMap = {}
   for area, z in pairs(Data.zones) do
-    local areaName = C_Map.GetAreaInfo(area)
+    local areaName = AreaInfo(area)
     local classic, modern = z[2], z[3]
     local mapID
     if areaName and MapName(classic) == areaName then
@@ -207,6 +216,7 @@ end
 ------------------------------------------------------------------------
 
 local function WorldPos(mapID, x, y)
+  if not (C_Map and C_Map.GetWorldPosFromMapPos and CreateVector2D) then return nil end
   local continent, pos = C_Map.GetWorldPosFromMapPos(mapID, CreateVector2D(x, y))
   if not continent or not pos then return nil end
   local wx, wy = pos:GetXY()
@@ -324,7 +334,7 @@ function DB:GetPickupInfo(questID, pos)
   if not bestKind then return nil end
   local zoneText
   if best and best.mapID then
-    local info = C_Map.GetMapInfo(best.mapID)
+    local info = MapInfo(best.mapID)
     zoneText = info and info.name
   end
   return { kind = bestKind, id = bestID, entry = best, distance = bestDist,
