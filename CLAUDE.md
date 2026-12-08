@@ -1,6 +1,6 @@
 # CLAUDE.md — DungeonQuestAlert
 
-World of Warcraft addon for the **WoW: Forever** client. It alerts the player (popup and sound) near NPCs offering dungeon quests not yet accepted. It also has a Dungeon Overview (`/dqa dungeons`) and, since 2.1.0, a **Route Guide** (`/dqa route <dungeon>`): an ordered, step-by-step route that collects all quests of one dungeon, including full quest chains and travel legs, ending at the dungeon entrance.
+World of Warcraft addon for the **WoW: Forever** client. It alerts the player (popup and sound) near NPCs offering dungeon quests not yet accepted. Since 3.0.0 the UI is **one window** "Dungeon Quests" with tabs Now · Dungeons · Route · Party · Options, and **one tracker** (dungeon checklist inside a dungeon, else the current route step). The **Route Guide** (2.1.0, `/dqa route <dungeon>`) is an ordered, step-by-step route that collects all quests of one dungeon, including full quest chains and travel legs, ending at the dungeon entrance.
 
 `README.md` is for players. `spec.md` (German) is the original brief for the 2.0.0 addon. `docs/FEASIBILITY.md` covers client API limits.
 
@@ -24,7 +24,7 @@ World of Warcraft addon for the **WoW: Forever** client. It alerts the player (p
 | `Data/TravelData.lua` | **Hand-maintained.** `ns.TravelData`: flights, links, transports, inns, entrances, extra zones |
 | `Core.lua` | Namespace, `DQA:RegisterModule`, events (`DQA:RegisterEvent(event, obj, method)`), `SafeCall`, slash commands |
 | `Utils.lua` | Distance/direction, `SetWaypoint(entry, label, quiet)`, `Utils.TomTom` (`Available`/`Set`/`Clear`, optional TomTom addon), secret-value guards |
-| `UIKit.lua` | Shared UI helpers: colour palette (`COLOR`, `Paint`, `STATUS_COLOR`), `Window`, `Panel`, `CreateScroll`/`ScrollTo`, `SetTooltip`, `Button`/`IconButton`/`PinButton`/`CheckButton`, `ProgressBar`, pooled line list `NewList` (`Add`, collapsible `Header`) |
+| `UIKit.lua` | Shared UI helpers: colour palette (`COLOR`, `Paint`, `STATUS_COLOR`), `Window`, `Panel`, `Tabs`/`SelectTab`, `CreateScroll`/`ScrollTo`, `SetTooltip` (title/text may be functions), `Button`/`IconButton`/`PinButton`/`CheckButton`, `ProgressBar`, pooled line list `NewList` (`Add`, collapsible `Header`) |
 | `Database.lua` | Indexes, zone→uiMap resolution, `WorldPos`, `DB:ResolvePoint(area, x%, y%) → Pos`, giver positions, names, `LEVEL_RANGES` |
 | `Travel.lua` | Travel graph, flight-path learning, hearthstone context |
 | `Chains.lua` | `Chains:Expand(area, ctx)`: quest-chain expansion (pure, everything via `ctx`) |
@@ -32,11 +32,17 @@ World of Warcraft addon for the **WoW: Forever** client. It alerts the player (p
 | `QuestTracker.lua` | Quest status (`GetStatus`: AVAILABLE/ACCEPTED/COMPLETED/PREREQ/LEVEL/FACTION/CLASS/EXCLUSIVE…), `GetDungeonSummary(area).inRange`, `OnChange` listeners |
 | `NPCScanner.lua` | Periodic `Tick` (proximity alerts and route progress), `GetPlayerWorldPosition()` |
 | `AlertManager.lua`, `SoundManager.lua` | Popup and sound |
-| `Overview.lua` | Dungeon Overview window ("Dungeon Quests"), `Overview:Show(area?)`, "Plan Route" button in the detail header |
-| `RouteUI.lua` | Route Guide window (warnings banner, "Step X of N" progress, step icons, Notes section) and the mini tracker; `Navigate` (auto-pin + TomTom), `End`, `Collapse`/`Expand` |
-| `DungeonChecklist.lua` | In-dungeon quest checklist (2.5.0): `CurrentArea()` (`IsInInstance` + `GetInstanceInfo` 8th return via `TravelData.instances`), `Collect(area)`, frame from `UIKit.TrackerFrame`, `Update()` on zone / quest-log events |
-| `PartyCheck.lua` | Party quest check (2.7.0): hidden addon messages (prefix `DQAP`), `Request(area)`, `EncodeReply`/`Decode`, `results[area]`, `Hints(area)`; rendered by `Overview:RenderParty` |
-| `Config.lua` | Options window (grouped, two columns), defaults for `DungeonQuestAlertDB` (account; table defaults such as `minimap` are copied and missing keys filled) and `DungeonQuestAlertCharDB` (per character: ignored, notOffered, `flights`, `hiddenDungeons`) |
+| `Route.lua` | Route controller without frames (3.0.0): `Route.route`, `Open(area, turnIn, show)` (show = also open the Route tab; player actions pass it, the automatic turn-in does not), `Replan`, `Recalculate`, `End`, `Refresh`, `Navigate` (auto-pin + TomTom), `PinCurrent`, `OnChange(fn(route, current, changed))`, `Title`, `ProgressText`, `RemainingSeconds`, `StepIcon` |
+| `UI/MainWindow.lua` | The window "Dungeon Quests" (800x560): `AddPage(key, title, page)` (page: `Build(parent)`, `Refresh()`, optional `OnShow(arg)`), `Show(tab?, arg?)`, `Select`, `Toggle`, `Hide`, `Refresh(key?)` (only the visible page), intro overlay (`settings.introSeen`, "?" reopens), `settings.mainTab` / `mainPos` |
+| `UI/NowPage.lua` | Now tab: `NowPage.Cards()` (inside, turnin, route, best, group; else one `empty` card), `NowPage.BestDungeon()` (in range, not hidden, most AVAILABLE, ties nearer entrance) |
+| `UI/DungeonsPage.lua` | Dungeons tab (the 2.x Overview, module `DungeonsPage`, local name `Overview`): list + detail, "Plan route" / "Turn in" / "..." menu (Hide/Unhide, Check party), `Show(area)`, `selected` |
+| `UI/RoutePage.lua` | Route tab: `RoutePage.Stages(route, current)` (pure: a stage per zone, a travel leg closes its stage, everything after the last quest stop is "To the dungeon"), folded stages (`RoutePage.open[k]`), End / Recalculate, other-dungeons checkbox, Notes, empty state |
+| `UI/PartyPage.lua` | Party tab: dungeon picker (own list, no `UIDropDownMenu`), Check party (disabled with `PartyCheck:CheckBlocked` reason), `PartyPage.Cells(area)` grid view model (You + up to 4 members, `more`), hints; default dungeon = route, else Dungeons selection, else best, until picked |
+| `UI/OptionsPage.lua` | Options tab: groups Alerts, Minimap button, Quests, Route, Tracker, Advanced; fills `Config.checkButtons` / `Config.cycleButtons` |
+| `UI/Tracker.lua` | The one frameless tracker: `Mode()` (checklist, else route, else nil), `Lines()` (title, painted lines, <= 8 + "+N more"), `Refresh()`, click / close per mode, `ResetPosition()`, `settings.trackerPos` |
+| `DungeonChecklist.lua` | In-dungeon quest checklist logic (2.5.0): `CurrentArea()` (`IsInInstance` + `GetInstanceInfo` 8th return via `TravelData.instances`), `Collect(area)`, `ReadyCount`, `closed`, leave detection and `TryTurnIn`; `Update()` on zone / quest-log events refreshes the tracker |
+| `PartyCheck.lua` | Party quest check (2.7.0): hidden addon messages (prefix `DQAP`), `CheckBlocked(area)`, `Request(area)`, `EncodeReply`/`Decode`, `results[area]`, `Hints(area)`, `OnChange(fn)`; rendered by the Party tab |
+| `Config.lua` | Defaults for `DungeonQuestAlertDB` (account; table defaults such as `minimap` are copied and missing keys filled; `routeMiniPos` migrated to `trackerPos`) and `DungeonQuestAlertCharDB` (per character: ignored, notOffered, `flights`, `hiddenDungeons`), `Set`, radius helpers, `Refresh` (Options tab), `ToggleOptions`, game settings panel ("Open Dungeon Quests", "Options") |
 | `MinimapButton.lua` | Library-free minimap button (`settings.minimap = { hide, angle }`), `/dqa minimap` |
 
 Modules use `DQA:RegisterModule("Name", {})` with `OnInitialize` (runs after all files load) and `OnLogin`.
@@ -44,10 +50,10 @@ Modules use `DQA:RegisterModule("Name", {})` with `OnInitialize` (runs after all
 ### Shared shapes
 
 - **Pos** = `{ continent, x, y, mapID, mapX, mapY, area }`. `x`/`y` are world yards; compare distances only on the same continent.
-- **Party quest check (2.7.0):** on request only (Overview "Party" section line "Check party", `/dqa party [dungeon]`). Protocol 1: request `1|R|area|nonce`, reply `1|S|area|nonce|i/n|level|qidC,...` (<= 250 bytes per part). Codes A/Q/R/C/P/L/F/X/I from `QuestTracker:GetStatus` (`PartyCheck.CODES`, `MyCode`). Incoming messages are untrusted: strict `Decode` (a reply with any bad item is dropped whole), only from current group members (realm suffix stripped), only the latest nonce per dungeon, only that dungeon's quests; requests answered at most once per sender and dungeon per 2 s; a new check for a dungeon is refused while its answers are pending; sender, message and member names are read through `Utils.Readable`. Members without a reply after `PartyCheck.TIMEOUT` (2 s) get `q`/`n` (has it / not in their log) from `C_QuestLog.IsUnitOnQuest` for quests in the player's log, else "?" "(no addon)". Hints: "<name> can pick up <quest> - you have it: share it", "<name> is missing a prerequisite for <quest>". No share button (whether addons may push quests on Forever is unverified). The Party section also shows when the player has no quests of the dungeon; other-faction quests are listed only when a member reported them.
-- **Turn-in route (2.6.0):** `Planner:Plan(area, { turnIn = true })` -> `route.turnIn`: hand-in stops for the dungeon's quests in the log (`d == area` or `ins == area`) that are ready; not ready -> blocked "not ready to turn in yet"; no entrance, chains, breadcrumbs, "other dungeons" checkbox or quest-log warning; ordered without an end point. Ready quests of other (not hidden) dungeons are inserted cheapest-first while the insertion costs <= `Planner.TURNIN_DETOUR` (60 s); they count in `route.extra`. `RouteUI:Open(area, turnIn)` / `RouteUI.turnIn` keep the mode through Recalculate; title "Turn in: <dungeon>". Opens automatically on leaving a dungeon (`DungeonChecklist:TryTurnIn`, `settings.routeTurnIn`, default on) when a quest is ready, the dungeon is not hidden and no route for another dungeon is open; it waits (retried from `NPCScanner:Tick`) for a map position, for being alive (no corpse run) and for being more than `DungeonChecklist.LEAVE_DISTANCE` (200 yd) from the entrance. Such a route is marked `route.auto`; entering any dungeon ends it (walking between wings). Manual: Overview "Turn in" button, `/dqa turnin <dungeon>`. No follow-up quests (the data has no "next quest").
-- **Dungeon checklist (2.5.0):** lists quests in the log with `d == area` or `ins == area` (quests and chain steps), objectives from `C_QuestLog.GetQuestObjectives`, else the legacy leaderboard API, else title only. Shown when `settings.checklist` and there is at least one quest; its close button hides it until the next instance entry (`/dqa checklist` reopens). It never touches the route. `TravelData.instances` maps Classic instance IDs to dungeon areas (all `-- verify`).
-- **Hidden dungeons (2.4.0):** per character in `DungeonQuestAlertCharDB.hiddenDungeons` (`QT:IsDungeonHidden` / `SetDungeonHidden`). Muted everywhere: `QT:GetAlertableQuests` skips their quests, the Overview hides them unless `settings.ovShowHidden` (right-click a row or the detail Hide button toggles), they are not counted in the Overview summary or the minimap tooltip, and the Planner never adds them as other dungeons (`ctx.isHidden` in tests, else QuestTracker). An explicitly planned route to a hidden dungeon still works.
+- **Party quest check (2.7.0):** on request only (Party tab "Check party", `/dqa party [dungeon]`). Protocol 1: request `1|R|area|nonce`, reply `1|S|area|nonce|i/n|level|qidC,...` (<= 250 bytes per part). Codes A/Q/R/C/P/L/F/X/I from `QuestTracker:GetStatus` (`PartyCheck.CODES`, `MyCode`). Incoming messages are untrusted: strict `Decode` (a reply with any bad item is dropped whole), only from current group members (realm suffix stripped), only the latest nonce per dungeon, only that dungeon's quests; requests answered at most once per sender and dungeon per 2 s; a new check for a dungeon is refused while its answers are pending; sender, message and member names are read through `Utils.Readable`. Members without a reply after `PartyCheck.TIMEOUT` (2 s) get `q`/`n` (has it / not in their log) from `C_QuestLog.IsUnitOnQuest` for quests in the player's log, else "?" "(no addon)". Hints: "<name> can pick up <quest> - you have it: share it", "<name> is missing a prerequisite for <quest>". No share button (whether addons may push quests on Forever is unverified). The grid also lists quests when the player has none of the dungeon; other-faction quests are listed only when a member reported them.
+- **Turn-in route (2.6.0):** `Planner:Plan(area, { turnIn = true })` -> `route.turnIn`: hand-in stops for the dungeon's quests in the log (`d == area` or `ins == area`) that are ready; not ready -> blocked "not ready to turn in yet"; no entrance, chains, breadcrumbs, "other dungeons" checkbox or quest-log warning; ordered without an end point. Ready quests of other (not hidden) dungeons are inserted cheapest-first while the insertion costs <= `Planner.TURNIN_DETOUR` (60 s); they count in `route.extra`. `Route:Open(area, turnIn, show)` / `Route.turnIn` keep the mode through Recalculate; title "Turn in: <dungeon>". Starts automatically (in the tracker, with a chat line, without opening the window) on leaving a dungeon (`DungeonChecklist:TryTurnIn`, `settings.routeTurnIn`, default on) when a quest is ready, the dungeon is not hidden and no route for another dungeon is open; it waits (retried from `NPCScanner:Tick`) for a map position, for being alive (no corpse run) and for being more than `DungeonChecklist.LEAVE_DISTANCE` (200 yd) from the entrance. Such a route is marked `route.auto`; entering any dungeon ends it (walking between wings). Manual: Dungeons tab / Now card "Turn in" button, `/dqa turnin <dungeon>`. No follow-up quests (the data has no "next quest").
+- **Dungeon checklist (2.5.0):** lists quests in the log with `d == area` or `ins == area` (quests and chain steps), objectives from `C_QuestLog.GetQuestObjectives`, else the legacy leaderboard API, else title only. Shown as the tracker's checklist mode when `settings.checklist` and there is at least one quest; the tracker's close button sets `DungeonChecklist.closed` until the next instance entry (`/dqa checklist` reopens) and the tracker falls through to route mode. It never touches the route. `TravelData.instances` maps Classic instance IDs to dungeon areas (all `-- verify`).
+- **Hidden dungeons (2.4.0):** per character in `DungeonQuestAlertCharDB.hiddenDungeons` (`QT:IsDungeonHidden` / `SetDungeonHidden`). Muted everywhere: `QT:GetAlertableQuests` skips their quests, the Dungeons tab hides them unless `settings.ovShowHidden` (right-click a row or "..." > Hide toggles), they are not counted in the Dungeons summary, the Now tab or the minimap tooltip, and the Planner never adds them as other dungeons (`ctx.isHidden` in tests, else QuestTracker). An explicitly planned route to a hidden dungeon still works.
 - **Units (2.4.0):** yards internally everywhere; the UI shows meters only (`Utils.YardsToMeters` / `MetersToYards`, `Utils.FormatDistance`, `UIKit.ShortDistance`). Detection radius settings are meters: `radiusMeters` (default 500) outside cities, `cityRadiusMeters` (default 50) in rested areas (`IsResting()`: capitals and inns); `Config:RadiusYards()` picks one per scan. The old yard setting `radius` is dropped on load.
 - **Quest record** (`Data.quests` / `Data.steps`):
 
@@ -73,18 +79,21 @@ Modules use `DQA:RegisterModule("Name", {})` with `OnInitialize` (runs after all
   - Step `text` already carries its verb ("Pick up X", "Turn in X", "Fly from A to B"). The UI shows it once, with no separate label column.
 - **Route** = `{ area, steps, blocked, noPos, unreachable, warnings, seconds, extra = {[area]=n}, noStart }`.
 
-## UI rules (2.2.0, mini tracker 2.3.0)
+## UI rules (3.0.0 redesign)
 
+- **Spec:** `docs/superpowers/specs/2026-12-08-ui-redesign-design.md`; **plan:** `docs/superpowers/plans/2026-12-08-ui-redesign.md`.
+- One window, one tracker. Pages live in `UI/` and register with `MainWindow:AddPage`; logic modules never build frames. Pages listen to `QuestTracker:OnChange`, `Route:OnChange`, `PartyCheck:OnChange` and call `MainWindow:Refresh(key)` (a no-op unless that page is visible).
 - Build windows from `UIKit` helpers; don't copy panel/scroll/line code into a module.
 - One palette everywhere (`UIKit.COLOR`): to pick up = green, in quest log = light blue, ready to turn in = bright green plus "ready" text, completed = grey, blocked/locked = soft red, headers = gold.
-- Titles in normal case ("Dungeon Quests", "Route: <dungeon>", "Dungeon Quests - Options").
+- Titles in normal case ("Dungeon Quests", "Route: <dungeon>", "Turn in: <dungeon>"). Buttons are verbs: Plan route, Turn in, Check party, Recalculate, End, Continue, Show.
 - Every button and icon has a `GameTooltip` (`UIKit.SetTooltip`; disabled buttons explain why).
-- Minimap button supports square minimaps (`GetMinimapShape() == "SQUARE"`: position clamped to the square edge).
-- Collapsed sections are remembered per session: Overview "Completed" (`Overview.collapsed`), Route "Notes" (`RouteUI.notesOpen`).
+- Minimap button supports square minimaps (`GetMinimapShape() == "SQUARE"`: position clamped to the square edge). Left-click toggles the window (last tab), right-click toggles the Options tab, shift-click opens the Route tab. `/dqa` toggles the window.
+- Collapsed sections are remembered per session: Dungeons "Completed" (`Overview.collapsed`), Route "Notes" (`RoutePage.notesOpen`), Route stages (`RoutePage.open`, reset per route; the current stage is always open).
 - Route time left = sum of `cost` of the not-done pickup/objective/handin/enter steps (their cost includes the legs before them); done legs are subtracted from the next timed step, so the estimate drops on arrival.
 - Auto-pin (`settings.routeAutoPin`, default on) pins the current step quietly whenever it changes, including when a route is opened or recalculated; if the new current step has no position the pin is cleared (`C_Map.ClearUserWaypoint`, guarded).
-- Mini tracker (2.3.0): `RouteUI.mode` = `"full"`/`"mini"` (session only); both views read `RouteUI.route`. The route ends (`RouteUI:End`) only via the full window's Escape/close or the mini tracker's close button; the full window's `OnHide` skips `End` while `RouteUI.switching` or while it is still shown (parent hidden by Alt-Z or a cinematic). The mini frame has no `OnHide` handler (Alt-Z must not end the route). Position in `settings.routeMiniPos`. The route is not persisted across `/reload`.
-- TomTom (2.3.0, `## OptionalDeps: TomTom`): `RouteUI:Navigate(step)` sets a TomTom waypoint when `settings.routeTomTom` (default on) and TomTom is loaded. `Utils.TomTom` only removes the uid it created; TomTom calls are `pcall`ed. Cleared on `End`, on a step without position and when the option is turned off. The option is greyed out without TomTom.
+- Closing the window never ends a route. A route ends only via the Route tab's **End** or the tracker's close button in route mode. The tracker has no `OnHide` handler (Alt-Z and cinematics must not end the route). The route is not persisted across `/reload`.
+- Tracker click: checklist -> Dungeons tab on that dungeon; route -> Route tab. The click that ends a drag is ignored.
+- TomTom (2.3.0, `## OptionalDeps: TomTom`): `Route:Navigate(step)` sets a TomTom waypoint when `settings.routeTomTom` (default on) and TomTom is loaded. `Utils.TomTom` only removes the uid it created; TomTom calls are `pcall`ed. Cleared on `End`, on a step without position and when the option is turned off. The option is greyed out without TomTom.
 
 ## Route Guide rules (from the approved spec)
 
@@ -156,7 +165,7 @@ Rules:
 
 ## Tests
 
-- `python -I tests/run_tests.py`: syntax and Lua 5.1 check, then `tests/scenarios.lua` (108 checks) and `tests/route_scenarios.lua` (262 checks).
+- `python -I tests/run_tests.py`: syntax and Lua 5.1 check, then `tests/scenarios.lua` (108 checks) and `tests/route_scenarios.lua` (339 checks).
   - The Lua 5.1 check also scans `--[[ ]]` block comments line by line: don't put `~` in them.
   - Uses the `lupa` package and the mocked WoW API in `tests/wow_mock.lua` (global `MOCK`). The mock's `Hide()` fires `OnHide` like the client; tests mock `TomTom` as a global and reset it to `nil`.
   - Mocked maps:
@@ -165,20 +174,21 @@ Rules:
   - Add maps there when a real-data test needs them, and restore any `MOCK` state a test changes.
 - `python -I tools/test_chains.py` and `python -I tools/test_travel_data.py` test the data tools and the travel data.
 - `build_and_install.bat` runs the tests, builds `dist/DungeonQuestAlert-<version>.zip` and mirrors the addon into the local WoW: Forever AddOns folder. It writes outside the repo, so ask before running it.
-- **Mocks can't catch** in-game rendering, real API availability or coordinate errors. Open in-game checks for 2.1.0-2.7.0:
-  - 2.7.0: addon messages between two players with the addon (`C_ChatInfo` on Forever, `CHAT_MSG_ADDON` sender format with realm), `C_QuestLog.IsUnitOnQuest` for a member without the addon, the Party section look with 4 members;
-  - 2.6.0: the turn-in route opens after leaving a dungeon (portal and hearthstone), the Overview header fits three buttons, Options window height 514;
-  - 2.5.0: the instance IDs in `TravelData.instances` (enter each dungeon), that `C_QuestLog.GetQuestObjectives` exists on Forever (else the legacy fallback), the checklist look and its "+N more" cap, Options window height 490;
-  - 2.4.0: the Overview header fits the "Show hidden (N)" checkbox next to the other filters; Hide/Unhide button left of Plan Route; Options window with the extra "Radius in cities" row; whether 500 m outside cities alerts too often;
-  - 2.3.0: the mini tracker (look, dragging, click vs. drag, wrapping), the collapse icon position in the Route title bar, and the TomTom arrow with a real TomTom;
-  - the texture markers and window layout (2.2.0: all four windows, the minimap button, and the icon paths marked "in-game check" in `UIKit.lua`, `RouteUI.lua` and `MinimapButton.lua`);
+- **Mocks can't catch** in-game rendering, real API availability or coordinate errors. Open in-game checks for 3.0.0 (the 2.x window checks are obsolete):
+  - 3.0.0: every tab's layout at 800x560 (Now cards, Dungeons list + detail and "..." menu, Route stages and folding, Party picker and grid with 4 members, Options two columns fit); the intro overlay and "?" button position next to the close button; tab buttons; the tracker look (outlined text, hover backdrop, close button), dragging vs. clicking, Alt-Z; the minimap button, addon compartment and Game Menu settings panel buttons;
+  - 2.7.0: addon messages between two players with the addon (`C_ChatInfo` on Forever, `CHAT_MSG_ADDON` sender format with realm), `C_QuestLog.IsUnitOnQuest` for a member without the addon;
+  - 2.6.0: the turn-in route starts after leaving a dungeon (portal and hearthstone);
+  - 2.5.0: the instance IDs in `TravelData.instances` (enter each dungeon), that `C_QuestLog.GetQuestObjectives` exists on Forever (else the legacy fallback);
+  - 2.4.0: whether 500 m outside cities alerts too often;
+  - 2.3.0: the TomTom arrow with a real TomTom;
+  - the texture markers (icon paths marked "in-game check" in `UIKit.lua`, `Route.lua` and `MinimapButton.lua`);
   - flight-path learning at an Alliance and a Horde flight master;
   - planning time with "other dungeons" on;
   - the `-- verify` coordinates.
 
 ## Conventions
 
-- **Version:** lives in the TOC (`## Version:`), currently 2.7.0. Bump it for releases.
+- **Version:** lives in the TOC (`## Version:`), currently 3.0.0. Bump it for releases.
 - **Git:**
   - Remote `origin` = GitHub `LorisBachert/wow-dungeon-quest-alert`, branch `main`.
   - Git converts line endings to CRLF; the warnings about it are harmless.

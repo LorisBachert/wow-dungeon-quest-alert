@@ -135,12 +135,12 @@ function Alert:CreatePopup()
   pin:SetPoint("BOTTOMLEFT", 16, 12)
   f.pin = pin
 
-  local route = UIKit.Button(f, "Plan Route", 100, 22, function()
+  local route = UIKit.Button(f, "Plan route", 100, 22, function()
     local area = Alert:FirstDungeon()
     if not area then return end
     Alert:HidePopup()
     DQA.Route:Open(area, false, true)
-  end, "Plan Route", "Open a step-by-step route that collects all quests for this dungeon and ends at its entrance.")
+  end, "Plan route", "Plan a step-by-step route that collects all quests for this dungeon and ends at its entrance; it opens in the Route tab.")
   route:SetPoint("LEFT", pin, "RIGHT", 8, 0)
   f.route = route
 
