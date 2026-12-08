@@ -11,7 +11,7 @@
     +--------------------------------------------+
 
   Listed: quests in the log whose dungeon is this one (Data.quests[q].d) and quests or chain steps
-  whose objectives are inside this instance (ins). Independent of the route (RouteUI / Planner).
+  whose objectives are inside this instance (ins). Independent of the route (DQA.Route / Planner). Shown by UI/Tracker.lua.
 ]]
 
 local _, ns = ...
@@ -94,85 +94,19 @@ function DC:Collect(area)
   return result
 end
 
-------------------------------------------------------------------------
--- Frame
-------------------------------------------------------------------------
-
-local WIDTH, MAX_LINES = 260, 12
-
-function DC:Create()
-  if self.frame then return self.frame end
-  local K = DQA.UIKit
-  local f = K.TrackerFrame("DungeonQuestAlertChecklist", WIDTH, "checklistPos", { "TOPRIGHT", "TOPRIGHT", -220, -220 })
-  f:SetScript("OnClick", function(self) self.dragging = nil end)
-  K.SetTooltip(f, "Dungeon quest checklist", "The quests you carry for this dungeon and their objectives. " ..
-    "Drag to move. Turn it off in the options.")
-  f.close:SetScript("OnClick", function()
-    DC.closed = true
-    f:Hide()
-  end)
-  K.SetTooltip(f.close, "Close checklist", "Hide the checklist until you enter a dungeon again " ..
-    "(/dqa checklist shows it again).")
-
-  local title = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-  title:SetPoint("TOPLEFT", 8, -7)
-  title:SetPoint("RIGHT", f.close, "LEFT", -4, 0)
-  title:SetJustifyH("LEFT")
-  title:SetTextColor(K.RGB("header"))
-  f.title = title
-
-  local body = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-  body:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -4)
-  body:SetWidth(WIDTH - 16)
-  body:SetJustifyH("LEFT")
-  f.body = body
-
-  self.frame = f
-  return f
-end
-
--- Text lines for the collected quests (at most MAX_LINES, then "+N more").
-function DC:Lines(c)
-  local K, CHECK = DQA.UIKit, DQA.RouteUI.CHECK
-  local lines = {}
-  for _, q in ipairs(c.quests) do
-    lines[#lines + 1] = q.ready and (K.Paint("ready", q.title) .. K.Paint("ready", " - ready"))
-      or K.Paint("accepted", q.title)
-    for _, o in ipairs(q.objectives) do
-      lines[#lines + 1] = "    " .. (o.done and (CHECK .. " " .. K.Paint("completed", o.text)) or o.text)
-    end
-  end
-  if #lines > MAX_LINES then
-    local more = #lines - (MAX_LINES - 1)
-    for i = #lines, MAX_LINES, -1 do lines[i] = nil end
-    lines[#lines + 1] = K.Paint("muted", "+" .. more .. " more")
-  end
-  if c.allReady then lines[#lines + 1] = K.Paint("ready", "All done - leave the dungeon to turn in") end
-  return lines
-end
-
--- Shows, refreshes or hides the checklist for where the player is now.
+-- Tracks the current instance (leave detection) and refreshes the tracker's checklist.
 function DC:Update()
   local area = self:CurrentArea()
   if area ~= self.area then
     -- left a dungeon: offer its turn-in route (once there is a map position); entering one cancels that
     self.leftArea = (area == nil) and self.area or nil
     -- entering a dungeon (e.g. the next wing) ends a turn-in route that was opened automatically
-    local UI = DQA.RouteUI
-    if area and UI and UI.route and UI.route.auto then UI:End() end
+    local R = DQA.Route
+    if area and R and R.route and R.route.auto then R:End() end
     self.area, self.closed = area, nil   -- a new dungeon (or outside): a closed checklist may show again
   end
   if self.leftArea then self:TryTurnIn() end
-  local c = (DQA.settings.checklist and area and not self.closed) and self:Collect(area) or nil
-  if not c or #c.quests == 0 then
-    if self.frame then self.frame:Hide() end
-    return
-  end
-  local f = self:Create()
-  f.title:SetText(DQA.Database:GetDungeonName(area) .. " quests")
-  f.body:SetText(table.concat(self:Lines(c), "\n"))
-  f:SetHeight(math.max(44, (f.title:GetStringHeight() or 14) + (f.body:GetStringHeight() or 14) + 22))
-  f:Show()
+  if DQA.Tracker then DQA.Tracker:Refresh() end
 end
 
 DC.LEAVE_DISTANCE = 200   -- yards from the dungeon entrance before the turn-in route opens
@@ -184,7 +118,7 @@ DC.LEAVE_DISTANCE = 200   -- yards from the dungeon entrance before the turn-in 
 -- The route is marked auto: entering a dungeon ends it again.
 function DC:TryTurnIn()
   local area = self.leftArea
-  local S, QT, UI = DQA.settings, DQA.QuestTracker, DQA.RouteUI
+  local S, QT, UI = DQA.settings, DQA.QuestTracker, DQA.Route
   if not S.routeTurnIn or QT:IsDungeonHidden(area) then self.leftArea = nil return end
   if UnitIsDeadOrGhost and UnitIsDeadOrGhost("player") then return end
   local pos = DQA.NPCScanner:GetPlayerWorldPosition()

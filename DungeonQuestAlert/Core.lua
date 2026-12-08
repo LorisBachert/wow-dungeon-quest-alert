@@ -240,7 +240,7 @@ local function HandleSlash(msg)
     local area, matches = FindDungeon(arg)
     if area then
       if DQA.DungeonChecklist:ReadyCount(area) > 0 then
-        DQA.RouteUI:Open(area, true)
+        DQA.Route:Open(area, true, true)
       else
         DQA:Print("No quests of " .. DQA.Database:GetDungeonName(area) .. " are ready to turn in.")
       end
@@ -267,7 +267,7 @@ local function HandleSlash(msg)
     else
       local area, matches = FindDungeon(arg)
       if area then
-        DQA.RouteUI:Open(area)
+        DQA.Route:Open(area, false, true)
       elseif matches and #matches > 1 then
         DQA:Print("Ambiguous dungeon name: " .. table.concat(matches, ", "))
       else

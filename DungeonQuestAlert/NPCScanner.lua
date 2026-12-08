@@ -53,6 +53,8 @@ function Scanner:Tick()
   local pos = self:GetPlayerWorldPosition()
   -- Route progress is independent of the alert settings (also runs with alerts disabled).
   if DQA.Planner then DQA.Planner:RefreshActive(pos) end
+  -- the tracker's distance to the current step changes while moving
+  if DQA.Tracker and DQA.Route and DQA.Route.route then DQA.Tracker:Refresh() end
   if not s.enabled or UnitAffectingCombat("player") then return end
   if not pos then
     if next(self.inRange) then wipe(self.inRange) end

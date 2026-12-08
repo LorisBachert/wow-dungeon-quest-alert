@@ -795,7 +795,7 @@ end
 
 -- Route window (Task 7) ----------------------------------------------------------------------------
 do
-  local UI, Planner, S = DQA.RouteUI, DQA.Planner, DQA.settings
+  local UI, Planner, S = DQA.Route, DQA.Planner, DQA.settings
   local CHECK, CURRENT = UI.CHECK, UI.CURRENT
   local P, MW = DQA.RoutePage, DQA.MainWindow
   local saveIntro = S.introSeen
@@ -1208,7 +1208,7 @@ end
 
 -- Mini tracker and TomTom navigation --------------------------------------------------------------
 do
-  local UI, Planner, S = DQA.RouteUI, DQA.Planner, DQA.settings
+  local UI, Planner, S = DQA.Route, DQA.Planner, DQA.settings
   local savePlayer = MOCK.player
   MOCK.player = { faction = "Alliance", classID = 1, level = 20, mapID = 1436, x = 0.55, y = 0.45 }
   MOCK.completed, MOCK.onQuest, MOCK.questComplete = {}, {}, {}
@@ -1239,29 +1239,29 @@ do
   local r = UI.route
   check("M0 route opened in the Route tab", r ~= nil and P:IsShown())
   if r then
-    check("M1 the small tracker shows while a route is active", UI.mini and UI.mini:IsShown())
+    check("M1 the small tracker shows while a route is active", DQA.Tracker.frame and DQA.Tracker.frame:IsShown())
     MW:Hide()
     check("M3 closing the main window keeps the route and the tracker", Planner.active == r and UI.route == r
-      and UI.mini:IsShown())
+      and DQA.Tracker.frame:IsShown())
     local cur = Planner:CurrentIndex(r)
-    local mt = UI.mini and UI.mini.text._text or ""
-    local mp = UI.mini and UI.mini.progress._text or ""
+    local mt = DQA.Tracker.frame and DQA.Tracker.frame.body._text or ""
+    local mp = DQA.Tracker.frame and DQA.Tracker.frame.title._text or ""
     check("M2 tracker shows the current step", cur and mt:find(r.steps[cur].text, 1, true) ~= nil
-      and mp:find("^Step " .. cur .. " of " .. #r.steps) ~= nil, mt .. " | " .. mp)
+      and mp == "The Deadmines - step " .. cur .. " of " .. #r.steps, mt .. " | " .. mp)
     r.steps[cur].done = true
     UI:Refresh()
     local cur2 = Planner:CurrentIndex(r)
-    mp = UI.mini and UI.mini.progress._text or ""
-    check("M4 tracker follows progress", cur2 and mp:find("^Step " .. cur2 .. " ") ~= nil, mp)
+    mp = DQA.Tracker.frame and DQA.Tracker.frame.title._text or ""
+    check("M4 tracker follows progress", cur2 and mp:find("step " .. cur2 .. " ", 1, true) ~= nil, mp)
 
     SlashCmdList.DUNGEONQUESTALERT("route deadmines")
     r = UI.route
-    check("M7 a new route keeps the tracker shown", UI.mini:IsShown())
-    UI.mini:Hide()
+    check("M7 a new route keeps the tracker shown", DQA.Tracker.frame:IsShown())
+    DQA.Tracker.frame:Hide()
     check("M6 hiding the tracker (UI hidden) keeps the route", Planner.active == r and UI.route == r)
-    UI.mini:Show()
+    DQA.Tracker.frame:Show()
     MW:Hide()
-    UI.mini._scripts.OnClick(UI.mini)
+    DQA.Tracker.frame._scripts.OnClick(DQA.Tracker.frame)
     check("M8 clicking the tracker opens the Route tab", P:IsShown())
 
     local before = #adds
@@ -1279,11 +1279,11 @@ do
     local ourUid = adds[#adds] and adds[#adds].uid
     P.frame.endBtn._scripts.OnClick(P.frame.endBtn)
     check("M5 End ends the route and clears our TomTom waypoint",
-      Planner.active == nil and UI.route == nil and ourUid and removes[#removes] == ourUid and not UI.mini:IsShown())
+      Planner.active == nil and UI.route == nil and ourUid and removes[#removes] == ourUid and not DQA.Tracker.frame:IsShown())
 
     SlashCmdList.DUNGEONQUESTALERT("route deadmines")
-    UI.mini.close._scripts.OnClick(UI.mini.close)
-    check("M11 tracker close ends the route", Planner.active == nil and UI.route == nil and not UI.mini:IsShown())
+    DQA.Tracker.frame.close._scripts.OnClick(DQA.Tracker.frame.close)
+    check("M11 tracker close ends the route", Planner.active == nil and UI.route == nil and not DQA.Tracker.frame:IsShown())
   end
   check("M13 routeTomTom defaults to on", DQA.Config.DEFAULTS.routeTomTom == true)
   MW:Hide()
@@ -1379,9 +1379,10 @@ end
 
 -- Dungeon checklist frame, events, option, slash ------------------------------------------------
 do
-  local DC, S, UI, Planner = DQA.DungeonChecklist, DQA.settings, DQA.RouteUI, DQA.Planner
-  local function shown() return DC.frame ~= nil and DC.frame:IsShown() end
-  local function text() return DC.frame and DC.frame.body._text or "" end
+  local DC, S, UI, Planner = DQA.DungeonChecklist, DQA.settings, DQA.Route, DQA.Planner
+  local T = DQA.Tracker
+  local function shown() return T.frame ~= nil and T.frame:IsShown() and T:Mode() == "checklist" end
+  local function text() return T.frame and T.frame.body._text or "" end
   local function enter(id) MOCK.instance = { type = "party", id = id }; MOCK.Fire("ZONE_CHANGED_NEW_AREA") end
   local function leave() MOCK.instance = nil; MOCK.Fire("ZONE_CHANGED_NEW_AREA") end
   MOCK.onQuest, MOCK.questComplete, MOCK.objectives = {}, {}, {}
@@ -1396,7 +1397,7 @@ do
   MOCK.objectives[166] = { { text = "Edwin VanCleef slain: 0/1", finished = false } }
   enter(36)
   check("K11 checklist shown with title and objective", shown()
-    and DC.frame.title._text:find("The Deadmines", 1, true) ~= nil
+    and T.frame.title._text:find("The Deadmines - 0 of 1 ready", 1, true) ~= nil
     and text():find("The Defias Brotherhood", 1, true) ~= nil and text():find("Edwin VanCleef slain: 0/1", 1, true) ~= nil,
     text())
   MOCK.objectives[166] = { { text = "Edwin VanCleef slain: 1/1", finished = true } }
@@ -1408,12 +1409,12 @@ do
   check("K6 leaving the dungeon hides the checklist", not shown())
 
   enter(36)
-  DC.frame.close._scripts.OnClick(DC.frame.close)
+  T.frame.close._scripts.OnClick(T.frame.close)
   MOCK.Fire("QUEST_LOG_UPDATE")
   check("K10 closed stays closed in the same dungeon", not shown())
   SlashCmdList.DUNGEONQUESTALERT("checklist")
   check("K13 /dqa checklist re-shows it", shown())
-  DC.frame.close._scripts.OnClick(DC.frame.close)
+  T.frame.close._scripts.OnClick(T.frame.close)
   leave(); enter(36)
   check("K10b shown again on the next entry", shown())
   leave()
@@ -1447,9 +1448,98 @@ do
   S.routeTurnIn = saveTurnIn
 end
 
+-- Tracker: modes, lines, click, close, position ------------------------------------------------------
+do
+  local T, R, DC, S, QT, MW = DQA.Tracker, DQA.Route, DQA.DungeonChecklist, DQA.settings, DQA.QuestTracker, DQA.MainWindow
+  local savePlayer, saveTurnIn, saveIntro = MOCK.player, S.routeTurnIn, S.introSeen
+  S.routeTurnIn, S.introSeen = false, true
+  MOCK.player = { faction = "Alliance", classID = 1, level = 20, mapID = 1436, x = 0.55, y = 0.45 }
+  MOCK.onQuest, MOCK.questComplete, MOCK.objectives, MOCK.completed = {}, {}, {}, {}
+  QT:Changed()
+  local function enter() MOCK.instance = { type = "party", id = 36 }; MOCK.Fire("ZONE_CHANGED_NEW_AREA") end
+  local function leave() MOCK.instance = nil; MOCK.Fire("ZONE_CHANGED_NEW_AREA") end
+  local function shown() return T.frame ~= nil and T.frame:IsShown() end
+  local function title() return T.frame and T.frame.title._text or "" end
+  local function body() return T.frame and T.frame.body._text or "" end
+
+  R:End()
+  check("T1 nothing to track: hidden", T:Mode() == nil and not shown())
+  R:Open(1581)
+  local r = R.route
+  local cur = DQA.Planner:CurrentIndex(r)
+  check("T1b a route: route mode", T:Mode() == "route" and shown())
+  check("T3 route lines: dungeon, step x of n, step text, distance",
+    title() == "The Deadmines - step " .. cur .. " of " .. #r.steps
+    and body():find(r.steps[cur].text, 1, true) ~= nil and body():find(" m", 1, true) ~= nil, title() .. " | " .. body())
+  MOCK.onQuest[166] = true
+  MOCK.objectives[166] = { { text = "Edwin VanCleef slain: 0/1", finished = false } }
+  enter()
+  check("T1c inside a dungeon with its quests: the checklist wins over the route", T:Mode() == "checklist"
+    and title():find("The Deadmines - 0 of 1 ready", 1, true) ~= nil, title())
+  T.frame._scripts.OnClick(T.frame)
+  check("T4 checklist click opens the Dungeons tab on that dungeon", DQA.DungeonsPage:IsShown()
+    and DQA.DungeonsPage.selected == 1581)
+  MW:Hide()
+  T.frame.close._scripts.OnClick(T.frame.close)
+  check("T5 closing the checklist falls through to the route", DC.closed and T:Mode() == "route" and shown()
+    and R.route == r, title())
+  T.frame._scripts.OnClick(T.frame)
+  check("T4b route click opens the Route tab", DQA.RoutePage:IsShown())
+  MW:Hide()
+  leave()
+  check("T1d after leaving the route stays", R.route == r and T:Mode() == "route")
+
+  -- T2: many objectives: capped with "+N more"
+  local many = {}
+  for i = 1, 12 do many[i] = { text = "Thing " .. i .. ": 0/1", finished = false } end
+  MOCK.objectives[166] = many
+  enter()
+  local _, lines = T:Lines()
+  check("T2 checklist lines are capped with +N more", #lines == T.MAX_LINES
+    and lines[#lines]:find("+6 more", 1, true) ~= nil, lines[#lines])
+  leave()
+  MOCK.onQuest, MOCK.objectives = {}, {}
+  QT:Changed()
+
+  -- T7: the parent hides the tracker (Alt-Z): the route and the position stay
+  S.trackerPos = { point = "TOPLEFT", relPoint = "TOPLEFT", x = 10, y = -20 }
+  T.frame:Hide()
+  check("T7 hiding the tracker (Alt-Z) keeps the route and the position", R.route == r
+    and S.trackerPos.x == 10 and T.frame._scripts.OnHide == nil)
+  T.frame:Show()
+
+  -- T6: dragging saves the position; reset clears it
+  T.frame._scripts.OnDragStart(T.frame)
+  T.frame._scripts.OnDragStop(T.frame)
+  check("T6 dragging saves trackerPos", type(S.trackerPos) == "table" and S.trackerPos.point == "TOP"
+    and S.trackerPos.y == -140)
+  T.frame._scripts.OnClick(T.frame)
+  check("T6b the click that ends a drag does not open the window", not MW:IsShown())
+  T:ResetPosition()
+  check("T6c reset clears the saved position", S.trackerPos == nil)
+
+  -- T8: every step done
+  for _, s in ipairs(r.steps) do s.done = true end
+  R:Refresh()
+  check("T8 all steps done: Route complete", title() == "Route complete"
+    and body():find("All " .. #r.steps .. " steps done", 1, true) ~= nil, title() .. " | " .. body())
+  T.frame.close._scripts.OnClick(T.frame.close)
+  check("T5b closing in route mode ends the route", R.route == nil and not shown())
+
+  -- turn-in title
+  MOCK.onQuest[166], MOCK.questComplete[166] = true, true
+  QT:Changed()
+  R:Open(1581, true)
+  check("T3b turn-in title", title():find("^Turn in %- %d+ of %d+") ~= nil, title())
+  R:End()
+  MOCK.onQuest, MOCK.questComplete, MOCK.completed = {}, {}, {}
+  MOCK.player, S.routeTurnIn, S.introSeen = savePlayer, saveTurnIn, saveIntro
+  QT:Changed()
+end
+
 -- Turn-in route: automatic on leaving a dungeon, Overview button, /dqa turnin -------------------------
 do
-  local UI, Planner, S, DC, QT = DQA.RouteUI, DQA.Planner, DQA.settings, DQA.DungeonChecklist, DQA.QuestTracker
+  local UI, Planner, S, DC, QT = DQA.Route, DQA.Planner, DQA.settings, DQA.DungeonChecklist, DQA.QuestTracker
   local savePlayer = MOCK.player
   MOCK.player = { faction = "Alliance", classID = 1, level = 20, mapID = 1436, x = 0.55, y = 0.45 }
   MOCK.onQuest, MOCK.questComplete, MOCK.objectives, MOCK.completed = {}, {}, {}, { [155] = true }
@@ -1465,7 +1555,7 @@ do
   enter(); leave()
   check("X1 leaving with a ready quest opens the turn-in route", UI.route ~= nil and UI.route.turnIn == true
     and UI.route.area == 1581 and DQA.Route:Title(UI.route) == "Turn in: The Deadmines")
-  check("R9 the automatic turn-in route shows in the tracker, not in the window", UI.mini and UI.mini:IsShown()
+  check("R9 the automatic turn-in route shows in the tracker, not in the window", DQA.Tracker.frame and DQA.Tracker.frame:IsShown()
     and not DQA.MainWindow:IsShown() and table.concat(MOCK.chat, " "):find("Turn-in route for The Deadmines started", 1, true) ~= nil)
   local hasHandin
   for _, s in ipairs(UI.route and UI.route.steps or {}) do if s.kind == "handin" and s.qid == 166 then hasHandin = true end end
@@ -1904,7 +1994,7 @@ do
     Route:OnChange(function(route, current, changed)
       events[#events + 1] = { route = route, current = current, changed = changed }
     end)
-    local frameBefore = DQA.RouteUI.frame
+    local mwShown = DQA.MainWindow:IsShown()
     local ok = Route:Open(1581)
     local e1 = events[#events]
     check("RC1 OnChange fires on Open with the route", ok and e1 and e1.route == Route.route and e1.changed == true)
@@ -1914,7 +2004,7 @@ do
     Route:End()
     check("RC1c OnChange fires on End with nil", events[#events].route == nil and Route.route == nil
       and DQA.Planner.active == nil)
-    check("RC2 Open / End work without creating a window", DQA.RouteUI.frame == frameBefore)
+    check("RC2 Open / End work without creating a window", DQA.MainWindow:IsShown() == mwShown)
     table.remove(Route.listeners)
     MOCK.player = saveP
     DQA.QuestTracker:Changed()

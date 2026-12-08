@@ -139,7 +139,7 @@ function Alert:CreatePopup()
     local area = Alert:FirstDungeon()
     if not area then return end
     Alert:HidePopup()
-    DQA.RouteUI:Open(area)
+    DQA.Route:Open(area, false, true)
   end, "Plan Route", "Open a step-by-step route that collects all quests for this dungeon and ends at its entrance.")
   route:SetPoint("LEFT", pin, "RIGHT", 8, 0)
   f.route = route

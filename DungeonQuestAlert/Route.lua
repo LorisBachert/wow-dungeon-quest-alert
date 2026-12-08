@@ -160,12 +160,13 @@ function Route:Recalculate()
   if self:Replan(self.area, self.turnIn) then self:Refresh() end
 end
 
--- Plans and activates a route; returns true on success.
-function Route:Open(area, turnIn)
+-- Plans and activates a route; returns true on success. show: also open the Route tab (a player action).
+function Route:Open(area, turnIn, show)
   if not area then return false end
   if not self:Replan(area, turnIn) then return false end
   self.lastStep = nil   -- a new route: pin / TomTom to its current step
   self:Refresh()
+  if show and DQA.MainWindow then DQA.MainWindow:Show("route") end
   return true
 end
 

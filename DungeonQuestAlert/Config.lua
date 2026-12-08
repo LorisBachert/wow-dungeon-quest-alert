@@ -295,7 +295,7 @@ function Config:CreateWindow()
   local tomtom = Check(right, "Use TomTom arrow", "routeTomTom",
     "Put a TomTom waypoint on the current route step. Needs the TomTom addon.", nil, function(v)
       DQA.settings.routeTomTom = v
-      local RouteUI = DQA.RouteUI
+      local RouteUI = DQA.Route
       if not v then
         DQA.Utils.TomTom.Clear()
       elseif RouteUI and RouteUI.route then

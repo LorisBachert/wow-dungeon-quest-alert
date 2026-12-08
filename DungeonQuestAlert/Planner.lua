@@ -677,7 +677,7 @@ end
 -- Progress tracking
 ------------------------------------------------------------------------
 
-Planner.active = nil   -- the open route (set by the RouteUI)
+Planner.active = nil   -- the open route (set by DQA.Route)
 
 -- Ticks off steps from the quest state and the player position (pos may be nil: instance).
 -- Done steps stay done. Returns true when any step changed.

@@ -157,13 +157,13 @@ function Overview:Build(parent)
   f.moreBtn = more
 
   local turnInBtn = K.Button(right, "Turn in", 80, 26, function()
-    if Overview.selected then DQA.RouteUI:Open(Overview.selected, true) end
+    if Overview.selected then DQA.Route:Open(Overview.selected, true, true) end
   end, "Turn in")
   turnInBtn:SetPoint("RIGHT", more, "LEFT", -6, 0)
   f.turnInBtn = turnInBtn
 
   local routeBtn = K.Button(right, "Plan route", 120, 26, function()
-    if Overview.selected then DQA.RouteUI:Open(Overview.selected) end
+    if Overview.selected then DQA.Route:Open(Overview.selected, false, true) end
   end, "Plan route")
   routeBtn:SetPoint("RIGHT", turnInBtn, "LEFT", -6, 0)
   f.routeBtn = routeBtn

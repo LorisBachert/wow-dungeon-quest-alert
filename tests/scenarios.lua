@@ -219,7 +219,7 @@ check("16b popup title", DQA.AlertManager.popup.title._text == "Dungeon quest ne
 check("16b2 pin icon greyed out when disabled (no position)", not DQA.AlertManager.popup.pin:IsEnabled()
   and DQA.AlertManager.popup.pin.icon._desaturated == true)
 do
-  local UI = DQA.RouteUI
+  local UI = DQA.Route
   local ok, err = pcall(function()
     local b = DQA.AlertManager.popup.route
     b._scripts.OnClick(b)

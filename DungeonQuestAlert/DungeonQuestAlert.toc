@@ -25,7 +25,6 @@ SoundManager.lua
 AlertManager.lua
 NPCScanner.lua
 Route.lua
-RouteUI.lua
 DungeonChecklist.lua
 PartyCheck.lua
 Config.lua
@@ -33,3 +32,4 @@ MinimapButton.lua
 UI\MainWindow.lua
 UI\DungeonsPage.lua
 UI\RoutePage.lua
+UI\Tracker.lua
