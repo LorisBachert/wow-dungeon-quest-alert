@@ -225,8 +225,8 @@ do
     b._scripts.OnClick(b)
   end)
   check("16c popup Plan Route opens the route for the entry's dungeon",
-    ok and UI.frame and UI.frame:IsShown() and UI.route and UI.route.area == 1581 and not chatHas("Internal error"), err)
-  if UI.frame then UI.frame:Hide() end
+    ok and DQA.RoutePage:IsShown() and UI.route and UI.route.area == 1581 and not chatHas("Internal error"), err)
+  DQA.Route:End(); DQA.MainWindow:Hide()
   ok, err = pcall(function()
     DQA.AlertManager:ShowTest()
     DQA.MainWindow:Hide()
@@ -382,15 +382,8 @@ do
     check("20 right-click again closes the options", not Config.window:IsShown())
 
     MOCK.shift = true
-    DQA.RouteUI.area = 1581
     local ok, err = click("LeftButton")
-    local UI = DQA.RouteUI
-    check("20 shift-left-click reopens the last route", ok and UI.frame and UI.frame:IsShown() and UI.route and UI.route.area == 1581, err)
-    if UI.frame then UI.frame:Hide() end
-    UI.area = nil
-    DQA.MainWindow:Hide()
-    click("LeftButton")
-    check("20 shift-left-click without a route opens the overview", OV:IsShown())
+    check("20 shift-left-click opens the Route tab", ok and DQA.RoutePage:IsShown(), err)
     DQA.MainWindow:Hide()
     MOCK.shift = false
 

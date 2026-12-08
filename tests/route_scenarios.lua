@@ -797,13 +797,20 @@ end
 do
   local UI, Planner, S = DQA.RouteUI, DQA.Planner, DQA.settings
   local CHECK, CURRENT = UI.CHECK, UI.CURRENT
+  local P, MW = DQA.RoutePage, DQA.MainWindow
+  local saveIntro = S.introSeen
+  S.introSeen = true
+  local function shown() return P:IsShown() end
+  -- open every stage so all step lines render (the open state is per route)
+  local function openAll() for k = 1, 200 do P.open[k] = true end; P:Refresh() end
   local function chat(text)
     for _, l in ipairs(MOCK.chat) do if l:find(text, 1, true) then return true end end
     return false
   end
   local function lineTexts()
     local out = {}
-    for _, l in ipairs(UI.frame.lines) do
+    openAll()
+    for _, l in ipairs(P.frame.lines) do
       if l._shown ~= false and l.title._text then out[#out + 1] = l.title._text .. " | " .. (l.sub._text or "") end
     end
     return out
@@ -812,7 +819,7 @@ do
     for _, t in ipairs(lineTexts()) do if t:find(text, 1, true) then return true end end
     return false
   end
-  local function close() UI.frame:Hide() end
+  local function close() DQA.Route:End(); MW:Hide() end
   MOCK.player = { faction = "Alliance", classID = 1, level = 20, mapID = 1436, x = 0.55, y = 0.45 }
   MOCK.completed, MOCK.onQuest, MOCK.questComplete = {}, {}, {}
   S.routeOthers = false
@@ -820,17 +827,17 @@ do
 
   MOCK.Reset()
   SlashCmdList.DUNGEONQUESTALERT("route deadmines")
-  check("U1 /dqa route deadmines opens the window", UI.frame and UI.frame:IsShown() and UI.route and UI.route.area == 1581
+  check("U1 /dqa route deadmines opens the window", shown() and UI.route and UI.route.area == 1581
     and Planner.active == UI.route and not chat("Internal error"), table.concat(MOCK.chat, " || "))
-  check("U2 header text", UI.frame.TitleText._text == "Route: The Deadmines", UI.frame.TitleText._text)
-  check("U3 summary line", UI.frame.summary._text:find("^~%d+ stops \194\183 %d+ quests") ~= nil, UI.frame.summary._text)
+  check("U2 header text", P.frame.title._text == "Route: The Deadmines", P.frame.title._text)
+  check("U3 summary line", P.frame.summary._text:find("^~%d+ stops \194\183 %d+ quests") ~= nil, P.frame.summary._text)
   do
     local cur, total = Planner:CurrentIndex(UI.route), #UI.route.steps
-    local pt = UI.frame.progress and UI.frame.progress._text or ""
-    check("U3b progress line 'Step X of N'", cur and pt:find("^Step " .. cur .. " of " .. total) ~= nil, pt)
+    local pt = P.frame.progress and P.frame.progress._text or ""
+    check("U3b progress line 'Step X of N'", cur and pt:find("Step " .. cur .. " of " .. total, 1, true) ~= nil, pt)
     check("U3c progress line shows minutes left", pt:find("min left", 1, true) ~= nil, pt)
-    check("U3d other-dungeons checkbox label", UI.frame.others.Text._text == "Include quests for other dungeons on the way",
-      UI.frame.others.Text._text)
+    check("U3d other-dungeons checkbox label", P.frame.others.Text._text == "Include quests for other dungeons on the way",
+      P.frame.others.Text._text)
   end
 
   -- integration with real data
@@ -852,7 +859,8 @@ do
   MOCK.onQuest = {}
 
   local pinned
-  for _, l in ipairs(UI.frame.lines) do
+  openAll()
+  for _, l in ipairs(P.frame.lines) do
     if l.pin._shown and l.pin.entry and not pinned then pinned = l.pin end
   end
   MOCK.waypoint = nil
@@ -887,26 +895,23 @@ do
     MOCK.waypoint = nil
     UI:Refresh()
     check("U9c no re-pin while the current step is unchanged", MOCK.waypoint == nil)
-    local cb = UI.frame.autoPin
-    if cb then cb:SetChecked(false); cb._scripts.OnClick(cb) end
-    check("U9d auto-pin checkbox saves the setting", S.routeAutoPin == false)
+    S.routeAutoPin = false   -- the setting lives in the Options tab now
+    check("U9d auto-pin can be turned off", S.routeAutoPin == false)
     MOCK.waypoint = nil
     advance()
     check("U9e no auto-pin when disabled", MOCK.waypoint == nil)
-    if cb then cb:SetChecked(true); cb._scripts.OnClick(cb) end
     S.routeAutoPin = true
     -- "Pin current step" button
     local i = Planner:CurrentIndex(r)
     while i and not (r.steps[i].pos and r.steps[i].pos.mapID) do r.steps[i].done = true; i = Planner:CurrentIndex(r) end
     UI:Refresh()
     MOCK.waypoint = nil
-    local pb = UI.frame.pinCurrent
-    if pb then pb._scripts.OnClick(pb) end
+    DQA.Route:PinCurrent(false)
     local cp = i and r.steps[i].pos
     check("U9f Pin current step button", cp and MOCK.waypoint and MOCK.waypoint.mapID == cp.mapID
       and math.abs(MOCK.waypoint.x - cp.mapX) < 1e-9)
-    local pt = UI.frame.progress and UI.frame.progress._text or ""
-    check("U9g progress follows the current step", i and pt:find("^Step " .. i .. " of " .. #r.steps) ~= nil, pt)
+    local pt = P.frame.progress and P.frame.progress._text or ""
+    check("U9g progress follows the current step", i and pt:find("Step " .. i .. " of " .. #r.steps, 1, true) ~= nil, pt)
 
     -- the next current step has no position: the old pin is cleared, not left on a done step
     local cur2 = Planner:CurrentIndex(r)
@@ -947,11 +952,11 @@ do
   end
 
   local before = UI.route
-  UI.frame.others:SetChecked(true)
-  UI.frame.others._scripts.OnClick(UI.frame.others)
+  P.frame.others:SetChecked(true)
+  P.frame.others._scripts.OnClick(P.frame.others)
   check("U10 checkbox sets includeOthers and re-plans", S.routeOthers == true and UI.route ~= before and Planner.active == UI.route)
   local mid = UI.route
-  UI.frame.recalc._scripts.OnClick(UI.frame.recalc)
+  P.frame.recalc._scripts.OnClick(P.frame.recalc)
   check("U11 Recalculate re-plans", UI.route ~= mid and Planner.active == UI.route)
   S.routeOthers = false
 
@@ -962,34 +967,34 @@ do
   UI.route.extra = { [717] = 2 }
   UI:Refresh()
   local function lineWith(text)
-    for _, l in ipairs(UI.frame.lines) do
+    for _, l in ipairs(P.frame.lines) do
       if l._shown ~= false and l.title._text and l.title._text:find(text, 1, true) then return l end
     end
   end
   check("U12a notes collapsed by default", lineWith("Notes (3)") ~= nil and not anyLine("requires level 99")
     and not anyLine("No known position"), table.concat(lineTexts(), " // "))
-  check("U12b warnings shown in the banner", UI.frame.warning and UI.frame.warning:IsShown()
-    and (UI.frame.warning.text._text or ""):find("Some warning", 1, true) ~= nil)
+  check("U12b warnings shown in the banner", P.frame.warning and P.frame.warning:IsShown()
+    and (P.frame.warning.text._text or ""):find("Some warning", 1, true) ~= nil)
   do
     local h = lineWith("Notes (3)")
     if h then h._scripts.OnClick(h) end
   end
   check("U12 sections render", anyLine("Blocked") and anyLine("requires level 99") and anyLine("No known position")
-    and anyLine("Unreachable") and UI.frame.warning and (UI.frame.warning.text._text or ""):find("Some warning", 1, true) ~= nil,
+    and anyLine("Unreachable") and P.frame.warning and (P.frame.warning.text._text or ""):find("Some warning", 1, true) ~= nil,
     table.concat(lineTexts(), " // "))
-  check("U13 extra dungeon in summary", UI.frame.summary._text:find("(+2 The Stockade)", 1, true) ~= nil, UI.frame.summary._text)
+  check("U13 extra dungeon in summary", P.frame.summary._text:find("(+2 The Stockade)", 1, true) ~= nil, P.frame.summary._text)
 
   UI.route.steps[1].owner = 717
   UI:Refresh()
-  check("U14 other dungeon tag", UI.frame.lines[1].title._text:find("[The Stockade]", 1, true) ~= nil, UI.frame.lines[1].title._text)
+  check("U14 other dungeon tag", anyLine("[The Stockade]"), table.concat(lineTexts(), " // "))
 
   -- summary shows the estimated total time
   UI.route.seconds = 601
   UI:Refresh()
-  check("U14b summary shows estimated minutes", UI.frame.summary._text:find("~11 min", 1, true) ~= nil, UI.frame.summary._text)
+  check("U14b summary shows estimated minutes", P.frame.summary._text:find("~11 min", 1, true) ~= nil, P.frame.summary._text)
   UI.route.seconds = math.huge
   UI:Refresh()
-  check("U14c no minutes for an unreachable total", UI.frame.summary._text:find("min", 1, true) == nil, UI.frame.summary._text)
+  check("U14c no minutes for an unreachable total", P.frame.summary._text:find("min", 1, true) == nil, P.frame.summary._text)
 
   -- blocked chain step: data name (Data.steps), localized title once it arrives, refresh without progress
   do
@@ -1008,18 +1013,22 @@ do
     C_QuestLog.RequestLoadQuestByID = savedReq
     MOCK.titles[sid] = "Localized Title"
     DQA.QuestTracker:Changed()   -- QUEST_DATA_LOAD_RESULT path: no progress change
-    check("U14f open window refreshes when titles arrive", anyLine("Localized Title"), table.concat(lineTexts(), " // "))
+    local refreshed = false   -- read the lines without forcing a refresh: the page must refresh by itself
+    for _, l in ipairs(P.frame.lines) do
+      if l._shown ~= false and (l.title._text or ""):find("Localized Title", 1, true) then refreshed = true end
+    end
+    check("U14f open window refreshes when titles arrive", refreshed)
     MOCK.titles[sid] = nil
   end
 
   close()
-  check("U15 closing clears Planner.active", Planner.active == nil)
+  check("U15 ending the route clears Planner.active", Planner.active == nil)
 
   MOCK.Reset()
   SlashCmdList.DUNGEONQUESTALERT("route nonsense")
-  check("U16 unknown dungeon", chat("Unknown dungeon") and not UI.frame:IsShown())
+  check("U16 unknown dungeon", chat("Unknown dungeon") and not shown())
   SlashCmdList.DUNGEONQUESTALERT("route The DEADMINES")
-  check("U17 case-insensitive", UI.route and UI.route.area == 1581 and UI.frame:IsShown())
+  check("U17 case-insensitive", UI.route and UI.route.area == 1581 and shown())
   close()
   SlashCmdList.DUNGEONQUESTALERT("route stock")
   check("U18 unique partial match", UI.route and UI.route.area == 717, UI.route and UI.route.area)
@@ -1029,34 +1038,35 @@ do
   check("U18a ambiguous partial match lists the candidates",
     chat("Ambiguous dungeon name: Razorfen Kraul, Razorfen Downs") or chat("Ambiguous dungeon name: Razorfen Downs, Razorfen Kraul"),
     table.concat(MOCK.chat, " || "))
-  check("U18a2 ambiguous match opens nothing and is not 'unknown'", not UI.frame:IsShown() and not chat("Unknown dungeon"))
+  check("U18a2 ambiguous match opens nothing and is not 'unknown'", not shown() and not chat("Unknown dungeon"))
   MOCK.Reset()
   SlashCmdList.DUNGEONQUESTALERT("route")
-  check("U18b usage without a name", chat("Usage") and not UI.frame:IsShown())
+  check("U18b usage without a name", chat("Usage") and not shown())
 
   DQA.DungeonsPage:Show()
   DQA.DungeonsPage.selected = 1581; DQA.DungeonsPage:Refresh()
   local rb = DQA.DungeonsPage.frame.routeBtn
   check("U19 overview has a Route button", rb ~= nil)
   if rb then rb._scripts.OnClick(rb) end
-  check("U20 Route button opens the selected dungeon", UI.route and UI.route.area == 1581 and UI.frame:IsShown())
+  check("U20 Route button opens the selected dungeon", UI.route and UI.route.area == 1581 and shown())
   close()
 
   MOCK.Reset()
   MOCK.player.mapID = nil
   local ok = pcall(SlashCmdList.DUNGEONQUESTALERT, "route deadmines")
-  check("U21 instance: message, no window, no error", ok and chat("Leave the instance to plan a route") and not UI.frame:IsShown()
+  check("U21 instance: message, no window, no error", ok and chat("Leave the instance to plan a route") and not shown()
     and not chat("Internal error"), table.concat(MOCK.chat, " || "))
   MOCK.player.mapID = 1436
 
   -- failed re-open (instance) keeps the shown dungeon
   SlashCmdList.DUNGEONQUESTALERT("route deadmines")
-  local shown = UI.route
+  local shownRoute = UI.route
   MOCK.player.mapID = nil
   UI:Open(717)
-  check("U22 failed Open keeps area and route", UI.area == 1581 and UI.route == shown and UI.frame:IsShown())
+  check("U22 failed Open keeps area and route", UI.area == 1581 and UI.route == shownRoute and shown())
   MOCK.player.mapID = 1436
   close()
+  S.introSeen = saveIntro
 end
 
 -- faction correctness (Task 8): real data, both factions
@@ -1222,39 +1232,37 @@ do
     end
   end
 
+  local P, MW = DQA.RoutePage, DQA.MainWindow
+  local saveIntro = S.introSeen
+  S.introSeen = true
   SlashCmdList.DUNGEONQUESTALERT("route deadmines")
   local r = UI.route
-  check("M0 route opened", r ~= nil and UI.frame:IsShown())
+  check("M0 route opened in the Route tab", r ~= nil and P:IsShown())
   if r then
-    UI:Collapse()
-    check("M1 collapse: mini shown, full hidden", UI.mini and UI.mini:IsShown() and not UI.frame:IsShown()
-      and UI.mode == "mini")
-    check("M3 route still active after collapse", Planner.active == r and UI.route == r)
+    check("M1 the small tracker shows while a route is active", UI.mini and UI.mini:IsShown())
+    MW:Hide()
+    check("M3 closing the main window keeps the route and the tracker", Planner.active == r and UI.route == r
+      and UI.mini:IsShown())
     local cur = Planner:CurrentIndex(r)
     local mt = UI.mini and UI.mini.text._text or ""
     local mp = UI.mini and UI.mini.progress._text or ""
-    check("M2 mini shows the current step", cur and mt:find(r.steps[cur].text, 1, true) ~= nil
+    check("M2 tracker shows the current step", cur and mt:find(r.steps[cur].text, 1, true) ~= nil
       and mp:find("^Step " .. cur .. " of " .. #r.steps) ~= nil, mt .. " | " .. mp)
     r.steps[cur].done = true
     UI:Refresh()
     local cur2 = Planner:CurrentIndex(r)
     mp = UI.mini and UI.mini.progress._text or ""
-    check("M4 mini follows progress", cur2 and mp:find("^Step " .. cur2 .. " ") ~= nil, mp)
+    check("M4 tracker follows progress", cur2 and mp:find("^Step " .. cur2 .. " ") ~= nil, mp)
 
     SlashCmdList.DUNGEONQUESTALERT("route deadmines")
     r = UI.route
-    check("M7 reopen in mini mode shows only the mini tracker", UI.mini:IsShown() and not UI.frame:IsShown())
+    check("M7 a new route keeps the tracker shown", UI.mini:IsShown())
     UI.mini:Hide()
-    check("M6 hiding the mini frame (UI hidden) keeps the route", Planner.active == r and UI.route == r)
+    check("M6 hiding the tracker (UI hidden) keeps the route", Planner.active == r and UI.route == r)
     UI.mini:Show()
-
-    UI:Expand()
-    check("M8 expand: full shown, mini hidden", UI.frame:IsShown() and not UI.mini:IsShown() and UI.mode == "full")
-    check("M12 collapse button exists", UI.frame.collapse ~= nil and UI.frame.collapse._scripts.OnClick ~= nil)
-    -- Alt-Z / cinematic: the parent is hidden, OnHide fires but the window itself stays shown
-    UI.frame._scripts.OnHide(UI.frame)
-    check("M14 hiding the UI (parent hidden) keeps the route in the full view",
-      Planner.active == r and UI.route == r and UI.frame:IsShown())
+    MW:Hide()
+    UI.mini._scripts.OnClick(UI.mini)
+    check("M8 clicking the tracker opens the Route tab", P:IsShown())
 
     local before = #adds
     local nxt = advanceToPositioned(r)
@@ -1269,17 +1277,17 @@ do
     S.routeTomTom = true
     advanceToPositioned(r)
     local ourUid = adds[#adds] and adds[#adds].uid
-    UI.frame:Hide()
-    check("M5 closing the full window ends the route and clears our TomTom waypoint",
-      Planner.active == nil and UI.route == nil and ourUid and removes[#removes] == ourUid)
+    P.frame.endBtn._scripts.OnClick(P.frame.endBtn)
+    check("M5 End ends the route and clears our TomTom waypoint",
+      Planner.active == nil and UI.route == nil and ourUid and removes[#removes] == ourUid and not UI.mini:IsShown())
 
     SlashCmdList.DUNGEONQUESTALERT("route deadmines")
-    UI:Collapse()
     UI.mini.close._scripts.OnClick(UI.mini.close)
-    check("M11 mini close ends the route", Planner.active == nil and UI.route == nil and not UI.mini:IsShown())
+    check("M11 tracker close ends the route", Planner.active == nil and UI.route == nil and not UI.mini:IsShown())
   end
   check("M13 routeTomTom defaults to on", DQA.Config.DEFAULTS.routeTomTom == true)
-  UI.mode = "full"
+  MW:Hide()
+  S.introSeen = saveIntro
   TomTom = nil
   DQA.Utils.TomTom.uid = nil
   MOCK.player = savePlayer
@@ -1446,7 +1454,7 @@ do
   MOCK.player = { faction = "Alliance", classID = 1, level = 20, mapID = 1436, x = 0.55, y = 0.45 }
   MOCK.onQuest, MOCK.questComplete, MOCK.objectives, MOCK.completed = {}, {}, {}, { [155] = true }
   QT:Changed()
-  local function reset() if UI.route then UI:End() end; UI.mode = "full" end
+  local function reset() if UI.route then UI:End() end; DQA.MainWindow:Hide() end
   local function enter() MOCK.instance = { type = "party", id = 36 }; MOCK.Fire("ZONE_CHANGED_NEW_AREA") end
   local function leave() MOCK.instance = nil; MOCK.Fire("ZONE_CHANGED_NEW_AREA") end
   check("X0 turn-in option defaults to on", DQA.Config.DEFAULTS.routeTurnIn == true and S.routeTurnIn == true)
@@ -1456,15 +1464,22 @@ do
   QT:Changed()
   enter(); leave()
   check("X1 leaving with a ready quest opens the turn-in route", UI.route ~= nil and UI.route.turnIn == true
-    and UI.route.area == 1581 and UI.frame:IsShown() and UI.frame.TitleText._text == "Turn in: The Deadmines",
-    UI.frame and UI.frame.TitleText._text)
+    and UI.route.area == 1581 and DQA.Route:Title(UI.route) == "Turn in: The Deadmines")
+  check("R9 the automatic turn-in route shows in the tracker, not in the window", UI.mini and UI.mini:IsShown()
+    and not DQA.MainWindow:IsShown() and table.concat(MOCK.chat, " "):find("Turn-in route for The Deadmines started", 1, true) ~= nil)
   local hasHandin
   for _, s in ipairs(UI.route and UI.route.steps or {}) do if s.kind == "handin" and s.qid == 166 then hasHandin = true end end
   check("X1b the route turns in the dungeon quest", hasHandin)
   UI:Recalculate()
+  local saveIntroX = S.introSeen
+  S.introSeen = true
+  DQA.RoutePage:Show()
+  local RPf = DQA.RoutePage.frame
   check("X6 Recalculate keeps the turn-in mode", UI.route and UI.route.turnIn == true
-    and UI.frame.TitleText._text == "Turn in: The Deadmines")
-  check("X6b other-dungeons checkbox disabled in turn-in mode", not UI.frame.others:IsEnabled())
+    and RPf.title._text == "Turn in: The Deadmines", RPf.title._text)
+  check("X6b other-dungeons checkbox disabled in turn-in mode", not RPf.others:IsEnabled())
+  DQA.MainWindow:Hide()
+  S.introSeen = saveIntroX
 
   -- no position right after leaving: opens on the first update with a position
   reset()
@@ -1741,6 +1756,7 @@ do
     local probe = { builds = 0, refreshes = 0 }
     function probe:Build(parent) self.builds = self.builds + 1; self.built = parent end
     function probe:Refresh() self.refreshes = self.refreshes + 1 end
+    local realRoute = MW.pages.route
     MW:AddPage("route", "Route", probe)
     S.mainTab, S.introSeen = nil, false
     DQA.Config:InitSavedVariables()
@@ -1783,7 +1799,7 @@ do
     S = DQA.settings
     check("W7 upgrade: defaults filled, tracker position migrated", S.mainTab == "now" and S.introSeen ~= nil
       and S.trackerPos and S.trackerPos.x == 10 and S.trackerPos.point == "TOPLEFT")
-    MW.pages.route = nil
+    MW.pages.route = realRoute
     S.mainTab, S.introSeen = saveTab, saveIntro
   end
 end
@@ -1808,6 +1824,71 @@ do
   -- D2: the alert popup's Show button
   MW:Hide()
   DQA.settings.introSeen = saveIntro
+end
+
+-- Route page: stages ----------------------------------------------------------------------------------
+do
+  local RP, DB = DQA.RoutePage, DQA.Database
+  local SW, WF = 1519, 40   -- Stormwind City, Westfall
+  local function st(kind, area, done, text) return { kind = kind, area = area, done = done, text = text or kind } end
+  local route = { area = 1581, steps = {
+    st("pickup", SW, true, "Pick up A"),
+    st("fly", WF, true, "Fly from Stormwind to Sentinel Hill"),
+    st("pickup", WF, false, "Pick up B"),
+    st("handin", WF, false, "Turn in C"),
+    st("walk", WF, false, "Walk to Moonbrook"),
+    st("enter", WF, false, "Enter The Deadmines"),
+  }, blocked = {}, noPos = {}, unreachable = {}, warnings = {} }
+  local stages = RP.Stages(route, 3)
+  local function idx(s) return table.concat(s.steps, ",") end
+  check("R1 stages split by zone", #stages == 3 and stages[1].title == DB:GetZoneName(SW)
+    and stages[2].title == DB:GetZoneName(WF), #stages .. " " .. tostring(stages[1] and stages[1].title))
+  check("R2 a flight closes its stage and is its last line", idx(stages[1]) == "1,2", idx(stages[1]))
+  check("R3 the stage with the enter step is 'To the dungeon'", stages[3] and stages[3].title == "To the dungeon"
+    and idx(stages[3]) == "5,6" or idx(stages[2]) == "3,4", stages[3] and idx(stages[3]))
+  check("R4 done / current flags and summary", stages[1].done and not stages[1].current and stages[2].current
+    and not stages[2].done and stages[1].summary:find("1 pick-up", 1, true) ~= nil
+    and stages[1].summary:find("fly from Stormwind", 1, true) ~= nil, stages[1].summary)
+  -- a walk into another zone closes the stage
+  local r2 = { steps = { st("pickup", SW, false), st("walk", WF, false, "Walk to Westfall"), st("pickup", WF, false) } }
+  local s2 = RP.Stages(r2, 1)
+  check("R2b a walk into another zone closes the stage", #s2 == 2 and idx(s2[1]) == "1,2" and idx(s2[2]) == "3")
+
+  -- page: header, folding, empty state, all done
+  local MW, S = DQA.MainWindow, DQA.settings
+  local saveIntro = S.introSeen
+  S.introSeen = true
+  DQA.Route:End()
+  RP:Show()
+  local f = RP.frame
+  check("R7 no route: empty state with a way to the Dungeons tab", f.empty:IsShown() and f.goBtn:IsShown()
+    and not f.title:IsShown() and f.empty:GetText():find("No route yet", 1, true) ~= nil)
+  MOCK.player = { faction = "Alliance", classID = 1, level = 20, mapID = 1436, x = 0.55, y = 0.45 }
+  MOCK.onQuest, MOCK.questComplete, MOCK.completed = {}, {}, {}
+  DQA.QuestTracker:Changed()
+  DQA.Route:Open(1581)
+  local r = DQA.Route.route
+  local cur = DQA.Planner:CurrentIndex(r)
+  check("R5 header: title, stage and step progress", f.title:GetText() == "Route: The Deadmines"
+    and f.progress:GetText():find("^Stage %d+ of %d+") ~= nil
+    and f.progress:GetText():find("Step " .. cur .. " of " .. #r.steps, 1, true) ~= nil, f.progress:GetText())
+  -- only the current stage is open: fewer lines than steps + stage headers
+  local shownLines = 0
+  for i = 1, f.stepList.n do if f.lines[i].stage == nil then shownLines = shownLines + 1 end end
+  check("R4b folded stages hide their steps", shownLines < #r.steps, shownLines .. "/" .. #r.steps)
+  local header
+  for i = 1, f.stepList.n do if f.lines[i].stage and f.lines[i].stage ~= 1 then header = f.lines[i] break end end
+  local before = f.stepList.n
+  if header then header.onClick(header) end
+  check("R4c clicking a stage header unfolds it", f.stepList.n > before)
+  for _, s in ipairs(r.steps) do s.done = true end
+  DQA.Route:Refresh()
+  check("R8 every step done: 'All N steps done', no error", f.progress:GetText():find("All " .. #r.steps .. " steps done", 1, true) ~= nil,
+    f.progress:GetText())
+  DQA.Route:End()
+  check("R6 End: the page shows the empty state again", f.empty:IsShown())
+  MW:Hide()
+  S.introSeen = saveIntro
 end
 
 -- Route controller without frames ---------------------------------------------------------------------

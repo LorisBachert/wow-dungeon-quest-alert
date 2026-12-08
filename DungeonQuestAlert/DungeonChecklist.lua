@@ -196,8 +196,10 @@ function DC:TryTurnIn()
   self.leftArea = nil
   if self:ReadyCount(area) == 0 then return end
   if UI.route and UI.route.area ~= area then return end
-  UI:Open(area, true)
-  if UI.route and UI.route.turnIn then UI.route.auto = true end
+  if DQA.Route:Open(area, true) then
+    DQA.Route.route.auto = true
+    DQA:Print("Turn-in route for " .. DQA.Database:GetDungeonName(area) .. " started - see the tracker.")
+  end
 end
 
 -- /dqa checklist: show it again after closing it.

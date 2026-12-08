@@ -32,3 +32,4 @@ Config.lua
 MinimapButton.lua
 UI\MainWindow.lua
 UI\DungeonsPage.lua
+UI\RoutePage.lua

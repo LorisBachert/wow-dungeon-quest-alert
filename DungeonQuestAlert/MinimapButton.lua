@@ -2,7 +2,7 @@
   DungeonQuestAlert - MinimapButton.lua
   Round minimap button without libraries (the usual 32x32 tracking-border layout).
     Left-click        - toggle the Dungeon Quests window (last tab)
-    Shift-left-click  - reopen the last route (if any), else the Dungeon Overview
+    Shift-left-click  - Route tab
     Right-click       - toggle the options
     Left-drag         - move it around the minimap rim
   Saved in DungeonQuestAlertDB.settings.minimap = { hide = false, angle = 215 } (degrees,
@@ -139,8 +139,7 @@ function MB:OnClick(button)
   if button == "RightButton" then
     DQA.Config:ToggleWindow()
   elseif IsShiftKeyDown and IsShiftKeyDown() then
-    local area = DQA.RouteUI and DQA.RouteUI.area
-    if area then DQA.RouteUI:Open(area, DQA.RouteUI.turnIn) else DQA.MainWindow:Show("dungeons") end
+    DQA.MainWindow:Show("route")
   else
     DQA.MainWindow:Toggle()
   end
@@ -171,11 +170,7 @@ function MB:ShowTooltip(owner)
   GameTooltip:AddLine(self:SummaryText(), 1, 1, 1)
   GameTooltip:AddLine(" ")
   GameTooltip:AddLine("Left-click: Dungeon Quests", 0.6, 0.85, 1)
-  if DQA.RouteUI and DQA.RouteUI.area then
-    GameTooltip:AddLine("Shift-left-click: last route (" .. DQA.Database:GetDungeonName(DQA.RouteUI.area) .. ")", 0.6, 0.85, 1)
-  else
-    GameTooltip:AddLine("Shift-left-click: last route", 0.6, 0.85, 1)
-  end
+  GameTooltip:AddLine("Shift-left-click: Route tab", 0.6, 0.85, 1)
   GameTooltip:AddLine("Right-click: Options", 0.6, 0.85, 1)
   GameTooltip:AddLine("Drag: move this button", 0.6, 0.6, 0.6)
   GameTooltip:Show()
