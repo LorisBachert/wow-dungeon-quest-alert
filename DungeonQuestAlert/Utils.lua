@@ -89,6 +89,31 @@ function Utils.SetWaypoint(entry, label, quiet)
   return true
 end
 
+-- TomTom bridge (optional addon). Only ever removes the waypoint it added itself (uid).
+local TT = {}
+Utils.TomTom = TT
+
+function TT.Available()
+  return type(TomTom) == "table" and type(TomTom.AddWaypoint) == "function"
+    and type(TomTom.RemoveWaypoint) == "function"
+end
+
+function TT.Clear()
+  local uid = TT.uid
+  TT.uid = nil
+  if uid and TT.Available() then pcall(TomTom.RemoveWaypoint, TomTom, uid) end
+end
+
+function TT.Set(pos, label)
+  if not (TT.Available() and pos and pos.mapID and pos.mapX and pos.mapY) then return false end
+  TT.Clear()
+  local ok, uid = pcall(TomTom.AddWaypoint, TomTom, pos.mapID, pos.mapX, pos.mapY, {
+    title = label, persistent = false, minimap = true, world = true, from = "DungeonQuestAlert",
+  })
+  TT.uid = ok and uid or nil
+  return TT.uid ~= nil
+end
+
 function Utils.Join(list, sep)
   return table.concat(list, sep or ", ")
 end

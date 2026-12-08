@@ -5,6 +5,7 @@
 ## Version: 2.2.0
 ## SavedVariables: DungeonQuestAlertDB
 ## SavedVariablesPerCharacter: DungeonQuestAlertCharDB
+## OptionalDeps: TomTom
 ## Category: Quests
 ## IconTexture: Interface\GossipFrame\AvailableQuestIcon
 ## AddonCompartmentFunc: DungeonQuestAlert_OnAddonCompartmentClick

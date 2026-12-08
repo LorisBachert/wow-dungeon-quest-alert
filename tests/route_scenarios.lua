@@ -1125,5 +1125,38 @@ do
   QT:Changed()
 end
 
+-- TomTom bridge --------------------------------------------------------------------------------------
+do
+  local U = DQA.Utils
+  local calls = { add = {}, remove = {} }
+  local n = 0
+  TomTom = {
+    AddWaypoint = function(self, m, x, y, o) n = n + 1; local uid = { id = n }
+      table.insert(calls.add, { m = m, x = x, y = y, o = o, uid = uid }); return uid end,
+    RemoveWaypoint = function(self, uid) table.insert(calls.remove, uid) end,
+  }
+  local p1 = { mapID = 1436, mapX = 0.5, mapY = 0.4 }
+  local p2 = { mapID = 1436, mapX = 0.6, mapY = 0.3 }
+  check("T1 TomTom available", U.TomTom ~= nil and U.TomTom.Available() == true)
+  if U.TomTom then
+    U.TomTom.Set(p1, "Pick up A")
+    check("T2 Set adds a waypoint with title", #calls.add == 1 and calls.add[1].m == 1436 and calls.add[1].x == 0.5
+      and calls.add[1].o.title == "Pick up A" and calls.add[1].o.from == "DungeonQuestAlert")
+    U.TomTom.Set(p2, "Turn in A")
+    check("T3 Set removes only our previous waypoint", #calls.remove == 1 and calls.remove[1] == calls.add[1].uid)
+    U.TomTom.Clear()
+    local afterFirst = #calls.remove
+    U.TomTom.Clear()
+    check("T4 Clear removes our waypoint; second Clear is a no-op",
+      afterFirst == 2 and calls.remove[2] == calls.add[2].uid and #calls.remove == 2)
+    TomTom.AddWaypoint = function() error("boom") end
+    check("T5 TomTom error is swallowed", pcall(U.TomTom.Set, p1, "x") and U.TomTom.uid == nil)
+    check("T6 Set without mapID does nothing", U.TomTom.Set({}, "x") == false)
+  end
+  TomTom = nil
+  check("T7 not available without TomTom; Set/Clear safe", U.TomTom ~= nil
+    and U.TomTom.Available() == false and U.TomTom.Set(p1, "x") == false and pcall(U.TomTom.Clear))
+end
+
 print(string.format("\nroute: %d passed, %d failed", results.pass, results.fail))
 return results.fail
