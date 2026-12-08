@@ -1,7 +1,9 @@
 --[[
   DungeonQuestAlert - Travel.lua
-  Travel graph for the route guide: walking, flight paths the character knows, boats/zeppelins/trams and
-  the hearthstone (used at most once, at the start). The hub table (all-pairs costs between flight nodes and
+  Travel graph for the route guide: walking, flight paths the character knows, boats/zeppelins/trams,
+  the hearthstone (used at most once, at the start) and mage teleports (ctx.teleports: usable from anywhere,
+  at any point of the route, as often as they pay off). The Planner routes without the last two and uses a
+  second graph with them only for optional shortcut hints (settings.routeShortcuts). The hub table (all-pairs costs between flight nodes and
   transport docks) is built once per graph; per query only a cheap combination step runs.
 
   The static data (Data/TravelData.lua) is ns.TravelData.
@@ -12,7 +14,8 @@ local DQA = ns
 local Travel = DQA:RegisterModule("Travel", {})
 Travel.data = ns.TravelData
 
-Travel.CONST = { RUN = 7, DETOUR = 1.3, FLY = 30, FLY_OVERHEAD = 20, HEARTH = 30, HEARTH_ITEM = 6948, ARRIVE = 60 }
+Travel.CONST = { RUN = 7, DETOUR = 1.3, FLY = 30, FLY_OVERHEAD = 20, HEARTH = 30, HEARTH_ITEM = 6948, ARRIVE = 60,
+  TELEPORT = 30, RUNE_ITEM = 17031 }   -- TELEPORT: 10 s cast + loading screen; RUNE_ITEM: Rune of Teleportation
 local C = Travel.CONST
 local INF = math.huge
 
@@ -48,13 +51,49 @@ function Travel:GetHearthPos(data)
   return nil
 end
 
+local MAGE = 8   -- classID
+
+-- Is the player a mage? (Options greys the teleport setting out for other classes.)
+function Travel:IsMage()
+  local _, _, classID = UnitClass("player")
+  return classID == MAGE
+end
+
+-- Mage teleports usable now: { { pos, name, spell } } for the player's faction, known spells and a rune in
+-- the bags; empty for other classes.
+function Travel:GetTeleports(data)
+  data = data or self.data
+  local list = {}
+  if not self:IsMage() then return list end
+  if GetItemCount and GetItemCount(C.RUNE_ITEM) <= 0 then return list end
+  local known = IsPlayerSpell or IsSpellKnown
+  if not known then return list end
+  local faction = UnitFactionGroup("player") == "Horde" and "H" or "A"
+  local ids = {}
+  for id in pairs(data.teleports or {}) do ids[#ids + 1] = id end
+  table.sort(ids)
+  for _, id in ipairs(ids) do
+    local t = data.teleports[id]
+    if t.f == faction and known(id) then
+      local pos = ns.Database:ResolvePoint(t.a, t.x, t.y)
+      local name = GetSpellInfo and GetSpellInfo(id)
+      if pos then list[#list + 1] = { pos = pos, name = t.n, spell = id, spellName = name } end
+    end
+  end
+  return list
+end
+
+-- hearth / teleports are only for the optional shortcut hints (settings.routeShortcuts).
 function Travel:GetContext()
-  local hearth, bind = self:GetHearthPos()
+  local shortcuts = DQA.settings and DQA.settings.routeShortcuts
+  local hearth, bind
+  if shortcuts then hearth, bind = self:GetHearthPos() end
   return {
     faction = UnitFactionGroup("player") == "Horde" and "H" or "A",
     known = (DQA.charDB and DQA.charDB.flights) or {},
     hearth = hearth,
     hearthName = bind,
+    teleports = shortcuts and self:GetTeleports() or {},
   }
 end
 
@@ -126,7 +165,16 @@ function Travel:NewGraph(data, ctx)
     end
   end
 
-  -- Direct edges: walking between hubs of one continent, then flight links and transports
+  -- Mage teleport arrival points
+  local ports = {}
+  for _, t in ipairs(ctx.teleports or {}) do
+    local h = addHub("t" .. t.spell, t.pos, t.name, "port")
+    h.spell = t.spell
+    ports[#ports + 1] = h
+  end
+  g.ports = ports
+
+  -- Direct edges: walking between hubs of one continent, then flight links, transports and teleports
   local N = #hubs
   local D, nxt, ek, ec = {}, {}, {}, {}
   for i = 1, N do
@@ -186,6 +234,10 @@ function Travel:NewGraph(data, ctx)
     addEdge(tr[1], tr[2], tr[3].k, tr[3].cost)
     if not tr[3].oneway then addEdge(tr[2], tr[1], tr[3].k, tr[3].cost) end   -- oneway: a -> b only
   end
+  -- Mage teleports: from every hub (any continent) to the arrival point
+  for _, p in ipairs(ports) do
+    for i = 1, N do addEdge(hubs[i], p, "teleport", C.TELEPORT) end
+  end
 
   -- Floyd-Warshall over the hubs (once per graph)
   for k = 1, N do
@@ -211,25 +263,27 @@ end
 ------------------------------------------------------------------------
 
 -- Cheapest cost from pos to every hub. allowHearth: the hearthstone may be used as the first step.
+-- A mage teleport can always be the first step (its arrival point is a hub reached in C.TELEPORT).
 function Graph:From(pos, allowHearth)
   local hubs, D, N = self.hubs, self.D, self.N
   local ctx = self.ctx
   local hearth = allowHearth and ctx.hearth or nil
-  local tree = { pos = pos, hearth = hearth, best = {}, src = {}, viaHearth = {} }
-  local best, src, via = tree.best, tree.src, tree.viaHearth
+  local tree = { pos = pos, hearth = hearth, best = {}, src = {}, viaHearth = {}, viaPort = {} }
+  local best, src, via, viaPort = tree.best, tree.src, tree.viaHearth, tree.viaPort
   for h = 1, N do best[h] = INF end
   for s = 1, N do
     local hub = hubs[s]
-    local d0, usedHearth = WalkCost(pos, hub.pos), false
+    local d0, usedHearth, usedPort = WalkCost(pos, hub.pos), false, false
     if hearth then
       local hc = C.HEARTH + WalkCost(hearth, hub.pos)
       if hc < d0 then d0, usedHearth = hc, true end
     end
+    if hub.kind == "port" and C.TELEPORT < d0 then d0, usedHearth, usedPort = C.TELEPORT, false, true end
     if d0 < INF then
       local Ds = D[s]
       for h = 1, N do
         local c = d0 + Ds[h]
-        if c < best[h] then best[h], src[h], via[h] = c, s, usedHearth end
+        if c < best[h] then best[h], src[h], via[h], viaPort[h] = c, s, usedHearth, usedPort end
       end
     end
   end
@@ -238,7 +292,7 @@ end
 
 local function MakeLeg(kind, from, to, pos, cost, fromHub, toHub)
   return { kind = kind, from = from, to = to, pos = pos, area = pos and pos.area, cost = cost,
-    fromId = fromHub and fromHub.nodeId, toId = toHub and toHub.nodeId }
+    fromId = fromHub and fromHub.nodeId, toId = toHub and toHub.nodeId, spell = toHub and toHub.spell }
 end
 
 local function AddWalk(legs, from, to, pos, cost, force)
@@ -273,7 +327,9 @@ function Graph:Cost(tree, toPos)
   else
     local s = tree.src[bestHub]
     local first = hubs[s]
-    if tree.viaHearth[bestHub] then
+    if tree.viaPort[bestHub] then
+      legs[1] = MakeLeg("teleport", "start", first.name, first.pos, C.TELEPORT, nil, first)
+    elseif tree.viaHearth[bestHub] then
       legs[1] = MakeLeg("hearth", "start", hearthName, tree.hearth, C.HEARTH)
       AddWalk(legs, hearthName, first.name, first.pos, WalkCost(tree.hearth, first.pos))
     else

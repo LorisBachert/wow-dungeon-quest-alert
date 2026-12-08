@@ -24,7 +24,6 @@ Config.DEFAULTS = {
   levelFilter   = true,
   alertAccepted = false,
   soundKey      = "RaidWarning",
-  popupDuration = 8,
   scanInterval  = 1,
   debug         = false,
   ovShowCompleted = true,    -- Dungeons tab filters
@@ -35,6 +34,7 @@ Config.DEFAULTS = {
   checklist       = true,     -- tracker: quest checklist inside dungeons (DungeonChecklist)
   routeTurnIn     = true,     -- start the turn-in route when leaving a dungeon with ready quests
   routeTomTom     = true,     -- route: TomTom waypoint on the current step, if TomTom is loaded
+  routeShortcuts  = true,     -- route: optional Hearthstone / mage teleport hints on steps (never required)
   -- routeMiniPos (2.x, no default): old mini route tracker position, migrated to trackerPos
   -- trackerPos / mainPos (no default): saved positions { point, relPoint, x, y }
   mainTab         = "now",    -- main window: tab shown when it opens (the last one used)
@@ -44,7 +44,6 @@ Config.DEFAULTS = {
 
 Config.RADII     = { 20, 50, 100, 200, 300, 500, 1000 }   -- meters
 Config.INTERVALS = { 1, 2, 5, 10, 15, 30, 60, 0 }
-Config.DURATIONS = { 5, 8, 10, 15, 20 }
 Config.FACTIONS  = { "mine", "all" }
 
 ------------------------------------------------------------------------
@@ -73,6 +72,7 @@ function Config:InitSavedVariables()
   end
   -- 2.4.0: radii are in meters. The old yard value ("radius") is dropped, not reinterpreted.
   s.radius = nil
+  s.popupDuration = nil   -- the alert popup stays until closed; its old duration setting is dropped
   -- 3.0.0: one tracker replaces the mini route tracker; keep its position
   if type(s.trackerPos) ~= "table" and type(s.routeMiniPos) == "table" then s.trackerPos = s.routeMiniPos end
   if not self:IsValidRadius(s.radiusMeters) then s.radiusMeters = self.DEFAULTS.radiusMeters end

@@ -68,6 +68,13 @@ for e in items(T.inns):
     check(int(e.a) in zones, 'inn area %s unknown' % e.a)
     check(int(e.sub) > 0, 'inn sub')
 check(len(items(T.inns)) >= 30, 'too few inns')
+teleports = {int(k): v for k, v in items(T.teleports)}
+check(set(teleports) == {3561, 3562, 3563, 3565, 3566, 3567}, 'mage teleports: the six capital spells')
+for k, v in teleports.items():
+    check(v.f in ('A', 'H'), 'teleport %s faction' % k)
+    check(int(v.a) in zones, 'teleport %s area %s unknown' % (k, v.a))
+    check(0 < v.x <= 100 and 0 < v.y <= 100, 'teleport %s coords' % k)
+    check(isinstance(v.n, str), 'teleport %s name' % k)
 
 # Forever additions (spec 1b)
 for name in ("Farholde Keep, Riverglades", "Rog'mar, Riverglades", 'Tainted Foothills, Mount Hyjal',

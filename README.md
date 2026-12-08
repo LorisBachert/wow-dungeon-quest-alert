@@ -57,7 +57,7 @@ have not accepted yet, it shows a popup and plays a sound. It works in any clien
     **Collapse all** / **Expand all**. Untick "Group by region" for one flat list of all steps.
     Every step has an icon for its kind (pick up, turn in, objective, flight, boat...), a **Show on
     map** button (opens the world map there) and a map pin.
-  - The top shows warnings (for example a full quest log), "Stage A of B · Step X of N · ~M min left"
+  - The top shows warnings (for example a full quest log), "Stage A of B · Step X of N · ~M min travel left"
     and a progress bar.
   - Done steps are ticked off live; the current step is highlighted and scrolled into view. The order
     only changes when you press **Recalculate**; **End** stops the route. Closing the window does not.
@@ -127,12 +127,18 @@ Dungeon quest nearby                                  [x]
 The Defias Brotherhood (level 22)
 from Gryan Stoutmantle · about 25 m (north-east)
 The Deadmines
-[pin] [Plan route] [Show]
+[pin] [map] [Plan route] [Show] [Mark all]
 ```
 
-The popup fades after a few seconds; hovering keeps it open. Drag it to move it; close it with the
-**x** or a right-click. **Plan route** plans the route for that dungeon and opens the Route tab, **Show**
-opens the Dungeons tab with that dungeon selected.
+The popup stays until you close it with the **x** or a right-click, or until you have picked up its quests. Drag it to move it. The **pin** puts a map
+pin on the quest giver, the **map** button opens the world map there. If the giver's quest is already a
+step of your open route, the popup says "On your route · step N of M" and **Plan route** becomes **Show
+route**, which opens the Route tab instead of replacing your route. **Plan route**
+plans the route for that dungeon and opens the Route tab, **Show** opens the Dungeons tab with that dungeon
+selected. **Mark all** puts a raid target icon (star, circle, diamond, ...) over every nearby quest giver with
+a dungeon quest, up to 8. Givers you can't see yet are marked as soon as you target them, mouse over them or
+their nameplate shows; for that, Mark all turns on friendly NPC nameplates for up to 3 minutes and then puts
+your setting back. In a raid this needs the leader or an assistant.
 
 **Open the window:** the minimap button (left-click: the window on the last tab, right-click: Options,
 shift-left-click: Route), or `/dqa`. The addon compartment button next to the minimap (left-click for
@@ -173,7 +179,7 @@ the window, right-click for the options) and Game Menu > Options > AddOns > Dung
 The Options tab is grouped:
 
 - **Alerts:** Enable addon · Show popup · Play sound · Sound even when muted · Chat message · Detect on
-  target/mouseover · Detection radius · Radius in cities · Repeat interval · Popup duration · Alert sound
+  target/mouseover · Detection radius · Radius in cities · Repeat interval · Alert sound
 - **Minimap button:** Show minimap button
 - **Quests:** Faction filter · Hide quests missing prerequisites · Hide quests above my level · Alert for
   quests already accepted

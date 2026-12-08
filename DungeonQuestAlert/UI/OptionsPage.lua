@@ -11,8 +11,8 @@
     Detection radius:  [500 m]            [x] Use TomTom arrow (greyed out without TomTom)
     Radius in cities:  [50 m]             [x] Plan turn-in route after a dungeon
     Repeat interval:   [5 minutes]        [ ] Add other dungeons to new routes
-    Popup duration:    [8 seconds]        Tracker
-    Alert sound:       [Raid Warning]     [x] Show quest checklist in dungeons
+    Alert sound:       [Raid Warning]     Tracker
+                                          [x] Show quest checklist in dungeons
     Minimap button                        [Reset tracker position]
     [x] Show minimap button               Advanced
                                           [ ] Debug mode
@@ -121,9 +121,6 @@ function OP:Build(parent)
   Cycle(left, "Repeat interval", "repeatMinutes", function() return IntervalText(S().repeatMinutes) end,
     function(st) Config:Set("repeatMinutes", CycleList(Config.INTERVALS, S().repeatMinutes, st)) end,
     "Minimum time before the same quest giver can alert again.")
-  Cycle(left, "Popup duration", "popupDuration", function() return S().popupDuration .. " seconds" end,
-    function(st) Config:Set("popupDuration", CycleList(Config.DURATIONS, S().popupDuration, st)) end,
-    "How long the popup stays on screen before fading out.")
   Cycle(left, "Alert sound", "soundKey", function() return DQA.SoundManager:GetSound(S().soundKey).label end,
     function(st)
       Config:Set("soundKey", DQA.SoundManager:Cycle(S().soundKey, st))
@@ -172,6 +169,9 @@ function OP:Build(parent)
   Check(right, "Add other dungeons to new routes", "routeOthers",
     "New routes also collect the quests of other dungeons in your level range whose stops lie on the way. " ..
     "The same as the checkbox on the Route tab.")
+  Check(right, "Suggest Hearthstone and mage teleports", "routeShortcuts",
+    "Routes use walking, flight paths and boats only. When your Hearthstone (first step only) or, for mages, " ..
+    "a known teleport with a Rune of Teleportation would be clearly faster, the step shows an optional hint.")
   Check(right, "Group route steps by region", "routeGrouped",
     "On the Route tab, group the steps into foldable regions (stages). Off: one flat list of all steps. " ..
     "The same as the checkbox on the Route tab.", nil, function(v)

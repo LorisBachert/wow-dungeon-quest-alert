@@ -3,9 +3,9 @@
   Route tab of the main window: the active route (DQA.Route), steps grouped into stages by place.
 
     Route: The Deadmines                   [Collapse all] [Recalculate] [End]
-    Stage 2 of 3 - Step 3 of 9 - about 14 min left
+    Stage 2 of 3 - Step 3 of 9 - about 14 min travel left
     [=======-------------------------------]
-    about 9 stops - 3 quests - about 25 min (+2 The Stockade)
+    about 9 stops - 3 quests - about 25 min travel (+2 The Stockade)
     (!) warnings banner, only when there are any
     +---------------------------------------------------------+
     | [+] Stormwind City - 1 pick-up, fly to Sentinel Hill    |  <- stage folded by a click
@@ -33,7 +33,7 @@ local RP = DQA:RegisterModule("RoutePage", {})
 RP.open = {}          -- [stage index] = true / false (clicked); nil = default (open)
 RP.notesOpen = false
 
-local TRAVEL = { fly = true, boat = true, zeppelin = true, tram = true, hearth = true }
+local TRAVEL = { fly = true, boat = true, zeppelin = true, tram = true, hearth = true, teleport = true }
 local QUEST_STOP = { pickup = true, objective = true, handin = true, run = true }
 local OTHERS_TIP = "Adds the quests of other dungeons in your level range, but only when every stop of their " ..
   "quest chains lies in a zone this route visits anyway (zones you only fly over do not count). Re-plans the route."
@@ -273,10 +273,23 @@ local function StepLine(list, route, i, current)
     tipText = "Right-click: skip " .. DB:GetQuestName(qid) .. " on this route (and the steps that need it). " ..
       "Notes > Skipped adds it back."
   end
-  return list:Add(34, string.format("%s %s%d  %s|r%s", mark, color, i, s.text or "", tag), {
+  local line = list:Add(34, string.format("%s %s%d  %s|r%s", mark, color, i, s.text or "", tag), {
     sub = sub, pin = (not s.done) and s.pos or nil, pinLabel = s.text, band = i == current, indent = 12,
     onRightClick = skip, tooltipTitle = skip and (s.text or "") or nil, tooltipText = tipText,
   })
+  if s.hint and not s.done then
+    list:Add(20, Route:HintIcon(s.hint) .. " " .. K.Paint("muted", RP.HintText(s.hint)), { indent = 34,
+      font = "GameFontHighlightSmall", tooltipTitle = "Optional shortcut",
+      tooltipText = "Faster than the route: " .. s.hint.text .. ". The route does not need it. " ..
+        "Turn these hints off in Options." })
+  end
+  return line
+end
+
+-- "Optional: Teleport to Orgrimmar (saves about 4 min)"
+function RP.HintText(hint)
+  local m = math.max(1, math.floor((hint.saves or 0) / 60 + 0.5))
+  return "Optional: " .. hint.text .. " (saves about " .. m .. " min)"
 end
 
 function RP:Refresh()
@@ -318,7 +331,7 @@ function RP:Refresh()
   local quests = 0
   for _, s in ipairs(route.steps) do if s.kind == "pickup" then quests = quests + 1 end end
   local text = string.format("~%d stops \194\183 %d quests", total, quests)
-  if route.seconds and route.seconds < 24 * 3600 then text = text .. string.format(" \194\183 ~%d min", math.ceil(route.seconds / 60)) end
+  if route.seconds and route.seconds < 24 * 3600 then text = text .. string.format(" \194\183 ~%d min travel", math.ceil(route.seconds / 60)) end
   local extras = {}
   for area, n in pairs(route.extra or {}) do extras[#extras + 1] = { area = area, n = n } end
   table.sort(extras, function(a, b) return a.area < b.area end)

@@ -10,7 +10,7 @@ never executed.
    data: they are parsed with `luadata.py` only, never executed.
 2. `python -I tools/build.py <pf.pickle> DungeonQuestAlert/Data/QuestData.lua DungeonQuestAlert/Data/ChainData.lua report`
    writes both generated files (`ChainData.lua` holds the prerequisite chains, `Data.steps`, built by `chains.py`).
-3. `python -I tools/test_chains.py` runs the chain tests.
+3. `python -I tools/test_chains.py` and `python -I tools/test_spawns.py` run the chain and spawn tests.
 
 How quests are selected:
 
@@ -19,3 +19,5 @@ How quests are selected:
 - `curation.py` holds a hand-picked list (`CURATED`, matched by title + giver), exclusions
   (`EXCLUDE`), and the area ID → uiMap ID table (`ZONE_MAPS`).
 - When a title matches several steps of a quest chain, only the dungeon step is kept.
+- pfQuest lists a spawn on every zone map that covers it. `spawns.py` merges those copies (world bounds from
+  `map_bounds.py`) and keeps one zone: `SPAWN_ZONE` in `curation.py`, else the city, else the most central map.

@@ -31,10 +31,46 @@ local Planner = DQA:RegisterModule("Planner", {})
 local INF = math.huge
 local BIG = 1e12            -- stands in for math.huge in cost arithmetic (INF - INF is NaN)
 local LOG_MAX = 20
+
+-- Quests in the log now (zone headers and hidden entries not counted), or nil when the log can't be read.
+-- The entry counts of GetNumQuestLogEntries include the zone headers, so the entries are walked one by one.
+function Planner.QuestLogCount()
+  local R = DQA.Utils.Readable
+  local CQ = C_QuestLog
+  if CQ and CQ.GetNumQuestLogEntries and CQ.GetInfo then
+    local n, count = R(CQ.GetNumQuestLogEntries()) or 0, 0
+    for i = 1, n do
+      local info = CQ.GetInfo(i)
+      if type(info) == "table" and not R(info.isHeader) and not R(info.isHidden) then count = count + 1 end
+    end
+    return count
+  end
+  if GetNumQuestLogEntries and GetQuestLogTitle then
+    local n, count = R(GetNumQuestLogEntries()) or 0, 0
+    for i = 1, n do
+      local title, _, _, isHeader = GetQuestLogTitle(i)
+      if R(title) and not R(isHeader) then count = count + 1 end
+    end
+    return count
+  end
+  local getLog = (CQ and CQ.GetNumQuestLogEntries) or GetNumQuestLogEntries
+  if not getLog then return nil end
+  local entries, numQuests = getLog()
+  return R(numQuests) or R(entries) or 0
+end
+
+-- The quest log's size: from the client when it says, else the Classic 20.
+function Planner.QuestLogMax()
+  local fn = (C_QuestLog and C_QuestLog.GetMaxNumQuestsCanAccept) or GetMaxNumQuestsCanAccept
+  local max = fn and DQA.Utils.Readable(fn())
+  if type(max) == "number" and max >= 20 and max <= 50 then return max end
+  return LOG_MAX
+end
 Planner.TURNIN_DETOUR = 60   -- seconds: max extra travel for a turn-in of another dungeon "on the way"
 Planner.LEARNED_ZONE_RADIUS = 1500   -- yards: a learned position takes the zone of a static spawn this close
+Planner.HINT_MIN = 60   -- seconds: a Hearthstone / mage teleport shortcut must save this much to be offered
 local QUEST_STOP = { pickup = true, objective = true, handin = true }
-local ARRIVAL = { fly = true, boat = true, zeppelin = true, tram = true, hearth = true }
+local ARRIVAL = { fly = true, boat = true, zeppelin = true, tram = true, hearth = true, teleport = true }
 
 ------------------------------------------------------------------------
 -- Ordering (pure)
@@ -201,6 +237,7 @@ local function LegText(leg)
   if leg.kind == "walk" then return "Walk to " .. tostring(leg.to) end
   if leg.kind == "fly" then return "Fly from " .. tostring(leg.from) .. " to " .. tostring(leg.to) end
   if leg.kind == "hearth" then return "Use your Hearthstone to " .. tostring(leg.to) end
+  if leg.kind == "teleport" then return "Teleport to " .. tostring(leg.to) end
   return (LEG_VERB[leg.kind] or leg.kind) .. " from " .. tostring(leg.from) .. " to " .. tostring(leg.to)
 end
 
@@ -352,15 +389,39 @@ function Planner:Plan(area, opts)
     return QT:IsDungeonHidden(a)
   end
 
-  -- Travel graph: built once per plan.
-  local graph = Travel:NewGraph(travel, ctx)
+  -- Travel graph: built once per plan. The route itself never needs the Hearthstone or a mage teleport;
+  -- a second graph with them (only when one is usable) finds optional shortcuts, shown as step hints.
+  local plainCtx = {}
+  for k, v in pairs(ctx) do plainCtx[k] = v end
+  plainCtx.hearth, plainCtx.teleports = nil, nil
+  local graph = Travel:NewGraph(travel, plainCtx)
   for _, w in ipairs(graph.warnings) do route.warnings[#route.warnings + 1] = w end
-  local trees = {}
+  local hintGraph
+  if ctx.hearth or (ctx.teleports and #ctx.teleports > 0) then hintGraph = Travel:NewGraph(travel, ctx) end
+  local trees, hintTrees = {}, {}
   local posOf = { start = start }
   local function Tree(k)
     local t = trees[k]
     if not t then t = graph:From(posOf[k], k == "start"); trees[k] = t end
     return t
+  end
+  -- Optional shortcut from stop key `from` to pos, if it saves at least HINT_MIN over `cost`.
+  local function Hint(from, pos, cost)
+    if not hintGraph then return nil end
+    local t = hintTrees[from]
+    if not t then t = hintGraph:From(posOf[from], from == "start"); hintTrees[from] = t end
+    local c, legs = hintGraph:Cost(t, pos)
+    if c == INF or cost - c < Planner.HINT_MIN then return nil end
+    local kind, spell, parts = nil, nil, {}
+    for _, l in ipairs(legs or {}) do
+      if (l.kind == "hearth" or l.kind == "teleport") and not kind then kind, spell = l.kind, l.spell end
+      if l.kind ~= "walk" and #parts < 3 then
+        local text = LegText(l)
+        parts[#parts + 1] = #parts == 0 and text or (string.lower(string.sub(text, 1, 1)) .. string.sub(text, 2))
+      end
+    end
+    if not kind then return nil end
+    return { kind = kind, spell = spell, text = table.concat(parts, ", then "), saves = cost - c }
   end
   local startTree = Tree("start")
 
@@ -554,11 +615,16 @@ function Planner:Plan(area, opts)
   local function Build(order)
     local out, total = {}, 0
     local minWalk = Travel.CONST.ARRIVE * Travel.CONST.DETOUR / Travel.CONST.RUN
-    local function addLegs(legs)
+    -- legs, then the hint (if any) on the first step of this stretch (a leg or the stop itself)
+    local pendingHint
+    local function addLegs(legs, hint)
+      pendingHint = hint
       for _, l in ipairs(legs or {}) do
         if l.kind ~= "walk" or l.cost == nil or l.cost >= minWalk then
           out[#out + 1] = { kind = l.kind, text = LegText(l), sub = ZoneName(l.area), pos = l.pos, area = l.area,
-            from = l.from, to = l.to, fromId = l.fromId, toId = l.toId, cost = l.cost, done = false }
+            from = l.from, to = l.to, fromId = l.fromId, toId = l.toId, cost = l.cost, done = false,
+            hint = pendingHint }
+          pendingHint = nil
         end
       end
     end
@@ -581,10 +647,11 @@ function Planner:Plan(area, opts)
         skippedKey[s.key], skippedQ[s.qid] = true, true
         AddUnique(route.unreachable, s.qid)
       else
-        addLegs(legs)
+        addLegs(legs, Hint(prev, s.pos, c))
         total = total + c
         out[#out + 1] = { kind = s.kind, qid = s.qid, owner = s.owner, text = s.text, sub = s.sub, pos = s.pos,
-          area = s.pos.area, cost = c, done = false }
+          area = s.pos.area, cost = c, done = false, hint = pendingHint }
+        pendingHint = nil
         prev = s.key
       end
     end
@@ -599,10 +666,11 @@ function Planner:Plan(area, opts)
     if entrance then
       local c, legs = graph:Cost(Tree(prev), entrance)
       if c < INF then
-        addLegs(legs)
+        addLegs(legs, Hint(prev, entrance, c))
         total = total + c
         out[#out + 1] = { kind = "enter", owner = area, text = "Enter " .. DungeonName(area), sub = ZoneName(entrance.area),
-          pos = entrance, area = entrance.area, cost = c, done = false }
+          pos = entrance, area = entrance.area, cost = c, done = false, hint = pendingHint }
+        pendingHint = nil
       else
         AddUnique(route.warnings, "The dungeon entrance is unreachable from the last stop")
       end
@@ -725,10 +793,9 @@ function Planner:Plan(area, opts)
   if added then OrderAndBuild(groups) end
 
   -- Quest log limit
-  local getLog = (C_QuestLog and C_QuestLog.GetNumQuestLogEntries) or GetNumQuestLogEntries
-  if getLog then
-    local entries, numQuests = getLog()
-    local held = numQuests or entries or 0
+  local now = Planner.QuestLogCount()
+  if now then
+    local held = now
     local peak = held
     for _, s in ipairs(route.steps) do
       if s.kind == "pickup" then
@@ -738,8 +805,10 @@ function Planner:Plan(area, opts)
         held = held - 1
       end
     end
-    if peak > LOG_MAX then
-      route.warnings[#route.warnings + 1] = "Your quest log will be full (" .. peak .. "/" .. LOG_MAX .. ")"
+    local max = Planner.QuestLogMax()
+    if peak > max then
+      route.warnings[#route.warnings + 1] = "Your quest log will be full (" .. peak .. "/" .. max .. "): you have " ..
+        now .. " quests, the route picks up " .. (peak - now) .. " more before handing any in"
     end
   end
 

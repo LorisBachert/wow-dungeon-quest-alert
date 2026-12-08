@@ -103,7 +103,7 @@ local function RouteCard()
     for i, st in ipairs(stages) do if st.current then k = i end end
     text = text .. " - stage " .. k .. " of " .. #stages
     local left = R:RemainingSeconds(route)
-    if left > 0 then text = text .. ", about " .. math.max(1, math.floor(left / 60 + 0.5)) .. " min left" end
+    if left > 0 then text = text .. ", about " .. math.max(1, math.floor(left / 60 + 0.5)) .. " min travel left" end
   else
     text = text .. " - all steps done"
   end

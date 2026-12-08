@@ -54,6 +54,11 @@ function Scanner:Tick()
   -- a route saved before /reload or logout (waits for a map position, outside instances)
   if DQA.Route and DQA.Route.pendingRestore then DQA.Route:TryRestore() end
   local pos = self:GetPlayerWorldPosition()
+  -- teleported / hearthed off the route: plan it again from here
+  if DQA.Route then
+    DQA.Route:CheckJump(pos)
+    DQA.Route:CheckTaxi()   -- a flight path just landed: plan again from the landing spot
+  end
   -- Route progress is independent of the alert settings (also runs with alerts disabled).
   if DQA.Planner then DQA.Planner:RefreshActive(pos) end
   -- the tracker's distance to the current step changes while moving

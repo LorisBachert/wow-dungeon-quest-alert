@@ -76,6 +76,31 @@ ZONE_MAPS = {
     1657: ("Darnassus", 1457, 89),
 }
 
+# pfQuest lists a spawn once per zone map that covers it (Thunder Bluff also on the Mulgore and Desolace
+# maps). build.py merges those copies and keeps one zone: the one named here, else a city map, else the
+# map where the spot lies most centrally. These spots sit at a zone's edge, where that guess is wrong.
+# ('U' | 'O', id) -> zone area ID.
+SPAWN_ZONE = {
+    ('U', 1182): 405,    # Brother Anton, Nijel's Point, Desolace
+    ('U', 10182): 405,   # Rexxar, Desolace
+    ('U', 11715): 405,   # Talendria, Nijel's Point
+    ('U', 13698): 405,   # Keeper Marandis, Nijel's Point
+    ('U', 1855): 139,    # Tirion Fordring, Eastern Plaguelands
+    ('U', 2216): 267,    # Apothecary Lydon, Tarren Mill, Hillsbrad
+    ('U', 6768): 36,     # Lord Jorach Ravenholdt, Ravenholdt Manor, Alterac Mountains
+    ('U', 6868): 3,      # Jarkal Mossmeld, Kargath, Badlands
+    ('U', 9078): 3,      # Shadowmage Vivian Lagrave, Kargath
+    ('U', 9079): 3,      # Hierophant Theodora Mulvadania, Kargath
+    ('U', 9084): 3,      # Thunderheart, Kargath
+    ('O', 164867): 3,    # WANTED poster, Kargath
+    ('O', 164868): 3,    # KILL ON SIGHT poster, Kargath
+    ('U', 9619): 490,    # Torwa Pathfinder, Un'Goro Crater
+    ('U', 10648): 361,   # Xavaric, Felwood
+    ('U', 12866): 17,    # Myriam Moonsinger, Razorfen Downs entrance, The Barrens
+    ('O', 19861): 17,    # Henrig Lonebrow's Journal, The Barrens
+}
+CITY_AREAS = {1497, 1519, 1537, 1637, 1638, 1657}
+
 # Hand-picked dungeon quests: (title, start NPC name, dungeon). Matched against the data by
 # title + giver, so IDs, levels, coordinates and prerequisites come from the data source.
 CURATED = [

@@ -409,7 +409,7 @@ do
     t = t or {}
     local done, active, ready = t.done or {}, t.active or {}, t.ready or {}
     return { faction = "A", known = t.known or { [0] = { [2001] = true, [2002] = true, [2003] = true } },
-      hearth = t.hearth, hearthName = t.hearthName, level = t.level or 20, classID = 1,
+      hearth = t.hearth, hearthName = t.hearthName, teleports = t.teleports, level = t.level or 20, classID = 1,
       isHidden = t.hidden and function(a) return t.hidden[a] and true or false end or nil,
       isDone = function(id) return done[id] and true or false end,
       isActive = function(id) return active[id] and true or false end,
@@ -725,39 +725,90 @@ do
       and find(r, "handin", 1) == nil and has(r.blocked, 2), ok and stepKinds(r) or r)
   end
 
-  -- unreachable from the previous stop (only the start may use the hearthstone): rest of the quest and its
-  -- dependents are skipped, listed once
+  -- the Hearthstone never makes a stop reachable: the route itself does not use it (only hints do)
   do
-    local n = npcs({ [102] = { n = "Ender One", s = { { 148, 52, 50 } } } })
-    local ok, r = pcall(plan, CHAIN_Q, CHAIN_S, n,
+    local ok, r = pcall(plan, CHAIN_Q, CHAIN_S, npcs(),
       { start = P(148, 50, 50), hearth = P(40, 16, 10), hearthName = "Inn" })
-    local count = 0
-    for _, q in ipairs(ok and r.unreachable or {}) do if q == 1 then count = count + 1 end end
-    check("P9b unreachable after the hearth", ok and count == 1 and find(r, "handin", 1) == nil
-      and find(r, "pickup", 2) == nil and has(r.blocked, 2), ok and stepKinds(r) or r)
-  end
-  -- entrance (Darkshore) reachable from the start but not from the last stop (Westfall, reached by hearth)
-  do
-    local ok, r = pcall(plan, { [52] = { n = "West Target", d = 1581, g = { 101 } } }, {}, npcs(),
-      { start = P(148, 50, 50), hearth = P(40, 16, 10), hearthName = "Inn",
-        travel = TD({ entrances = { [1581] = { 148, 55, 55 } } }) })
-    local enter, w = false, false
-    for _, s in ipairs(ok and r.steps or {}) do if s.kind == "enter" then enter = true end end
-    for _, s in ipairs(ok and r.warnings or {}) do
-      if s == "The dungeon entrance is unreachable from the last stop" then w = true end
-    end
-    check("P9c entrance unreachable from the last stop", ok and find(r, "pickup", 52) ~= nil and not enter and w
-      and r.seconds < math.huge, ok and (stepKinds(r) .. " / " .. table.concat(r.warnings, " | ")) or r)
+    check("P9b the hearth does not make a stop reachable", ok and has(r.unreachable, 1)
+      and find(r, "pickup", 1) == nil and #r.steps == 0, ok and (stepKinds(r) .. " u=" ..
+      table.concat(r.unreachable, ",") .. " b=" .. #r.blocked .. " w=" .. table.concat(r.warnings, "|")) or r)
   end
 
-  -- hearthstone: used once, as the first step
+  -- Hearthstone / mage teleports are optional hints, never route steps
+  local function kinds(r, kind)
+    local n = 0
+    for _, s in ipairs(r.steps) do if s.kind == kind then n = n + 1 end end
+    return n
+  end
+  local function hints(r)
+    local t = {}
+    for i, s in ipairs(r.steps) do if s.hint then t[#t + 1] = i .. ":" .. s.hint.kind end end
+    return table.concat(t, ",")
+  end
   do
-    local r = plan({ [51] = { n = "Red Target", d = 1581, g = { 103 } } }, {}, npcs(),
-      { hearth = P(44, 10, 21), hearthName = "Lakeshire Inn" })
-    local hearths = 0
-    for _, s in ipairs(r.steps) do if s.kind == "hearth" then hearths = hearths + 1 end end
-    check("P15 hearth once and first", hearths == 1 and r.steps[1].kind == "hearth"
-      and r.steps[#r.steps].kind == "enter", stepKinds(r))
+    local q51 = { [51] = { n = "Red Target", d = 1581, g = { 103 } } }
+    local base = plan(q51, {}, npcs())
+    local r = plan(q51, {}, npcs(), { hearth = P(44, 10, 21), hearthName = "Lakeshire Inn" })
+    check("P15 no Hearthstone step; the route is the same as without one", kinds(r, "hearth") == 0
+      and stepKinds(r) == stepKinds(base) and r.seconds == base.seconds, stepKinds(r))
+    local h = r.steps[1].hint
+    check("P15b the first step offers the Hearthstone", h and h.kind == "hearth"
+      and h.text:find("Use your Hearthstone to Lakeshire Inn", 1, true) == 1 and h.saves >= Planner.HINT_MIN,
+      hints(r) .. " " .. tostring(h and h.text))
+    check("P15c the Hearthstone is only offered for the first stretch", hints(r) == "1:hearth", hints(r))
+    check("P15d hint text", DQA.RoutePage.HintText({ text = "Teleport to Orgrimmar", saves = 250 })
+      == "Optional: Teleport to Orgrimmar (saves about 4 min)")
+    -- a hearth next to the start saves nothing: no hint
+    r = plan(q51, {}, npcs(), { hearth = P(40, 20, 11), hearthName = "Near Inn" })
+    check("P15e no hint when it saves too little", hints(r) == "", hints(r))
+    -- mage teleport: may be offered on any stretch, not only the first
+    local port = { pos = P(44, 11, 20), name = "Red City", spell = 1 }
+    r = plan(q51, {}, npcs(), { teleports = { port } })
+    check("P17 teleport: no teleport step, a hint instead", kinds(r, "teleport") == 0
+      and r.steps[1].hint and r.steps[1].hint.kind == "teleport"
+      and r.steps[1].hint.text:find("Teleport to Red City", 1, true) == 1, hints(r))
+    -- back to Westfall after the Redridge pickup: the teleport is offered again (start is in Westfall)
+    local wport = { pos = P(40, 12, 12), name = "West City", spell = 2 }
+    r = plan(q51, {}, npcs(), { teleports = { port, wport } })
+    local later = false
+    for i, s in ipairs(r.steps) do
+      if i > 1 and s.hint and s.hint.kind == "teleport" then later = true end
+    end
+    check("P17b teleports are offered after the first stretch too", later, hints(r))
+    -- the hint's icon is that teleport's own icon (Undercity, not the generic Orgrimmar one)
+    r = plan(q51, {}, npcs(), { teleports = { { pos = P(44, 11, 20), name = "Undercity", spell = 3563 } } })
+    local h = r.steps[1].hint
+    local icon = h and DQA.Route:HintIcon(h) or ""
+    check("P17c teleport hint carries its spell and city icon", h and h.spell == 3563
+      and icon:find("Spell_Arcane_TeleportUnderCity", 1, true) ~= nil and not icon:find("Orgrimmar", 1, true), icon)
+    check("P17d Hearthstone hint keeps the Hearthstone icon",
+      DQA.Route:HintIcon({ kind = "hearth" }):find("INV_Misc_Rune_01", 1, true) ~= nil)
+  end
+
+  -- which teleports the context offers: mages only, known spells of their faction, a rune in the bags
+  do
+    local Travel, saveClass, S = DQA.Travel, MOCK.player.classID, DQA.settings
+    local function names()
+      local t = {}
+      for _, p in ipairs(Travel:GetTeleports()) do t[#t + 1] = p.name end
+      return table.concat(t, ",")
+    end
+    MOCK.spells, MOCK.items = { [3561] = true, [3562] = true, [3567] = true }, { [17031] = 3 }
+    MOCK.player.classID = 1
+    check("P18 not a mage: no teleports", names() == "", names())
+    MOCK.player.classID = 8
+    check("P18b mage: the known spells of the own faction", names() == "Stormwind,Ironforge", names())
+    MOCK.items = {}
+    check("P18c no Rune of Teleportation: no teleports", names() == "", names())
+    MOCK.items = { [17031] = 1 }
+    local saveS = S.routeShortcuts
+    S.routeShortcuts = false
+    local c = Travel:GetContext()
+    check("P18d hints off: no hearth, no teleports in the context", c.hearth == nil and #c.teleports == 0)
+    S.routeShortcuts = true
+    check("P18e hints on: teleports in the context", #Travel:GetContext().teleports == 2)
+    S.routeShortcuts = saveS
+    MOCK.player.classID, MOCK.spells, MOCK.items = saveClass, nil, nil
   end
 
   -- uncached quest titles are requested from the client (item 9)
@@ -772,6 +823,12 @@ do
 
   -- quest log warning (Review 5)
   do
+    local function has(list, prefix)
+      for _, v in ipairs(list or {}) do
+        if type(v) == "string" and v:sub(1, #prefix) == prefix then return true end
+      end
+      return false
+    end
     MOCK.logCount = 18
     local q = { [41] = { n = "A", d = 1581, g = { 101 } }, [42] = { n = "B", d = 1581, g = { 103 } },
                 [43] = { n = "C", d = 1581, g = { 102 } } }
@@ -803,6 +860,24 @@ do
     GetNumQuestLogEntries = nil
     C_QuestLog.GetNumQuestLogEntries = saved
     check("P10d global GetNumQuestLogEntries fallback", has(rg.warnings, "Your quest log will be full (21/20)"), table.concat(rg.warnings, " | "))
+
+    -- zone headers are not quests: 12 quests under 6 headers count as 12
+    MOCK.logEntries = {}
+    for z = 1, 6 do
+      table.insert(MOCK.logEntries, { "Zone " .. z, true })
+      table.insert(MOCK.logEntries, { "Q" .. z .. "a" }); table.insert(MOCK.logEntries, { "Q" .. z .. "b" })
+    end
+    MOCK.logCount = #MOCK.logEntries
+    check("P10e headers not counted", DQA.Planner.QuestLogCount() == 12, tostring(DQA.Planner.QuestLogCount()))
+    local rh = plan(q, {}, npcs())
+    check("P10f no warning with 12 quests + 3", not has(rh.warnings, "Your quest log will be full"), table.concat(rh.warnings, " | "))
+    MOCK.logEntries = { { "Zone", true } }
+    for i = 1, 18 do table.insert(MOCK.logEntries, { "Q" .. i }) end
+    MOCK.logCount = #MOCK.logEntries
+    rh = plan(q, {}, npcs())
+    check("P10g warning explains the count", has(rh.warnings,
+      "Your quest log will be full (21/20): you have 18 quests, the route picks up 3 more"), table.concat(rh.warnings, " | "))
+    MOCK.logEntries, MOCK.logCount = nil, nil
   end
 
   -- nothing to collect
@@ -968,7 +1043,7 @@ do
     local cur, total = Planner:CurrentIndex(UI.route), #UI.route.steps
     local pt = P.frame.progress and P.frame.progress._text or ""
     check("U3b progress line 'Step X of N'", cur and pt:find("Step " .. cur .. " of " .. total, 1, true) ~= nil, pt)
-    check("U3c progress line shows minutes left", pt:find("min left", 1, true) ~= nil, pt)
+    check("U3c progress line shows travel minutes left", pt:find("min travel left", 1, true) ~= nil, pt)
     check("U3d other-dungeons checkbox label", P.frame.others.Text._text == "Include quests for other dungeons on the way",
       P.frame.others.Text._text)
   end
@@ -1439,7 +1514,7 @@ do
       "levelFilter", "alertAccepted", "routeAutoPin", "routeTomTom", "routeTurnIn", "routeOthers", "checklist", "debug" }) do
     if not C.checkButtons[k] then missing[#missing + 1] = k end
   end
-  for _, k in ipairs({ "radiusMeters", "cityRadiusMeters", "repeatMinutes", "popupDuration", "soundKey", "factionFilter" }) do
+  for _, k in ipairs({ "radiusMeters", "cityRadiusMeters", "repeatMinutes", "soundKey", "factionFilter" }) do
     if not C.cycleButtons[k] then missing[#missing + 1] = k end
   end
   check("O1 every 2.7.0 option is on the Options tab", #missing == 0, table.concat(missing, ","))
@@ -1553,11 +1628,24 @@ do
     and T.frame.title._text:find("The Deadmines - 0 of 1 ready", 1, true) ~= nil
     and text():find("The Defias Brotherhood", 1, true) ~= nil and text():find("Edwin VanCleef slain: 0/1", 1, true) ~= nil,
     text())
+  MOCK.onQuest[214] = true
+  MOCK.objectives[214] = { { text = "Red Silk Bandana: 10/10", finished = true },
+    { text = "Defias Thug slain: 3/5", finished = false } }
+  MOCK.Fire("QUEST_LOG_UPDATE")
+  check("K11a done objectives of an open quest stay, ticked", text():find("Red Silk Bandana: 10/10", 1, true) ~= nil
+    and text():find(UI.CHECK, 1, true) ~= nil, text())
   MOCK.objectives[166] = { { text = "Edwin VanCleef slain: 1/1", finished = true } }
   MOCK.questComplete[166] = true
   MOCK.Fire("QUEST_LOG_UPDATE")
-  check("K11b progress updates live; all done line", text():find("Edwin VanCleef slain: 1/1", 1, true) ~= nil
-    and text():find(UI.CHECK, 1, true) ~= nil and text():find("All done", 1, true) ~= nil, text())
+  check("K11b a completed quest leaves the list, the title counts it",
+    text():find("The Defias Brotherhood", 1, true) == nil and text():find("Edwin VanCleef", 1, true) == nil
+    and text():find("Red Silk Bandanas", 1, true) ~= nil
+    and T.frame.title._text:find("1 of 2 ready", 1, true) ~= nil and text():find("All done", 1, true) == nil, text())
+  MOCK.questComplete[214] = true
+  MOCK.Fire("QUEST_LOG_UPDATE")
+  check("K11c all completed: only the all done line", shown() and text():find("Red Silk", 1, true) == nil
+    and text():find("All done", 1, true) ~= nil and T.frame.title._text:find("2 of 2 ready", 1, true) ~= nil, text())
+  MOCK.onQuest[214], MOCK.objectives[214], MOCK.questComplete[214] = nil, nil, nil
   leave()
   check("K6 leaving the dungeon hides the checklist", not shown())
 
@@ -1670,14 +1758,19 @@ do
     DQA.Utils.mapHooked, DQA.Utils.pinMovedByMap = nil, nil
   end
 
-  -- T2: many objectives: capped with "+N more"
+  -- T2: many objectives: the checklist is not capped, the tracker grows to fit
   local many = {}
   for i = 1, 12 do many[i] = { text = "Thing " .. i .. ": 0/1", finished = false } end
   MOCK.objectives[166] = many
   enter()
   local _, lines = T:Lines()
-  check("T2 checklist lines are capped with +N more", #lines == T.MAX_LINES
-    and lines[#lines]:find("+6 more", 1, true) ~= nil, lines[#lines])
+  check("T2 checklist lists every line, no +N more", #lines == 13 and lines[13]:find("Thing 12", 1, true) ~= nil
+    and not table.concat(lines, "\n"):find("more", 1, true), lines[#lines])
+  T:Refresh()
+  local tall = T.frame:GetHeight()
+  MOCK.objectives[166] = { many[1] }
+  QT:Changed()
+  check("T2b the tracker grows with its lines", tall > T.frame:GetHeight(), tostring(tall) .. " vs " .. T.frame:GetHeight())
   leave()
   MOCK.onQuest, MOCK.objectives = {}, {}
   QT:Changed()
@@ -1764,7 +1857,7 @@ do
   -- N3 route card
   R:Open(1581)
   c = card("route")
-  check("N3 route card: stage and minutes", c and c.text:find("^Route: The Deadmines %- stage 1 of %d+, about %d+ min left") ~= nil,
+  check("N3 route card: stage and minutes", c and c.text:find("^Route: The Deadmines %- stage 1 of %d+, about %d+ min travel left") ~= nil,
     c and c.text)
   if c then c.action() end
   check("N3b Continue opens the Route tab", DQA.RoutePage:IsShown())
@@ -2457,6 +2550,66 @@ do
     Route:OnLogin()
     check("RP7 unknown dungeon in the save: ignored and cleared", Route.pendingRestore == nil and C.route == nil)
 
+    -- JM: teleported / hearthed off the route -> planned again from the new position
+    do
+      local home = { faction = "Alliance", classID = 1, level = 20, mapID = 1436, x = 0.55, y = 0.45 }
+      MOCK.player = home
+      Route:Open(1581)
+      MOCK.Tick()
+      local before = Route.route
+      MOCK.player = { faction = "Alliance", classID = 1, level = 20, mapID = 1436, x = 0.56, y = 0.45 }
+      MOCK.Tick()
+      check("JM1 walking: no re-plan", Route.route == before)
+      MOCK.instance = { type = "party", id = 36 }
+      MOCK.Tick()
+      MOCK.instance = nil
+      check("JM2 no position (instance): no re-plan", Route.route == before)
+      -- onto an open step of the route (a boat arriving): progress, no re-plan
+      local target
+      for _, st in ipairs(Route.route.steps) do
+        if not st.done and st.pos and st.pos.mapID and (st.pos.continent ~= 0 or st.pos.mapID ~= 1436
+            or math.abs(st.pos.mapX - 0.56) > 0.2) then target = st break end
+      end
+      if target then
+        MOCK.player = { faction = "Alliance", classID = 1, level = 20, mapID = target.pos.mapID,
+          x = target.pos.mapX, y = target.pos.mapY }
+        MOCK.Tick()
+        check("JM3 landing on a route step: no re-plan", Route.route == before)
+      end
+      -- far away, off the route: re-planned from there, with a chat line
+      local chatBefore = #MOCK.chat
+      MOCK.player = { faction = "Alliance", classID = 1, level = 20, mapID = 1433, x = 0.5, y = 0.5 }
+      MOCK.Tick()
+      check("JM4 teleported off the route: re-planned", Route.route ~= nil and Route.route ~= before
+        and table.concat(MOCK.chat, " ", chatBefore + 1):find("Route updated from your new position", 1, true) ~= nil,
+        table.concat(MOCK.chat, " | ", chatBefore + 1))
+      local after = Route.route
+      MOCK.Tick()
+      check("JM5 no second re-plan while standing there", Route.route == after)
+      -- TX: a flight path landing re-plans the route (no position yet: waits a tick)
+      MOCK.onTaxi = true
+      MOCK.Tick()
+      check("TX1 in flight: no re-plan", Route.route == after)
+      MOCK.player = { faction = "Alliance", classID = 1, level = 20, mapID = 1433, x = 0.52, y = 0.5 }
+      MOCK.Tick()
+      check("TX2 still flying (moving): no re-plan", Route.route == after)
+      MOCK.onTaxi = nil
+      local flying = MOCK.player
+      MOCK.player = { faction = "Alliance", classID = 1, level = 20, mapID = nil, x = 0, y = 0 }
+      MOCK.Tick()
+      check("TX3 landed without a position: waits", Route.route == after and Route.onTaxi == true)
+      MOCK.player = flying
+      local auto = Route.route.auto
+      MOCK.Tick()
+      check("TX4 landed: re-planned from the landing spot", Route.route ~= after and Route.onTaxi == nil
+        and Route.route.auto == auto)
+      local landed = Route.route
+      MOCK.Tick()
+      check("TX5 only once per flight", Route.route == landed)
+      Route:End()
+      MOCK.player = home
+    end
+
     -- Skip a quest on the route; add another dungeon (3.1.0)
     local function stepOf(route, qid)
       for _, st in ipairs(route.steps) do if st.qid == qid then return st end end
@@ -2557,6 +2710,46 @@ do
     MOCK.player = saveP
     DQA.QuestTracker:Changed()
   end
+end
+
+-- AR: the alert popup knows when the giver is on the open route; Show on map button ------------------
+do
+  local A, R = DQA.AlertManager, DQA.Route
+  R:Open(1581)
+  local idx, step
+  for i, s in ipairs(R.route and R.route.steps or {}) do
+    local q = s.qid and DQA.Database:GetQuest(s.qid)
+    if s.kind == "pickup" and not s.done and q and q.d then idx, step = i, s break end
+  end
+  check("AR0 the route has a pick-up step", step ~= nil)
+  if step then
+    A:HidePopup()
+    A:ShowEntry({ kind = "npc", id = 234, quests = { step.qid }, key = "ar", distanceText = "near",
+                  position = { mapID = 1436, x = 0, y = 0, mapX = 0.5, mapY = 0.5 } })
+    local body = A.popup.body._text
+    check("AR1 popup says it is on the route", body:find("On your route", 1, true) ~= nil, body)
+    check("AR2 title and button follow the route", A.popup.title._text == "Dungeon quest on your route"
+      and A.popup.route:GetText() == "Show route", A.popup.title._text)
+    A.popup.route._scripts.OnClick(A.popup.route)
+    check("AR3 Show route keeps the route and opens the Route tab", R.route ~= nil and R.area == 1581
+      and DQA.MainWindow.current == "route" and not A.popup:IsShown(), tostring(R.area) .. " " .. tostring(DQA.MainWindow.current) .. " " .. tostring(A.popup:IsShown()))
+    DQA.MainWindow:Hide()
+    A:ShowEntry({ kind = "npc", id = 234, quests = { step.qid }, key = "ar" })
+    R:End()
+    check("AR4 route ended: back to Plan route", A.popup.route:GetText() == "Plan route"
+      and A.popup.body._text:find("On your route", 1, true) == nil and A.popup.title._text == "Dungeon quest nearby")
+    check("AR5 map button disabled without a position", A.popup.map:IsEnabled() == false)
+    A:ShowEntry({ kind = "npc", id = 234, quests = { step.qid }, key = "ar",
+                  position = { mapID = 1436, x = 0, y = 0, mapX = 0.5, mapY = 0.5 } })
+    local opened
+    local realOpen = OpenWorldMap
+    OpenWorldMap = function(m) opened = m end
+    A.popup.map._scripts.OnClick(A.popup.map)
+    OpenWorldMap = realOpen
+    check("AR6 Show on map opens the giver's map", A.popup.map:IsEnabled() ~= false and opened == 1436, tostring(opened))
+    A:HidePopup()
+  end
+  R:End()
 end
 
 print(string.format("\nroute: %d passed, %d failed", results.pass, results.fail))

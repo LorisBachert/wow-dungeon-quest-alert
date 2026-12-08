@@ -506,5 +506,119 @@ do
   fresh()
 end
 
+-- 23. The alert popup stays until closed; Mark all puts raid icons on nearby givers -----------------
+do
+  local A, M = DQA.AlertManager, DQA.Marker
+  local GRYAN_UNIT = { guid = "Creature-0-1-0-0-234-0001", name = "Gryan Stoutmantle" }
+  fresh(); far(); MOCK.Tick(); nearGryan(); MOCK.Tick()
+  check("23 popup shown", popupShown())
+  check("23 popup has no fade timer", A.popup._scripts.OnUpdate == nil)
+  MOCK.time = MOCK.time + 600
+  MOCK.Tick()
+  check("23 popup still shown after 10 minutes", popupShown())
+  check("23 no popup duration option", DQA.settings.popupDuration == nil and DQA.Config.DEFAULTS.popupDuration == nil)
+
+  -- Gryan has a visible nameplate: marked at once with icon 1 (star)
+  MOCK.units = { nameplate1 = GRYAN_UNIT }
+  MOCK.raidTargets, MOCK.raidCalls = {}, 0
+  check("23 Mark all button enabled", A.popup.mark:IsEnabled() ~= false)
+  A.popup.mark._scripts.OnClick(A.popup.mark)
+  check("23 Mark all marks the nameplate", MOCK.raidTargets.nameplate1 == 1 and chatHas("Marked 1 of 1"),
+    table.concat(MOCK.chat, " | "))
+  check("23 popup shows the giver's raid icon", A.popup.body._text:find("UI-RaidTargetingIcon_1", 1, true) ~= nil)
+  -- an already marked giver is not toggled off by a later event
+  local calls = MOCK.raidCalls
+  MOCK.units.target = GRYAN_UNIT
+  MOCK.Fire("PLAYER_TARGET_CHANGED")
+  check("23 marked once, never toggled off", MOCK.raidCalls == calls and MOCK.raidTargets.nameplate1 == 1)
+
+  -- out of sight: pending, then marked when targeted; a unit with the icon already is left alone
+  MOCK.units, MOCK.raidTargets, MOCK.raidCalls = {}, {}, 0
+  MOCK.Reset()
+  A.popup.mark._scripts.OnClick(A.popup.mark)
+  check("23 out of sight: 0 of 1, pending", chatHas("Marked 0 of 1") and M:Pending() == 1, table.concat(MOCK.chat, " | "))
+  MOCK.raidTargets.target = 1
+  MOCK.units.target = GRYAN_UNIT
+  MOCK.Fire("PLAYER_TARGET_CHANGED")
+  check("23 targeting it later marks it (no toggle when it has the icon)", MOCK.raidTargets.target == 1
+    and MOCK.raidCalls == 0 and M:Pending() == 0)
+  MOCK.units, MOCK.raidTargets = {}, {}
+
+  -- nothing nearby
+  far(); MOCK.Reset(); A:HidePopup()
+  M:MarkNearby()
+  check("23 nothing nearby: message", chatHas("No quest givers nearby to mark"))
+
+  -- raid without lead / assist: button disabled with the reason
+  MOCK.inRaid = true
+  fresh(); far(); MOCK.Tick(); nearGryan(); MOCK.Tick()
+  check("23 raid without lead: Mark all disabled", popupShown() and A.popup.mark:IsEnabled() == false
+    and M:Blocked() ~= nil)
+  MOCK.isLeader = true
+  A:RefreshPopup()
+  check("23 raid leader: enabled", A.popup.mark:IsEnabled() ~= false)
+  MOCK.inRaid, MOCK.isLeader = nil, nil
+  M:Clear()
+  fresh()
+end
+
+-- 24. Popup closes on pick-up; Mark all: nameplates, name fallback, blocked by the game ----------------
+do
+  local A, M = DQA.AlertManager, DQA.Marker
+  fresh(); far(); MOCK.Tick(); nearGryan(); MOCK.Tick()
+  check("24 popup shown for Gryan", popupShown() and A.entries[1] and A.entries[1].id == 234)
+  local qs = {}
+  for _, q in ipairs(A.entries[1] and A.entries[1].quests or {}) do qs[#qs + 1] = q end
+  -- pick up all but the last: the popup stays with the rest
+  for i = 1, #qs - 1 do MOCK.onQuest[qs[i]] = true end
+  DQA.QuestTracker:Changed()
+  check("24 picked-up quests leave the popup", popupShown() and #A.entries[1].quests == 1, #qs)
+  MOCK.onQuest[qs[#qs]] = true
+  DQA.QuestTracker:Changed()
+  check("24 popup closes when every quest is picked up", not popupShown())
+  for _, q in ipairs(qs) do MOCK.onQuest[q] = nil end
+
+  -- Mark all out of sight: friendly nameplates on while pending, restored once marked
+  fresh(); far(); MOCK.Tick(); nearGryan(); MOCK.Tick()
+  MOCK.units, MOCK.raidTargets, MOCK.raidCalls = {}, {}, 0
+  MOCK.cvars.nameplateShowFriends, MOCK.cvars.nameplateShowFriendlyNPCs = "0", "0"
+  M:MarkNearby()
+  check("24 pending: friendly nameplates turned on", MOCK.cvars.nameplateShowFriends == "1"
+    and MOCK.cvars.nameplateShowFriendlyNPCs == "1" and DQA.settings.markerCVars ~= nil)
+  check("24 message names the givers not in sight", chatHas("Not in sight yet: Gryan Stoutmantle"),
+    table.concat(MOCK.chat, " | "))
+  -- the nameplate appears with an unreadable GUID: matched by name
+  MOCK.units.nameplate3 = { guid = nil, name = "Gryan Stoutmantle" }
+  MOCK.Fire("NAME_PLATE_UNIT_ADDED", "nameplate3")
+  check("24 name fallback marks the nameplate", MOCK.raidTargets.nameplate3 == 1 and M:Pending() == 0)
+  check("24 all marked: nameplate settings restored", MOCK.cvars.nameplateShowFriends == "0"
+    and MOCK.cvars.nameplateShowFriendlyNPCs == "0" and DQA.settings.markerCVars == nil)
+
+  -- the nameplates are restored at the next login if a /reload came first
+  DQA.settings.markerCVars = { nameplateShowFriends = "0" }
+  MOCK.cvars.nameplateShowFriends = "1"
+  M:OnLogin()
+  check("24 restored at login", MOCK.cvars.nameplateShowFriends == "0" and DQA.settings.markerCVars == nil)
+
+  -- an icon that does not stick is not counted as marked
+  MOCK.units = { nameplate1 = { guid = "Creature-0-1-0-0-234-0001", name = "Gryan Stoutmantle" } }
+  MOCK.raidTargets = {}; MOCK.Reset()
+  local realSet = SetRaidTarget
+  SetRaidTarget = function() MOCK.raidTargets.nameplate1 = 5 end
+  M:MarkNearby()
+  check("24 icon not sticking: still pending", M:Pending() == 1 and chatHas("Marked 0 of 1"))
+  -- the game blocks the call: reported once, marks dropped
+  SetRaidTarget = function() MOCK.Fire("ADDON_ACTION_BLOCKED", "DungeonQuestAlert", "SetRaidTarget()") end
+  MOCK.Reset(); MOCK.raidTargets = {}
+  M:MarkNearby()
+  check("24 blocked by the game: reported", chatHas("WoW blocked raid markers") and M:Pending() == 0
+    and not chatHas("Marked "), table.concat(MOCK.chat, " | "))
+  SetRaidTarget = realSet
+  MOCK.units, MOCK.raidTargets = {}, {}
+  M:Clear()
+  MOCK.cvars.nameplateShowFriends, MOCK.cvars.nameplateShowFriendlyNPCs = "0", "0"
+  fresh()
+end
+
 print(string.format("\n%d passed, %d failed", results.pass, results.fail))
 return results.fail

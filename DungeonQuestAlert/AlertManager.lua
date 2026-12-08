@@ -10,7 +10,6 @@ local Alert = DQA:RegisterModule("AlertManager", {})
 Alert.lastAlert = {}    -- giver key -> GetTime() of the last alert (this session)
 Alert.entries = {}      -- entries shown in the popup, newest first
 Alert.MAX_ENTRIES = 3
-Alert.FADE_TIME = 1.0
 
 ------------------------------------------------------------------------
 -- Cooldowns
@@ -38,7 +37,7 @@ end
 --   The Defias Brotherhood (level 22)
 --   from Gryan Stoutmantle - about 15 m (north)
 --   The Deadmines
---   [pin] [Plan route] [Show]
+--   [pin] [map] [Plan route] [Show] [Mark all]
 ------------------------------------------------------------------------
 
 local POPUP_WIDTH = 400
@@ -87,22 +86,9 @@ function Alert:CreatePopup()
     if button == "RightButton" then Alert:HidePopup() end
   end)
   -- The usage hint lives in the frame tooltip instead of a text line.
+  -- The popup stays until the player closes it (close button or right-click); it never fades on its own.
   UIKit.SetTooltip(f, "Dungeon quest alert",
-    { "Drag to move. Right-click to close.", "Stays open while the mouse is over it." }, "ANCHOR_BOTTOM")
-  -- Keep the popup while the mouse is over it.
-  f:SetScript("OnUpdate", function(self, elapsed)
-    if self:IsMouseOver() then
-      Alert.remaining = math.max(Alert.remaining or 0, Alert.FADE_TIME + 0.5)
-      self:SetAlpha(1)
-      return
-    end
-    Alert.remaining = (Alert.remaining or 0) - elapsed
-    if Alert.remaining <= 0 then
-      Alert:HidePopup()
-    elseif Alert.remaining < Alert.FADE_TIME then
-      self:SetAlpha(Alert.remaining / Alert.FADE_TIME)
-    end
-  end)
+    { "Drag to move. Right-click or the close button closes it.", "It stays open until you close it." }, "ANCHOR_BOTTOM")
 
   local icon = f:CreateTexture(nil, "ARTWORK")
   icon:SetSize(24, 24)
@@ -135,13 +121,31 @@ function Alert:CreatePopup()
   pin:SetPoint("BOTTOMLEFT", 16, 12)
   f.pin = pin
 
+  local map = UIKit.IconButton(f, UIKit.ICON.map, 22, function()
+    local e = Alert.entries[1]
+    if e then DQA.Utils.ShowOnMap(e.position, DQA.Database:GetGiverName(e.kind, e.id)) end
+  end, "Show on map", "Open the world map on the quest giver at the top of this popup (it is marked with the map pin).", "Map")
+  map:SetPoint("LEFT", pin, "RIGHT", 4, 0)
+  f.map = map
+
   local route = UIKit.Button(f, "Plan route", 100, 22, function()
+    -- already on the open route: show it instead of replacing it
+    if Alert:OnRoute() then
+      Alert:HidePopup()
+      DQA.MainWindow:Show("route")
+      return
+    end
     local area = Alert:FirstDungeon()
     if not area then return end
     Alert:HidePopup()
     DQA.Route:Open(area, false, true)
-  end, "Plan route", "Plan a step-by-step route that collects all quests for this dungeon and ends at its entrance; it opens in the Route tab.")
-  route:SetPoint("LEFT", pin, "RIGHT", 8, 0)
+  end, function() return Alert:OnRoute() and "Show route" or "Plan route" end,
+  function()
+    if Alert:OnRoute() then return "This quest giver is already on your route. Opens the Route tab." end
+    return "Plan a step-by-step route that collects all quests for this dungeon and ends at its entrance; " ..
+      "it opens in the Route tab."
+  end)
+  route:SetPoint("LEFT", map, "RIGHT", 8, 0)
   f.route = route
 
   local overview = UIKit.Button(f, "Show", 90, 22, function()
@@ -151,6 +155,14 @@ function Alert:CreatePopup()
   end, "Show", "Open Dungeon Quests on the Dungeons tab with this dungeon selected.")
   overview:SetPoint("LEFT", route, "RIGHT", 6, 0)
   f.overview = overview
+
+  local mark = UIKit.Button(f, "Mark all", 90, 22, function() DQA.Marker:MarkNearby() end, "Mark all",
+    function()
+      return DQA.Marker:Blocked() or ("Put a raid target icon over every nearby quest giver with a dungeon quest " ..
+        "(up to 8). Givers out of sight are marked when you target them, mouse over them or see their nameplate.")
+    end)
+  mark:SetPoint("LEFT", overview, "RIGHT", 6, 0)
+  f.mark = mark
 
   f:Hide()
   self.popup = f
@@ -196,10 +208,25 @@ local function EntryLines(entry, lines)
       table.insert(dungeons, DB:GetDungeonName(q.d))
     end
   end
+  local stepNo = DQA.Route and DQA.Route:PickupStep(entry.quests)
   local from = UIKit.Paint("muted", "from ") .. DB:GetGiverName(entry.kind, entry.id)
+  local icon = DQA.Marker and DQA.Marker:IconFor(entry.kind, entry.id)
+  if icon then from = from .. " " .. UIKit.Tex(DQA.Marker.Icon(icon), 14) end
   if entry.distanceText then from = from .. UIKit.Paint("muted", UIKit.DOT .. entry.distanceText) end
   table.insert(lines, from)
   table.insert(lines, UIKit.Paint("completed", table.concat(dungeons, ", ")))
+  if stepNo then
+    local cur = DQA.Route:CurrentIndex()
+    local text = "On your route" .. UIKit.DOT .. "step " .. stepNo .. " of " .. #DQA.Route.route.steps
+    if cur == stepNo then text = "On your route" .. UIKit.DOT .. "your current step" end
+    table.insert(lines, UIKit.Paint("accepted", text))
+  end
+end
+
+-- Is the top giver's quest a pick-up still ahead on the open route?
+function Alert:OnRoute()
+  local e = self.entries[1]
+  return e ~= nil and DQA.Route ~= nil and DQA.Route:PickupStep(e.quests) ~= nil
 end
 
 function Alert:RefreshPopup()
@@ -210,10 +237,15 @@ function Alert:RefreshPopup()
     EntryLines(e, lines)
   end
   f.body:SetText(table.concat(lines, "\n"))
-  f.title:SetText(#self.entries > 1 and "Dungeon quests nearby" or "Dungeon quest nearby")
+  local title = #self.entries > 1 and "Dungeon quests nearby" or "Dungeon quest nearby"
+  if #self.entries == 1 and self:OnRoute() then title = "Dungeon quest on your route" end
+  f.title:SetText(title)
+  f.route:SetText(self:OnRoute() and "Show route" or "Plan route")
   f:SetHeight(BODY_TOP + f.body:GetStringHeight() + BODY_BOTTOM + 6)
   f.pin:SetEnabled(self.entries[1] ~= nil and self.entries[1].position ~= nil)
-  f.route:SetEnabled(self:FirstDungeon() ~= nil)
+  f.map:SetEnabled(self.entries[1] ~= nil and self.entries[1].position ~= nil)
+  f.route:SetEnabled(self:FirstDungeon() ~= nil or self:OnRoute())
+  f.mark:SetEnabled(DQA.Marker == nil or DQA.Marker:Blocked() == nil)
 end
 
 function Alert:ShowEntry(entry)
@@ -223,8 +255,6 @@ function Alert:ShowEntry(entry)
   table.insert(self.entries, 1, entry)
   while #self.entries > self.MAX_ENTRIES do table.remove(self.entries) end
   self:RefreshPopup()
-  self.remaining = DQA.settings.popupDuration or 8
-  self.popup:SetAlpha(1)
   self.popup:Show()
 end
 
@@ -271,6 +301,36 @@ function Alert:ShowTest()
   DQA:Print("Test alert. " .. ChatLine(entry))
 end
 
+-- Quests picked up (or done) since the alert are dropped from the popup; a giver with none left is removed and
+-- the popup closes when no giver is left. Runs on every quest-log change.
+function Alert:PruneTaken()
+  if not (self.popup and self.popup:IsShown()) or #self.entries == 0 then return end
+  local QT = DQA.QuestTracker
+  local gone = { [QT.STATUS.ACCEPTED] = true, [QT.STATUS.COMPLETED] = true }
+  local changed = false
+  for i = #self.entries, 1, -1 do
+    local e = self.entries[i]
+    local keep = {}
+    for _, qid in ipairs(e.quests) do
+      if not gone[QT:GetStatus(qid)] then keep[#keep + 1] = qid end
+    end
+    if #keep ~= #e.quests then
+      changed = true
+      e.quests = keep
+      if #keep == 0 then table.remove(self.entries, i) end
+    end
+  end
+  if not changed then return end
+  if #self.entries == 0 then self:HidePopup() else self:RefreshPopup() end
+end
+
 function Alert:OnInitialize()
   self:CreatePopup()
+  DQA.QuestTracker:OnChange(function() Alert:PruneTaken() end)
+  -- the "on your route" line and the Plan route / Show route button follow the open route
+  if DQA.Route and DQA.Route.OnChange then
+    DQA.Route:OnChange(function()
+      if Alert.popup and Alert.popup:IsShown() and Alert.entries[1] then Alert:RefreshPopup() end
+    end)
+  end
 end

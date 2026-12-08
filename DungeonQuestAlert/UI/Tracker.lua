@@ -3,8 +3,7 @@
   The one on-screen tracker: frameless outlined text like WoW's quest tracker. A faint backdrop, dragging and
   the close button appear on mouse-over only.
 
-    The Deadmines - 1 of 3 ready          (checklist: inside a dungeon)
-    The Defias Brotherhood - ready
+    The Deadmines - 1 of 3 ready          (checklist: inside a dungeon; ready quests are not listed)
     Red Silk Bandanas
         Red Silk Bandana: 4/10
 
@@ -69,13 +68,16 @@ function T:Lines()
     local ready = 0
     for _, q in ipairs(c.quests) do if q.ready then ready = ready + 1 end end
     local lines = {}
+    -- completed quests (ready to turn in) leave the list; the title still counts them
     for _, q in ipairs(c.quests) do
-      lines[#lines + 1] = q.ready and K.Paint("ready", q.title .. " - ready") or K.Paint("accepted", q.title)
-      for _, o in ipairs(q.objectives) do
-        lines[#lines + 1] = "    " .. (o.done and (Route.CHECK .. " " .. K.Paint("completed", o.text)) or o.text)
+      if not q.ready then
+        lines[#lines + 1] = K.Paint("accepted", q.title)
+        for _, o in ipairs(q.objectives) do
+          lines[#lines + 1] = "    " .. (o.done and (Route.CHECK .. " " .. K.Paint("completed", o.text)) or o.text)
+        end
       end
     end
-    Cap(lines, self.MAX_LINES)
+    -- no cap: the tracker grows to fit every open quest and objective
     if c.allReady then lines[#lines + 1] = K.Paint("ready", "All done - leave the dungeon to turn in") end
     return DB:GetDungeonName(area) .. " - " .. ready .. " of " .. #c.quests .. " ready", lines
   end
@@ -96,6 +98,9 @@ function T:Lines()
     where = where ~= "" and (where .. K.DOT .. dist) or dist
   end
   if where ~= "" then lines[#lines + 1] = "    " .. K.Paint("muted", where) end
+  if step.hint then
+    lines[#lines + 1] = "    " .. Route:HintIcon(step.hint) .. " " .. K.Paint("muted", DQA.RoutePage.HintText(step.hint))
+  end
   local head = route.turnIn and "Turn in - " or (Route:ShortName(route) .. " - step ")
   return head .. current .. " of " .. #route.steps, Cap(lines, self.MAX_LINES)
 end

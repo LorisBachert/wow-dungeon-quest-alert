@@ -6,7 +6,8 @@ import sys, os, pickle
 from collections import Counter, defaultdict
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from classify import classify, lst
-from curation import CURATED, EXCLUDE, ZONE_MAPS, UNIT_DUNGEON
+from curation import CURATED, EXCLUDE, ZONE_MAPS, UNIT_DUNGEON, SPAWN_ZONE
+from spawns import merge_projections
 from chains import collect_steps, quest_faction, effective_faction_fn, race_mask
 
 DUNGEON_AREA = {
@@ -92,19 +93,26 @@ def main():
 
     used_zones = Counter()
 
-    def spawns(rec):
-        out, seen = [], set()
+    merged = []
+
+    def spawns(kind, gid, rec):
+        pts, seen = [], set()
         for c in lst(rec.get('coords')):
             key = (c[3], round(c[1]), round(c[2]))
             if key in seen:
                 continue
             seen.add(key)
-            out.append((c[3], c[1], c[2]))
-            used_zones[c[3]] += 1
-        return out[:8]
+            pts.append((c[3], c[1], c[2]))
+        out = merge_projections((kind, gid), pts, merged)[:8]
+        for z, _, _ in out:
+            used_zones[z] += 1
+        return out
 
-    npc_sp = {nid: spawns(npcs[nid]) for nid in npcs}
-    obj_sp = {oid: spawns(objs[oid]) for oid in objs}
+    npc_sp = {nid: spawns('U', nid, npcs[nid]) for nid in npcs}
+    obj_sp = {oid: spawns('O', oid, objs[oid]) for oid in objs}
+    unused = sorted(k for k in SPAWN_ZONE if not any(m[0] == k for m in merged))
+    if unused:
+        print('WARNING: SPAWN_ZONE entries that merged nothing:', unused)
 
     L = []
     L.append('-- GENERATED FILE - do not edit by hand. Regenerate with tools/build.py.')
@@ -123,7 +131,8 @@ def main():
     L.append('')
     L.append('-- zone areaID -> { enUS fallback name, Classic-era uiMapID, modern uiMapID (0 = none) }')
     L.append('D.zones = {')
-    for a in sorted(used_zones):
+    # every known zone, not only those with spawns: TravelData (flights, boats, inns) needs them too
+    for a in sorted(set(used_zones) | set(ZONE_MAPS)):
         if a not in ZONE_MAPS:
             print('WARNING: zone without map ids', a, ZN.get(a))
             continue
@@ -232,6 +241,12 @@ def main():
     print('curated misses:', len(misses))
     for m in misses:
         print('  MISS', m)
+    print('spawns merged across zone maps: %d' % len(merged))
+    if report:
+        for (kind, gid), area, zones in sorted(merged):
+            name = (UN if kind == 'U' else ON).get(gid, '?')
+            print('  MERGE %s %6d %-32s -> %-20s from %s' % (kind, gid, name[:32], ZONE_MAPS[area][0],
+                  ', '.join(ZONE_MAPS[z][0] for z in zones)))
     print('zones used:', sorted((z, ZN.get(z), n) for z, n in used_zones.items()))
     if report:
         for qid in sorted(chosen, key=lambda q: (chosen[q], q)):

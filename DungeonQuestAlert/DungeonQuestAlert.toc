@@ -24,6 +24,7 @@ QuestTracker.lua
 SoundManager.lua
 AlertManager.lua
 NPCScanner.lua
+Marker.lua
 Route.lua
 DungeonChecklist.lua
 PartyCheck.lua

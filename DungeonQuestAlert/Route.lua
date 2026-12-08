@@ -8,6 +8,7 @@
   Time left = sum of the `cost` of the steps not done yet that carry the travel time from the previous
   stop (pickup / objective / handin / enter; their cost already includes the travel legs before them),
   so it equals route.seconds before any progress; done legs are subtracted from the next timed step.
+  It is travel time only (shown as "travel"): doing the objectives and the dungeon runs is not estimated.
 
   More dungeons (Route.with, 3.1.0): AddDungeon / RemoveDungeon plan other dungeons' quests into the open route
   (it still ends at the entrance of Route.area). Skipped quests (Route.skip, 3.1.0): Skip(qid, true) leaves a
@@ -38,10 +39,30 @@ Route.STEP_ICON = {
   zeppelin  = { "Interface\\Icons\\INV_Misc_Spyglass_02", true },         -- same as boat; in-game check
   tram      = { "Interface\\Icons\\INV_Misc_Gear_01", true },             -- vanilla gear icon; in-game check
   hearth    = { "Interface\\Icons\\INV_Misc_Rune_01", true },             -- Hearthstone item icon; in-game check
+  teleport  = { "Interface\\Icons\\Spell_Arcane_TeleportOrgrimmar", true }, -- vanilla mage teleport icon; in-game check
 }
 
 -- Steps whose cost is the travel time from the previous stop (legs included).
 Route.TIMED = { pickup = true, objective = true, handin = true, enter = true }
+
+-- Mage teleport spell -> its icon (fallback when GetSpellTexture is missing). Vanilla icons; in-game check.
+Route.TELEPORT_ICON = {
+  [3561] = "Interface\\Icons\\Spell_Arcane_TeleportStormWind",
+  [3562] = "Interface\\Icons\\Spell_Arcane_TeleportIronForge",
+  [3565] = "Interface\\Icons\\Spell_Arcane_TeleportDarnassus",
+  [3567] = "Interface\\Icons\\Spell_Arcane_TeleportOrgrimmar",
+  [3563] = "Interface\\Icons\\Spell_Arcane_TeleportUnderCity",
+  [3566] = "Interface\\Icons\\Spell_Arcane_TeleportThunderBluff",
+}
+
+-- Icon of a shortcut hint: the teleport's own spell icon (per city), else the step kind's icon.
+function Route:HintIcon(hint)
+  if hint and hint.kind == "teleport" and hint.spell then
+    local tex = (GetSpellTexture and GetSpellTexture(hint.spell)) or self.TELEPORT_ICON[hint.spell]
+    if tex then return DQA.UIKit.IconTex(tex, 14) end
+  end
+  return self:StepIcon(hint and hint.kind)
+end
 
 function Route:StepIcon(kind)
   local K, t = DQA.UIKit, self.STEP_ICON[kind]
@@ -93,6 +114,17 @@ local function Fire(route, current, changed)
   for _, fn in ipairs(Route.listeners) do DQA:SafeCall("Route", fn, route, current, changed) end
 end
 
+-- The open route's pick-up step for one of these quests that is not done yet: index, step (nil when none).
+function Route:PickupStep(questIDs)
+  if not (self.route and questIDs) then return nil end
+  local want = {}
+  for _, q in ipairs(questIDs) do want[q] = true end
+  for i, s in ipairs(self.route.steps) do
+    if s.kind == "pickup" and not s.done and s.qid and want[s.qid] then return i, s end
+  end
+  return nil
+end
+
 function Route:CurrentIndex()
   return self.route and DQA.Planner:CurrentIndex(self.route) or nil
 end
@@ -111,7 +143,8 @@ function Route:RemainingSeconds(route)
   return sum
 end
 
--- "Step X of N · ~M min left" / all done / nothing to do.
+-- "Step X of N · ~M min travel left" / all done / nothing to do. Travel time only: the time spent on
+-- objectives, pick-ups, hand-ins and dungeon runs is not estimated.
 function Route:ProgressText(route, current)
   local K = DQA.UIKit
   local total = #route.steps
@@ -119,7 +152,7 @@ function Route:ProgressText(route, current)
     local text = string.format("Step %d of %d", current, total)
     local left = self:RemainingSeconds(route)
     if route.seconds and route.seconds < 24 * 3600 and left > 0 then
-      text = text .. string.format(K.DOT .. "~%d min left", math.ceil(left / 60))
+      text = text .. string.format(K.DOT .. "~%d min travel left", math.ceil(left / 60))
     end
     return text
   elseif total > 0 then
@@ -317,6 +350,52 @@ local function Replanned(self)
     return true
   end
   return false
+end
+
+------------------------------------------------------------------------
+-- Off-route jumps: a mage teleport or Hearthstone (the optional shortcut hints), a spirit healer, a summon.
+-- The route's legs no longer fit, so it is planned again from the new position (keeps added dungeons,
+-- skips and route.auto). A jump onto a step of the route (a boat or zeppelin arriving) is normal progress.
+------------------------------------------------------------------------
+
+Route.JUMP_YARDS = 500      -- moved farther than this between two scanner ticks (or another continent)
+Route.ON_ROUTE_YARDS = 250  -- landing this close to an open step's position is not off the route
+
+-- Called by the scanner tick with the player's position (nil inside instances / loading screens).
+-- Returns true when the route was re-planned.
+function Route:CheckJump(pos)
+  if not pos then return false end
+  local last = self.lastPos
+  self.lastPos = pos
+  local route = self.route
+  if not (route and last) or route.noStart then return false end
+  local U = DQA.Utils
+  if last.continent == pos.continent and U.Distance(last.x, last.y, pos.x, pos.y) <= self.JUMP_YARDS then
+    return false
+  end
+  for _, s in ipairs(route.steps or {}) do
+    if not s.done and s.pos and s.pos.continent == pos.continent
+        and U.Distance(s.pos.x, s.pos.y, pos.x, pos.y) <= self.ON_ROUTE_YARDS then
+      return false
+    end
+  end
+  if Replanned(self) then
+    DQA:Print("Route updated from your new position.")
+    return true
+  end
+  return false
+end
+
+-- Flight path (gryphon / wind rider / hippogryph) just landed: plan the route again from the landing spot,
+-- so it continues from where the flight really ended. Called by the scanner tick; returns true when re-planned.
+function Route:CheckTaxi()
+  local on = UnitOnTaxi and DQA.Utils.Readable(UnitOnTaxi("player")) == true
+  if on then self.onTaxi = true return false end
+  if not self.onTaxi then return false end
+  if not self.route or self.route.noStart then self.onTaxi = nil return false end
+  if not DQA.NPCScanner:GetPlayerWorldPosition() then return false end   -- no position yet: next tick
+  self.onTaxi = nil
+  return Replanned(self)
 end
 
 -- Skips (skipped = true) or restores a quest on the open route. Returns true when the route was re-planned.

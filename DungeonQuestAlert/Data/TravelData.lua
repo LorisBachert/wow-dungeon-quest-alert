@@ -363,3 +363,15 @@ T.instances = {
   [329] = 2017,  -- Stratholme -- verify
   [289] = 2057,  -- Scholomance -- verify
 }
+
+-- Mage teleports (route planning, Travel:GetContext): spell ID -> arrival point. Used only by mages who know
+-- the spell and carry a Rune of Teleportation (Travel.CONST.RUNE_ITEM), when settings.routeTeleports is on.
+-- Arrival coordinates are approximate (the city's mage district).
+T.teleports = {
+  [3561] = { f = "A", a = 1519, x = 39.0, y = 80.0, n = "Stormwind" },      -- Teleport: Stormwind -- verify
+  [3562] = { f = "A", a = 1537, x = 25.5, y = 7.5, n = "Ironforge" },       -- Teleport: Ironforge -- verify
+  [3565] = { f = "A", a = 1657, x = 40.0, y = 82.0, n = "Darnassus" },      -- Teleport: Darnassus -- verify
+  [3567] = { f = "H", a = 1637, x = 47.0, y = 62.0, n = "Orgrimmar" },      -- Teleport: Orgrimmar -- verify
+  [3563] = { f = "H", a = 1497, x = 84.5, y = 16.5, n = "Undercity" },      -- Teleport: Undercity -- verify
+  [3566] = { f = "H", a = 1638, x = 22.0, y = 17.0, n = "Thunder Bluff" },  -- Teleport: Thunder Bluff -- verify
+}

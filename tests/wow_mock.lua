@@ -65,9 +65,14 @@ end
 function FrameMT.RegisterEvent(self, ev) MOCK.eventFrames[self] = true; self._events[ev] = true end
 function FrameMT.SetText(self, t) self._text = t end
 function FrameMT.GetText(self) return self._text end
-function FrameMT.GetStringHeight(self) return 14 end
+-- 14 per line of text, so frames sized from their text grow with it
+function FrameMT.GetStringHeight(self)
+  local _, breaks = tostring(self._text or ""):gsub("\n", "")
+  return 14 * (breaks + 1)
+end
 function FrameMT.GetWidth(self) return 200 end
-function FrameMT.GetHeight(self) return 20 end
+function FrameMT.SetHeight(self, h) self._height = h end
+function FrameMT.GetHeight(self) return self._height or 20 end
 function FrameMT.SetChecked(self, v) self._checked = v end
 function FrameMT.GetChecked(self) return self._checked end
 function FrameMT.IsMouseOver() return false end
@@ -140,6 +145,7 @@ local SPELL_NAMES = { [2018] = "Blacksmithing", [2259] = "Alchemy" }
 function GetSpellInfo(id) return SPELL_NAMES[id] end
 function UnitLevel() return MOCK.player.level end
 function UnitAffectingCombat() return MOCK.combat end
+function UnitOnTaxi() return MOCK.onTaxi == true end
 function UnitExists(u) return MOCK.units[u] ~= nil end
 function UnitGUID(u) return MOCK.units[u] and MOCK.units[u].guid end
 function UnitName(u) return MOCK.units[u] and MOCK.units[u].name end
@@ -188,7 +194,12 @@ C_Map = {
 -- Travel
 function GetBindLocation() return MOCK.bind end
 function GetItemCooldown() return MOCK.hearthCD or 0, 3600, 1 end
-function GetItemCount(id) if id == 6948 then return MOCK.hearthCount or 1 end return 0 end
+function GetItemCount(id)
+  if id == 6948 then return MOCK.hearthCount or 1 end
+  return (MOCK.items and MOCK.items[id]) or 0
+end
+-- MOCK.spells = { [spellID] = true } (known spells)
+function IsPlayerSpell(id) return MOCK.spells ~= nil and MOCK.spells[id] == true end
 -- C_TaxiMap only answers for the map it is given: nodes carry the mapID (continent map) they belong to.
 C_TaxiMap = { GetAllTaxiNodes = function(mapID)
   local out = {}
@@ -210,6 +221,14 @@ C_QuestLog = {
   RequestLoadQuestByID = function() end,
   GetLogIndexForQuestID = function() return nil end,
   GetNumQuestLogEntries = function() return MOCK.logCount or 0, MOCK.logCount or 0 end,
+  -- MOCK.logEntries = { { title, isHeader }, ... } (with zone headers); else MOCK.logCount quests, no headers
+  GetInfo = function(i)
+    if MOCK.logEntries then
+      local e = MOCK.logEntries[i]
+      return e and { title = e[1], isHeader = e[2] == true }
+    end
+    if i <= (MOCK.logCount or 0) then return { title = "Quest " .. i, isHeader = false } end
+  end,
   -- MOCK.objectives[qid] = { { text, finished, numFulfilled, numRequired }, ... }; MOCK.noModernObjectives hides it
   GetQuestObjectives = function(id) return MOCK.objectives and MOCK.objectives[id] end,
 }
@@ -264,7 +283,21 @@ C_ChatInfo = {
   end,
 }
 function IsInGroup() return #MOCK.party > 0 end
-function IsInRaid() return false end
+function IsInRaid() return MOCK.inRaid == true end
+function UnitIsGroupLeader() return MOCK.isLeader == true end
+function UnitIsGroupAssistant() return false end
+-- Raid target icons: MOCK.raidTargets[unit] = index; SetRaidTarget toggles like the client
+MOCK.raidTargets, MOCK.raidCalls = {}, 0
+function SetRaidTarget(u, i)
+  MOCK.raidCalls = MOCK.raidCalls + 1
+  if MOCK.raidTargets[u] == i then MOCK.raidTargets[u] = nil else MOCK.raidTargets[u] = i end
+end
+function GetRaidTargetIndex(u) return MOCK.raidTargets[u] end
+-- CVars: MOCK.cvars[name] = string value
+MOCK.cvars = { nameplateShowFriends = "0", nameplateShowFriendlyNPCs = "0" }
+function GetCVar(n) return MOCK.cvars[n] end
+function SetCVar(n, v) MOCK.cvars[n] = tostring(v) end
+function InCombatLockdown() return MOCK.combat == true end
 function GetNumGroupMembers() return #MOCK.party > 0 and (#MOCK.party + 1) or 0 end
 local baseUnitName = UnitName
 function UnitName(u)
