@@ -1,0 +1,98 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="42%" r="70%">
+      <stop offset="0" stop-color="#3a2a5c"/>
+      <stop offset="0.55" stop-color="#1c1430"/>
+      <stop offset="1" stop-color="#0a0712"/>
+    </radialGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff3b0"/>
+      <stop offset="0.35" stop-color="#ffd24a"/>
+      <stop offset="0.7" stop-color="#e09a12"/>
+      <stop offset="1" stop-color="#9a5a05"/>
+    </linearGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f6d77a"/>
+      <stop offset="0.5" stop-color="#a8761f"/>
+      <stop offset="1" stop-color="#f1c75c"/>
+    </linearGradient>
+    <linearGradient id="stone" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#8d8aa0"/>
+      <stop offset="1" stop-color="#4c4860"/>
+    </linearGradient>
+    <radialGradient id="portal" cx="50%" cy="78%" r="75%">
+      <stop offset="0" stop-color="#ffb347"/>
+      <stop offset="0.35" stop-color="#c2410c"/>
+      <stop offset="0.75" stop-color="#3b0f1e"/>
+      <stop offset="1" stop-color="#12060c"/>
+    </radialGradient>
+    <radialGradient id="glow" cx="50%" cy="50%" r="50%">
+      <stop offset="0" stop-color="#ffd24a" stop-opacity="0.75"/>
+      <stop offset="0.5" stop-color="#ffb000" stop-opacity="0.22"/>
+      <stop offset="1" stop-color="#ffb000" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="shadow" x="-30%" y="-30%" width="160%" height="160%">
+      <feDropShadow dx="0" dy="6" stdDeviation="7" flood-color="#000" flood-opacity="0.7"/>
+    </filter>
+    <clipPath id="circle"><circle cx="256" cy="256" r="226"/></clipPath>
+  </defs>
+
+  <!-- Badge -->
+  <circle cx="256" cy="256" r="248" fill="#0a0712"/>
+  <circle cx="256" cy="256" r="240" fill="url(#rim)"/>
+  <circle cx="256" cy="256" r="228" fill="#2a1d0a"/>
+  <circle cx="256" cy="256" r="226" fill="url(#bg)"/>
+
+  <g clip-path="url(#circle)">
+    <!-- Stars / dust -->
+    <g fill="#c9b8ff" opacity="0.55">
+      <circle cx="96" cy="150" r="2"/><circle cx="140" cy="96" r="1.5"/>
+      <circle cx="410" cy="132" r="2"/><circle cx="380" cy="86" r="1.5"/>
+      <circle cx="430" cy="210" r="1.5"/><circle cx="80" cy="230" r="1.5"/>
+    </g>
+
+    <!-- Ground -->
+    <path d="M0 400 Q256 360 512 400 L512 512 L0 512 Z" fill="#120c1f"/>
+
+    <!-- Archway (dungeon entrance) -->
+    <g filter="url(#shadow)">
+      <path d="M128 418 L128 250 A128 128 0 0 1 384 250 L384 418 Z" fill="url(#stone)" stroke="#1a1526" stroke-width="5"/>
+      <!-- Doorway -->
+      <path d="M176 418 L176 262 A80 80 0 0 1 336 262 L336 418 Z" fill="url(#portal)" stroke="#1a1526" stroke-width="5"/>
+      <!-- Voussoir lines -->
+      <g stroke="#2e2940" stroke-width="4" stroke-linecap="round">
+        <line x1="256" y1="122" x2="256" y2="182"/>
+        <line x1="166" y1="160" x2="200" y2="205"/>
+        <line x1="346" y1="160" x2="312" y2="205"/>
+        <line x1="133" y1="222" x2="180" y2="240"/>
+        <line x1="379" y1="222" x2="332" y2="240"/>
+        <line x1="128" y1="300" x2="176" y2="300"/>
+        <line x1="336" y1="300" x2="384" y2="300"/>
+        <line x1="128" y1="360" x2="176" y2="360"/>
+        <line x1="336" y1="360" x2="384" y2="360"/>
+        <line x1="152" y1="300" x2="152" y2="360"/>
+        <line x1="360" y1="300" x2="360" y2="360"/>
+      </g>
+      <!-- Keystone -->
+      <path d="M236 118 L276 118 L270 160 L242 160 Z" fill="#a9a6bd" stroke="#1a1526" stroke-width="4"/>
+    </g>
+
+    <!-- Route: dotted path into the doorway -->
+    <path d="M112 452 C150 462 180 440 214 436 S 250 424 256 414" fill="none"
+          stroke="#ffd24a" stroke-width="7" stroke-linecap="round" stroke-dasharray="1 15" opacity="0.95"/>
+    <circle cx="104" cy="448" r="10" fill="#7ee0ff" stroke="#0a0712" stroke-width="4"/>
+
+    <!-- Quest marker glow -->
+    <circle cx="256" cy="300" r="120" fill="url(#glow)"/>
+  </g>
+
+  <!-- Exclamation mark -->
+  <g filter="url(#shadow)">
+    <path d="M232 196 Q230 180 256 180 Q282 180 280 196 L270 330 Q268 344 256 344 Q244 344 242 330 Z"
+          fill="url(#gold)" stroke="#3a2200" stroke-width="6" stroke-linejoin="round"/>
+    <circle cx="256" cy="384" r="24" fill="url(#gold)" stroke="#3a2200" stroke-width="6"/>
+    <!-- Highlights -->
+    <path d="M243 196 Q244 188 254 188 L250 300" fill="none" stroke="#fffbe0" stroke-width="5" stroke-linecap="round" opacity="0.8"/>
+    <circle cx="248" cy="376" r="6" fill="#fffbe0" opacity="0.8"/>
+  </g>
+</svg>
