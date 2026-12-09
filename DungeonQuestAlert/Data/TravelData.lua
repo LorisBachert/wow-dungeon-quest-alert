@@ -246,6 +246,7 @@ T.links = {
 -- Zone crossings (Kalimdor): walkable border points between two zones, { a, b = zone areaIDs, x, y = % on
 -- zone a's map, n = name }. The route guide walks from one zone into another only through these (zones
 -- without crossings, e.g. the Eastern Kingdoms, still walk in straight lines). Coordinates are approximate.
+-- forever = true: Forever-only geography off zone b's Classic map (tools/test_travel_data.py skips its bounds check).
 T.crossings = {
   { a = 14,   b = 1637, x = 45.5, y = 12.5, n = "Orgrimmar gate" },                  -- verify
   { a = 14,   b = 17,   x = 34.5, y = 42.5, n = "Southfury bridge (Razor Hill road)" }, -- verify
@@ -257,6 +258,8 @@ T.crossings = {
   { a = 15,   b = 17,   x = 28.5, y = 47.0, n = "Road to Shady Rest" },                -- verify
   { a = 15,   b = 17,   x = 34.5, y = 17.5, n = "Road to Brackenwall" },               -- verify
   { a = 215,  b = 1638, x = 37.5, y = 36.5, n = "Thunder Bluff lifts" },               -- verify
+  { a = 215,  b = 405,  x = 21.9, y = 22.5, n = "Skywatcher pass to Desolace" },       -- Forever; in game 2026-12-09
+  { a = 215,  b = 406,  x = 40.4, y = 13.1, n = "Skywatcher pass to Stonetalon", forever = true }, -- Forever; in game 2026-12-09 (off the Classic Stonetalon map)
   { a = 400,  b = 357,  x = 11.0, y = 39.0, n = "Road to Feralas (Thalanaar)" },       -- verify
   { a = 400,  b = 440,  x = 74.5, y = 96.0, n = "Road to Tanaris" },                   -- verify
   { a = 440,  b = 490,  x = 27.5, y = 56.5, n = "Un'Goro ramp" },                      -- verify

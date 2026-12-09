@@ -165,6 +165,8 @@ for c in crossings:
     ma, mb = zone_map.get(a), zone_map.get(b)
     if ma in MAP_BOUNDS and mb in MAP_BOUNDS:
         check(MAP_BOUNDS[ma][0] == MAP_BOUNDS[mb][0], 'crossing %s spans two continents' % tag)
+        if c.forever:
+            continue   # Forever-only geography: zone b's Classic map does not reach the point
         u, v = to_map(mb, *to_world(ma, c.x, c.y))
         check(-EDGE <= u <= 100 + EDGE and -EDGE <= v <= 100 + EDGE,
               'crossing %s lies at %.1f, %.1f on the map of zone %s (off that map)' % (tag, u, v, b))
