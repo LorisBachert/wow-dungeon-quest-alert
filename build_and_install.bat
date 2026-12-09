@@ -27,8 +27,8 @@ echo === DungeonQuestAlert %VERSION% ===
 rem --- 1. Tests ---------------------------------------------------------------
 where python >nul 2>nul
 if errorlevel 1 (
-  echo [SKIP] Python not found - tests skipped.
-  goto :build
+  echo [ERROR] Python not found - it runs the tests and builds the ZIP.
+  goto :fail
 )
 if defined DQA_LUPA_PATH (
   set "LUPA_ARG=%DQA_LUPA_PATH%"
@@ -58,7 +58,8 @@ rem --- 2. ZIP -----------------------------------------------------------------
 if not exist "%DIST%" mkdir "%DIST%"
 set "ZIP=%DIST%\DungeonQuestAlert-%VERSION%.zip"
 if exist "%ZIP%" del /q "%ZIP%"
-powershell -NoProfile -ExecutionPolicy Bypass -Command "Compress-Archive -Path '%SRC%' -DestinationPath '%ZIP%' -Force"
+rem tools\make_zip.py writes forward-slash paths (Compress-Archive writes backslashes)
+python -I "%ROOT%tools\make_zip.py" "%SRC%" "%ZIP%"
 if errorlevel 1 (
   echo [ERROR] Could not create the ZIP file.
   goto :fail

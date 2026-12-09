@@ -193,7 +193,7 @@ Rules:
     - continent 1: 1454 Orgrimmar, 1439 Darkshore, 1411 Durotar, 1413 Barrens.
   - Add maps there when a real-data test needs them, and restore any `MOCK` state a test changes.
 - `python -I tools/test_chains.py`, `python -I tools/test_spawns.py` and `python -I tools/test_travel_data.py` test the data tools and the travel data.
-- `build_and_install.bat` (IntelliJ run configuration `build_and_install`, `.idea/runConfigurations/`, Shell Script type via `cmd.exe /c`) runs the tests, builds `dist/DungeonQuestAlert-<version>.zip` and mirrors the addon into the local WoW: Forever AddOns folder. It writes outside the repo, so ask before running it.
+- `build_and_install.bat` (IntelliJ run configuration `build_and_install`, `.idea/runConfigurations/`, Shell Script type via `cmd.exe /c`) runs the tests, builds `dist/DungeonQuestAlert-<version>.zip` (`tools/make_zip.py`: forward-slash entry paths for CurseForge; don't go back to `Compress-Archive`, which writes backslashes) and mirrors the addon into the local WoW: Forever AddOns folder. It writes outside the repo, so ask before running it.
 - **Mocks can't catch** in-game rendering, real API availability or coordinate errors. Open in-game checks for 3.0.0 (the 2.x window checks are obsolete):
   - 3.2.0: whether combat log `UNIT_DIED` reaches addons on Forever (else only the target/mouseover/nameplate fallback works), item-name matching of objectives in the client's locale, the reminder sound and line in combat, the boss skull icon (`UI-RaidTargetingIcon_8`) after objectives and the "Dropped by a boss" tooltip lines;
   - Mark all: `SetRaidTarget` on quest-giver NPCs solo and in a party on Forever, friendly NPC nameplates (`NAME_PLATE_UNIT_ADDED`) as a source, the icons in the popup;
