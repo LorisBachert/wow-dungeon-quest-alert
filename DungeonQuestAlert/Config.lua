@@ -36,6 +36,8 @@ Config.DEFAULTS = {
   routeTurnIn     = true,     -- start the turn-in route when leaving a dungeon with ready quests
   routeTomTom     = true,     -- route: TomTom waypoint on the current step, if TomTom is loaded
   routeShortcuts  = true,     -- route: optional Hearthstone / mage teleport hints on steps (never required)
+  trackerFont     = "default", -- tracker font (Tracker.FONTS key; "default" = the game's localized font)
+  trackerFontSize = 13,       -- tracker body text size (Tracker.FONT_SIZES); the title is 2 points larger
   -- routeMiniPos (2.x, no default): old mini route tracker position, migrated to trackerPos
   -- trackerPos / mainPos (no default): saved positions { point, relPoint, x, y }
   mainTab         = "now",    -- main window: tab shown when it opens (the last one used)
@@ -126,6 +128,8 @@ function Config:Set(key, value)
   elseif key == "factionFilter" or key == "hidePrereq" or key == "levelFilter" or key == "alertAccepted" then
     DQA.QuestTracker:Changed()
     DQA.NPCScanner:ResetRangeState()
+  elseif key == "trackerFont" or key == "trackerFontSize" then
+    DQA.Tracker:ApplyFont()
   end
   self:Refresh()
 end

@@ -13,6 +13,9 @@
     Repeat interval:   [5 minutes]        [ ] Add other dungeons to new routes
     Alert sound:       [Raid Warning]     Tracker
                                           [x] Show quest checklist in dungeons
+                                          [x] Remind me to loot quest items
+                                          Tracker font:      [Default]
+                                          Tracker text size: [13 pt]
     Minimap button                        [Reset tracker position]
     [x] Show minimap button               Advanced
                                           [ ] Debug mode
@@ -193,6 +196,19 @@ function OP:Build(parent)
       S().lootReminder = v
       if not v then DQA.LootReminder:Clear() end
     end)
+  Cycle(right, "Tracker font", "trackerFont", function() return DQA.Tracker.FontInfo(S().trackerFont).label end,
+    function(st)
+      local keys = {}
+      for i, f in ipairs(DQA.Tracker.FONTS) do keys[i] = f.key end
+      Config:Set("trackerFont", CycleList(keys, DQA.Tracker.FontInfo(S().trackerFont).key, st))
+    end,
+    "Font of the tracker text. Default is the game's font, which also shows non-Latin characters " ..
+    "(the others are Latin only).")
+  Cycle(right, "Tracker text size", "trackerFontSize", function() return (DQA.Tracker:FontSizes()) .. " pt" end,
+    function(st)
+      Config:Set("trackerFontSize", CycleList(DQA.Tracker.FONT_SIZES, (DQA.Tracker:FontSizes()), st))
+    end,
+    "Size of the tracker's lines. The title is 2 points larger.")
   local resetTracker = K.Button(parent, "Reset tracker position", 170, 22, function()
     DQA.Tracker:ResetPosition()
     DQA:Print("Tracker position reset.")

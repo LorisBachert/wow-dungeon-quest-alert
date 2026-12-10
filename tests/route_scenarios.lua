@@ -2186,6 +2186,24 @@ do
   T:ResetPosition()
   check("T6c reset clears the saved position", S.trackerPos == nil)
 
+  -- T9: font settings
+  local saveFont, saveSize = S.trackerFont, S.trackerFontSize
+  check("T9 default font: the template's file, outlined, 13/15 pt", T.frame.body._font == "Fonts\\TEMPLATE.TTF"
+    and T.frame.body._fontSize == 13 and T.frame.title._fontSize == 15 and T.frame.body._fontFlags == "OUTLINE",
+    tostring(T.frame.body._font) .. " " .. tostring(T.frame.body._fontSize))
+  DQA.Config:Set("trackerFont", "morpheus")
+  DQA.Config:Set("trackerFontSize", 16)
+  check("T9b a chosen font and size apply at once", T.frame.body._font == "Fonts\\MORPHEUS.TTF"
+    and T.frame.title._font == "Fonts\\MORPHEUS.TTF" and T.frame.body._fontSize == 16
+    and T.frame.title._fontSize == 18 and T.frame:IsShown())
+  DQA.Config:Set("trackerFont", "default")
+  check("T9c back to Default restores the template's font", T.frame.body._font == "Fonts\\TEMPLATE.TTF")
+  S.trackerFont, S.trackerFontSize = "nope", 99
+  check("T9d invalid settings fall back to the defaults", T.FontInfo(S.trackerFont).key == "default"
+    and T:FontSizes() == 13)
+  S.trackerFont, S.trackerFontSize = saveFont, saveSize
+  T:ApplyFont()
+
   -- T8: every step done
   for _, s in ipairs(r.steps) do s.done = true end
   R:Refresh()

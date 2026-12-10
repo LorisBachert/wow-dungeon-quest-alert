@@ -28,12 +28,53 @@ T.WIDTH, T.MAX_LINES = 300, 8
 T.BOSS_ICON = "|TInterface\\TargetingFrame\\UI-RaidTargetingIcon_8:0|t"
 T.TITLE_SIZE, T.BODY_SIZE, T.LINE_SPACING, T.PAD = 15, 13, 4, 8
 T.DEFAULT_POS = { point = "TOP", relPoint = "TOP", x = 0, y = -180 }
+-- Font choices (Options > Tracker, settings.trackerFont). "default" keeps the template's font file, which the
+-- client localizes (e.g. Cyrillic / CJK clients); the others are the game's built-in Latin fonts.
+T.FONTS = {
+  { key = "default",  label = "Default" },
+  { key = "arial",    label = "Arial Narrow", file = "Fonts\\ARIALN.TTF" },
+  { key = "friz",     label = "Friz Quadrata", file = "Fonts\\FRIZQT__.TTF" },
+  { key = "morpheus", label = "Morpheus", file = "Fonts\\MORPHEUS.TTF" },
+  { key = "skurri",   label = "Skurri", file = "Fonts\\SKURRI.TTF" },
+}
+-- Body text sizes (settings.trackerFontSize); the title is TITLE_SIZE - BODY_SIZE (2) points larger.
+T.FONT_SIZES = { 10, 11, 12, 13, 14, 15, 16, 18, 20 }
 
--- Outlined font at a fixed size (the template's font file, e.g. Friz Quadrata).
+function T.FontInfo(key)
+  for _, f in ipairs(T.FONTS) do
+    if f.key == key then return f end
+  end
+  return T.FONTS[1]
+end
+
+-- body size, title size from the settings (invalid values -> defaults)
+function T:FontSizes()
+  local s = DQA.settings and DQA.settings.trackerFontSize
+  if not tContains(self.FONT_SIZES, s) then s = self.BODY_SIZE end
+  return s, s + (self.TITLE_SIZE - self.BODY_SIZE)
+end
+
+-- Outlined font at a fixed size: the chosen font file, else the template's (remembered on first use).
 local function Outline(fs, size)
   if not (fs.GetFont and fs.SetFont) then return end
-  local font, cur = fs:GetFont()
-  if font then pcall(fs.SetFont, fs, font, size or cur, "OUTLINE") end
+  if not fs.dqaBaseFont then fs.dqaBaseFont = fs:GetFont() end
+  local file = T.FontInfo(DQA.settings and DQA.settings.trackerFont).file or fs.dqaBaseFont
+  if not file then return end
+  -- SetFont fails (returns false) for a missing file: fall back to the template's font
+  local ok, set = pcall(fs.SetFont, fs, file, size, "OUTLINE")
+  if (not ok or set == false) and file ~= fs.dqaBaseFont and fs.dqaBaseFont then
+    pcall(fs.SetFont, fs, fs.dqaBaseFont, size, "OUTLINE")
+  end
+end
+
+-- Applies the font settings to the tracker (Options) and resizes it.
+function T:ApplyFont()
+  local f = self.frame
+  if not f then return end
+  local body, title = self:FontSizes()
+  Outline(f.title, title)
+  Outline(f.body, body)
+  self:Refresh()
 end
 
 -- Inside a dungeon with something to show -> its checklist data, else nil.
@@ -193,13 +234,14 @@ function T:Create()
   title:SetPoint("RIGHT", -22, 0)
   title:SetJustifyH("LEFT")
   title:SetTextColor(K.RGB("header"))
-  Outline(title, self.TITLE_SIZE)
+  local bodySize, titleSize = self:FontSizes()
+  Outline(title, titleSize)
   f.title = title
   local body = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
   body:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -6)
   body:SetWidth(self.WIDTH - 2 * self.PAD)
   body:SetJustifyH("LEFT")
-  Outline(body, self.BODY_SIZE)
+  Outline(body, bodySize)
   if body.SetSpacing then body:SetSpacing(self.LINE_SPACING) end
   f.body = body
 

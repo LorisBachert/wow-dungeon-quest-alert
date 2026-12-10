@@ -75,6 +75,11 @@ function FrameMT.GetStringHeight(self)
   local _, breaks = tostring(self._text or ""):gsub("\n", "")
   return 14 * (breaks + 1)
 end
+function FrameMT.GetFont(self) return self._font or "Fonts\\TEMPLATE.TTF", self._fontSize or 12, self._fontFlags end
+function FrameMT.SetFont(self, file, size, flags)
+  self._font, self._fontSize, self._fontFlags = file, size, flags
+  return true
+end
 function FrameMT.GetWidth(self) return 200 end
 function FrameMT.SetHeight(self, h) self._height = h end
 function FrameMT.GetHeight(self) return self._height or 20 end

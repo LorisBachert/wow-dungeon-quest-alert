@@ -195,7 +195,7 @@ The Options tab is grouped:
   quests already accepted
 - **Route:** Auto-pin next step · Use TomTom arrow (greyed out when TomTom is not loaded) · Plan turn-in
   route after a dungeon · Add other dungeons to new routes
-- **Tracker:** Show quest checklist in dungeons · Remind me to loot quest items · Reset tracker position
+- **Tracker:** Show quest checklist in dungeons · Remind me to loot quest items · Tracker font · Tracker text size · Reset tracker position
 - **Advanced:** Debug mode · Test Alert · Reset popup position
 
 Value buttons (radius, interval, ...): left-click for the next value, right-click for the previous
