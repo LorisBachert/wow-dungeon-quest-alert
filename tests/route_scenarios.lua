@@ -377,6 +377,45 @@ do
     check("C4t Destruction in Deadmines: the Toxic Soil chain from Testing the Wells", okOrder, order(r))
     r = Chains:Expand(1581, realCtx({ level = 20, faction = "H" }))
     check("C4u2 ... Alliance only", not idx(r, 92742) and not idx(r, 92753), order(r))
+
+    -- Lineage (Dungeons tab): the whole chain with each step's state
+    local function lin(l)
+      local t = {}
+      for i, e in ipairs(l) do t[i] = e.qid .. ":" .. e.state end
+      return table.concat(t, ",")
+    end
+    local l = Chains:Lineage(93404, realCtx({ level = 45, done = { [92914] = true, [96010] = true },
+      active = { [96018] = true } }))
+    check("C4l Lineage: Rot and Regret with the full chain and states", lin(l) ==
+      "92914:done,96010:done,96018:active,93016:later,93394:later,93341:later,93594:later,93404:later", lin(l))
+    l = Chains:Lineage(93404, realCtx({ level = 30 }))
+    check("C4m Lineage: first step needs a higher level", l[1].qid == 92914 and l[1].state == "level"
+      and l[2].state == "later", lin(l))
+  end
+
+  -- Lineage on synthetic data: branches, unknown prerequisites, ready
+  do
+    local q = { [3] = { n = "Three", d = AREA, p = { 5, 1 } } }
+    local st = { [1] = { n = "One" }, [4] = { n = "Four" }, [5] = { n = "Five", p = { 4 } },
+      [6] = { n = "Six", f = "H" } }
+    local function lin(l)
+      local t = {}
+      for i, e in ipairs(l) do t[i] = e.qid .. ":" .. e.state end
+      return table.concat(t, ",")
+    end
+    local l = Chains:Lineage(3, cctx(q, st))
+    check("C5l Lineage: shortest branch, next step", lin(l) == "1:next,3:later", lin(l))
+    l = Chains:Lineage(3, cctx(q, st, { done = { [4] = true } }))
+    check("C5m Lineage: a branch with progress wins", lin(l) == "4:done,5:next,3:later", lin(l))
+    l = Chains:Lineage(3, cctx(q, st, { done = { [1] = true } }))
+    check("C5n Lineage: done prerequisite, quest is next", lin(l) == "1:done,3:next", lin(l))
+    l = Chains:Lineage(3, cctx({ [3] = { n = "Three", d = AREA, p = { 6 } } }, st))
+    check("C5o Lineage: other-faction branch left out", lin(l) == "3:next", lin(l))
+    l = Chains:Lineage(3, cctx({ [3] = { n = "Three", d = AREA, p = { 2 } } }, { [2] = { n = "Two", p = { 99 } } },
+      { active = { [2] = true }, ready = { [2] = true } }))
+    check("C5p Lineage: unknown prerequisite, ready step", lin(l) == "99:unknown,2:ready,3:later" and l[1].unknown, lin(l))
+    l = Chains:Lineage(3, cctx({ [3] = { n = "Three", d = AREA } }, {}))
+    check("C5q Lineage: no chain", lin(l) == "3:next", lin(l))
   end
   bq = { [3] = { n = "Three", d = AREA, p = { 5, 6 } } }
   bs = { [4] = { n = "Four" }, [5] = { n = "Five", p = { 4 } }, [7] = { n = "Seven" }, [6] = { n = "Six", p = { 7 } } }

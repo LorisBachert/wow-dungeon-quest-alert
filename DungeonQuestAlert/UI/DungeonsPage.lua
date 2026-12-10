@@ -44,6 +44,19 @@ Overview.ICONS = ICONS
 
 -- Collapsed detail sections, remembered for the session (all dungeons).
 Overview.collapsed = { completed = true }
+-- Quest chains shown under a dungeon quest (questID -> true), per session; closed by default.
+Overview.chainOpen = {}
+
+-- Chain step state (Chains:Lineage) -> colour, text
+local CHAIN_STATE = {
+  done = { "completed", "done" },
+  ready = { "ready", "ready to turn in" },
+  active = { "accepted", "in your quest log" },
+  next = { "available", "pick up next" },
+  level = { "blocked", "requires level %s" },
+  later = { "muted", "after the quest before" },
+  unknown = { "muted", "earlier quests are not in the addon's data" },
+}
 
 local STATE_TEXT = {
   COMPLETED = { "completed", "Completed" },
@@ -455,6 +468,57 @@ function Overview:RenderDetail(area, s)
       (suffix or "")
   end
 
+  -- Quest chains: a dungeon quest with earlier steps gets a +/- and lists them when open.
+  local Data = DQA.Data
+  local chainCtx = { quests = Data.quests, steps = Data.steps,
+    faction = QT.faction == "Horde" and "H" or "A", classID = QT.classID, raceID = QT.raceID,
+    hasSkill = function(sk) return QT:HasSkill(sk) end, level = QT.level or 0,
+    isDone = function(q) return QT:IsCompleted(q) end, isActive = function(q) return QT:IsOnQuest(q) end,
+    isReady = function(q) return QT:IsReadyForTurnIn(q) end }
+  local function addChainSteps(chain)
+    for i = 1, #chain - 1 do
+      local e = chain[i]
+      local st = CHAIN_STATE[e.state] or CHAIN_STATE.later
+      local text = st[2]
+      if e.state == "level" then
+        local r = (Data.steps and Data.steps[e.qid]) or Data.quests[e.qid]
+        text = text:format(tostring(r and r.m or "?"))
+      end
+      local title = K.Paint("muted", i .. ".") .. " " .. K.Paint(st[1], DB:GetQuestName(e.qid))
+      if e.state == "done" or e.state == "unknown" then
+        list:Add(22, title .. " " .. K.Paint(st[1], "- " .. text), { indent = 30 })
+      elseif e.state == "active" or e.state == "ready" then
+        list:Add(34, title, { sub = K.Paint(st[1], text), indent = 30 })
+      else
+        local sub, entry, label = PickupText(e.qid, pos)
+        list:Add(34, title, { sub = K.Paint(st[1], text) .. K.DOT .. sub, pin = entry, pinLabel = label, indent = 30 })
+      end
+    end
+  end
+  -- Adds a dungeon quest line (opts as for list:Add); with a chain: +/- prefix, click toggles, steps below.
+  local function addQuest(height, questID, title, opts)
+    local chain = DQA.Chains:Lineage(questID, chainCtx)
+    if #chain < 2 then
+      list:Add(height, title, opts)
+      return
+    end
+    local open = Overview.chainOpen[questID] and true or false
+    local done = 0
+    for i = 1, #chain - 1 do
+      if chain[i].state == "done" then done = done + 1 end
+    end
+    opts.onClick = function()
+      Overview.chainOpen[questID] = not Overview.chainOpen[questID] or nil
+      Overview:Refresh()
+    end
+    local tip = open and "Click to hide the quest chain." or "Click to show the quest chain."
+    opts.tooltipTitle = opts.tooltipTitle or DB:GetQuestName(questID)
+    opts.tooltipText = opts.tooltipText and (tip .. "\n" .. opts.tooltipText) or tip
+    list:Add(height, K.Tex(open and K.ICON.minus or K.ICON.plus, 14) .. " " .. title .. " " ..
+      K.Paint("muted", K.DOT .. "chain: " .. done .. " / " .. (#chain - 1) .. " done"), opts)
+    if open then addChainSteps(chain) end
+  end
+
   if #s.quests == 0 then
     list:Add(30, K.Paint("muted", "No quests for your character in this dungeon."), { font = "GameFontHighlight" })
     list:Finish()
@@ -492,14 +556,14 @@ function Overview:RenderDetail(area, s)
 
   section("available", "To pick up", groups.available, function(questID)
     local sub, entry, label = PickupText(questID, pos)
-    list:Add(34, questTitle(questID, "available"), { sub = sub, pin = entry, pinLabel = label, indent = 8,
+    addQuest(34, questID, questTitle(questID, "available"), { sub = sub, pin = entry, pinLabel = label, indent = 8,
       onRightClick = ignore(questID), tooltipTitle = DB:GetQuestName(questID), tooltipText = IGNORE_TIP })
   end)
   section("accepted", "In your quest log", groups.accepted, function(questID)
     if QT:IsReadyForTurnIn(questID) then
-      list:Add(22, questTitle(questID, "ready", " " .. K.Paint("ready", "- ready to turn in")), { indent = 8 })
+      addQuest(22, questID, questTitle(questID, "ready", " " .. K.Paint("ready", "- ready to turn in")), { indent = 8 })
     else
-      list:Add(22, questTitle(questID, "accepted"), { indent = 8 })
+      addQuest(22, questID, questTitle(questID, "accepted"), { indent = 8 })
     end
   end)
   section("locked", "Not available yet", groups.locked, function(questID)
@@ -507,7 +571,7 @@ function Overview:RenderDetail(area, s)
     local q = DB:GetQuest(questID)
     if QT:GetStatus(questID) == S.LEVEL and q.m then reason = reason .. " (requires level " .. q.m .. ")" end
     local sub, entry, label = PickupText(questID, pos)
-    list:Add(34, questTitle(questID, "blocked"), { sub = K.Paint("blocked", reason) .. K.DOT .. sub,
+    addQuest(34, questID, questTitle(questID, "blocked"), { sub = K.Paint("blocked", reason) .. K.DOT .. sub,
       pin = entry, pinLabel = label, indent = 8,
       onRightClick = ignore(questID), tooltipTitle = DB:GetQuestName(questID), tooltipText = IGNORE_TIP })
   end)
@@ -518,7 +582,7 @@ function Overview:RenderDetail(area, s)
       tooltipText = "Ignored: no alerts, and routes leave it out. Click to stop ignoring it." })
   end)
   section("completed", "Completed", groups.completed, function(questID)
-    list:Add(22, questTitle(questID, "completed"), { indent = 8 })
+    addQuest(22, questID, questTitle(questID, "completed"), { indent = 8 })
   end)
   list:Finish()
 end

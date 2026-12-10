@@ -171,6 +171,68 @@ local function AddPlan(out, seen, ctx, qid, isTarget, after, breadcrumbFor)
   out.plans[#out.plans + 1] = plan
 end
 
+-- The whole chain in front of a quest, for display (Dungeons tab), first step first and the quest itself last:
+-- { { qid, state, unknown? } ... }. Finished steps are kept. An "any one of" prerequisite takes a done branch,
+-- else an active one, else the one with the most done / active steps, else the shortest; branches the
+-- character can't do (faction, class, race, profession)
+-- are left out. A prerequisite missing from the data ends the walk (unknown = true).
+-- state: "done" | "ready" (in the log, ready to turn in) | "active" | "next" (can be picked up now) |
+--        "level" (next, but the level is too low) | "later" (an earlier step is not done) | "unknown"
+-- ctx as for Expand (quests, steps, faction, classID, raceID, hasSkill, level, isDone, isActive, isReady).
+function Chains:Lineage(qid, ctx)
+  local memo = {}
+  local function Path(q, visiting)
+    if memo[q] then return memo[q] end
+    local rec = Rec(ctx, q)
+    if not rec then return { { qid = q, unknown = true } } end
+    if visiting[q] then return { { qid = q } } end
+    visiting[q] = true
+    local best
+    for _, p in ipairs(rec.p or {}) do
+      local pr = Rec(ctx, p)
+      if not (pr and Filtered(ctx, pr)) then
+        local rank = ctx.isDone(p) and 0 or (ctx.isActive(p) and 1 or 2)
+        local path = Path(p, visiting)
+        local progress = 0
+        for _, e in ipairs(path) do
+          if ctx.isDone(e.qid) or ctx.isActive(e.qid) then progress = progress + 1 end
+        end
+        if not best or rank < best.rank or (rank == best.rank and (progress > best.progress
+            or (progress == best.progress and #path < #best.path))) then
+          best = { rank = rank, path = path, progress = progress }
+        end
+      end
+    end
+    visiting[q] = nil
+    local out = {}
+    for i, e in ipairs(best and best.path or {}) do out[i] = e end
+    out[#out + 1] = { qid = q }
+    memo[q] = out
+    return out
+  end
+
+  local path = Path(qid, {})
+  local result = {}
+  for i, e in ipairs(path) do
+    local q, state = e.qid, nil
+    local prev = result[i - 1]
+    if ctx.isDone(q) then
+      state = "done"
+    elseif e.unknown then
+      state = "unknown"
+    elseif ctx.isActive(q) then
+      state = ctx.isReady(q) and "ready" or "active"
+    elseif prev and prev.state ~= "done" then
+      state = "later"
+    else
+      local rec = Rec(ctx, q)
+      state = (rec and rec.m and (ctx.level or 0) < rec.m) and "level" or "next"
+    end
+    result[i] = { qid = q, state = state, unknown = e.unknown }
+  end
+  return result
+end
+
 function Chains:Expand(area, ctx)
   local out = { plans = {}, blocked = {}, runs = {}, area = area }
   local seen, blockedSeen, runSeen, chosen = {}, {}, {}, {}

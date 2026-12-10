@@ -478,6 +478,29 @@ do
   MOCK.completed[93594] = nil
   check("21 Rot and Regret needs its prerequisite", DQA.QuestTracker:GetStatus(93404) == "PREREQ",
     DQA.QuestTracker:GetStatus(93404))
+
+  -- Dungeons tab: the quest chain opens under the dungeon quest
+  local QT, OV = DQA.QuestTracker, DQA.DungeonsPage
+  local saveLevel = MOCK.player.level
+  MOCK.player.level = 45; QT:RefreshPlayer()
+  MOCK.completed[92914] = true; MOCK.onQuest[96010] = true
+  QT:Changed()
+  OV.chainOpen = {}
+  OV:Show(2100)
+  local line = ovLine("Rot and Regret")
+  check("21 chain quest shows its progress and is closed", line and line.title._text:find("chain: 1 / 7 done", 1, true)
+    and ovLine("Strange Pylons") == nil, line and line.title._text)
+  if line and line.onClick then line.onClick(line, "LeftButton") end
+  local s1, s2, s3 = ovLine("Strange Pylons"), ovLine("Fragments of the Pylons"), ovLine("Powering the Pylons")
+  check("21 click opens the chain with each step's state", s1 and s1.title._text:find("1.", 1, true)
+    and s1.title._text:find("done", 1, true) and s2 and s2.sub._text:find("in your quest log", 1, true)
+    and s3 and s3.sub._text:find("after the quest before", 1, true) and ovLine("Word of the Woods") ~= nil)
+  line = ovLine("Rot and Regret")
+  if line and line.onClick then line.onClick(line, "LeftButton") end
+  check("21 click again closes it", ovLine("Strange Pylons") == nil)
+  check("21 a quest without a chain has no toggle", (ovLine("Twisted Evils") or {}).onClick == nil)
+  MOCK.completed[92914] = nil; MOCK.onQuest[96010] = nil
+  MOCK.player.level = saveLevel; QT:RefreshPlayer(); QT:Changed()
 end
 
 -- 22. Hidden dungeons (per character: no alerts, not in the Overview, not added to routes) ----------

@@ -22,6 +22,9 @@ have not accepted yet, it shows a popup and plays a sound. It works in any clien
     - the detail shows the quests to pick up (giver · zone · distance, map pin button), the quests in
       your quest log (with "ready to turn in"), the quests not available yet with the reason, and the
       completed quests (collapsed; click a section header to show or hide it)
+    - a quest behind a **quest chain** shows a **+** and "chain: N / M done": click it to see every
+      quest of the chain in order, each with its state (done, in your quest log, pick up next with giver
+      and map pin, requires level N, after the quest before); click again to close it
     - **Plan route**, **Turn in** and a **...** menu (Hide / Unhide, Check party); the **?** button
       explains the icons and colours
     - **hide dungeons** you don't care about: right-click a dungeon (or **...** > Hide, or

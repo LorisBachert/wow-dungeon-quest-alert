@@ -330,7 +330,7 @@ end
 
 -- Where to pick up a quest: nearest giver entry and its zone text.
 function DB:GetPickupInfo(questID, pos)
-  local q = Data.quests[questID]
+  local q = Data.quests[questID] or (Data.steps and Data.steps[questID])
   if not q then return nil end
   local best, bestDist, bestKind, bestID
   for _, kindList in ipairs({ { "npc", q.g }, { "object", q.o } }) do

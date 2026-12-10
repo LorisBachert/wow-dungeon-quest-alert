@@ -27,7 +27,7 @@ World of Warcraft addon for the **WoW: Forever** client. It alerts the player (p
 | `UIKit.lua` | Shared UI helpers: colour palette (`COLOR`, `Paint`, `STATUS_COLOR`), `Window`, `Panel`, `Tabs`/`SelectTab`, `CreateScroll`/`ScrollTo`, `SetTooltip` (title/text may be functions), `Button`/`IconButton`/`PinButton`/`CheckButton`, `ProgressBar`, pooled line list `NewList` (`Add`, collapsible `Header`) |
 | `Database.lua` | Indexes, zone→uiMap resolution, `WorldPos`, `DB:ResolvePoint(area, x%, y%) → Pos`, giver positions, names, `LEVEL_RANGES` |
 | `Travel.lua` | Travel graph, flight-path learning, hearthstone context |
-| `Chains.lua` | `Chains:Expand(area, ctx)`: quest-chain expansion (pure, everything via `ctx`) |
+| `Chains.lua` | `Chains:Expand(area, ctx)`: quest-chain expansion (pure, everything via `ctx`); `Chains:Lineage(qid, ctx)`: the whole chain in front of a quest for display, done steps kept, each `{ qid, state = done/ready/active/next/level/later/unknown }` (branch: done, else active, else most progress, else shortest; other-faction branches left out) |
 | `Planner.lua` | `Planner:Plan(area, opts)`: route building, ordering and progress tracking |
 | `QuestTracker.lua` | Quest status (`GetStatus`: AVAILABLE/ACCEPTED/COMPLETED/PREREQ/LEVEL/FACTION/CLASS/RACE/PROFESSION/EXCLUSIVE…; `IsUnavailable(st)` = faction/class/race/profession), `GetDungeonSummary(area).inRange`, `OnChange` listeners |
 | `NPCScanner.lua` | Periodic `Tick` (proximity alerts and route progress), `GetPlayerWorldPosition()` |
@@ -36,7 +36,7 @@ World of Warcraft addon for the **WoW: Forever** client. It alerts the player (p
 | `Route.lua` | Route controller without frames (3.0.0): `Route.route`, `Open(area, turnIn, show)` (show = also open the Route tab; player actions pass it, the automatic turn-in does not), `Replan`, `Recalculate`, `End`, `Refresh`, `Navigate` (auto-pin + TomTom), `PinCurrent`, `ShowCurrentOnMap`, `RestorePin` (after "Show on map", auto-pin only), `Save` / `OnLogin` / `TryRestore` (persistence, see UI rules), `OnChange(fn(route, current, changed))`, `Title` / `DungeonNames` / `ShortName`, `ProgressText`, `RemainingSeconds`, `StepIcon`; 3.1.0: `Skip(qid, skipped)` / `IsSkipped` (`Route.skip`), `AddDungeon` / `RemoveDungeon` / `AddBlocked(area)` / `Includes(area)` (`Route.with`, at most `MAX_WITH` = 4) |
 | `UI/MainWindow.lua` | The window "Dungeon Quests" (1040x720): `AddPage(key, title, page)` (page: `Build(parent)`, `Refresh()`, optional `OnShow(arg)`), `Show(tab?, arg?)`, `Select`, `Toggle`, `Hide`, `Refresh(key?)` (only the visible page), intro overlay (`settings.introSeen`, "?" reopens), `settings.mainTab` / `mainPos` |
 | `UI/NowPage.lua` | Now tab: `NowPage.Cards()` (inside, turnin, route, prepared, best, group; else one `empty` card), `NowPage.BestDungeon()` (in range, not hidden, most AVAILABLE, ties nearer entrance), `NowPage.PreparedDungeon()` ("Ready to run": nothing AVAILABLE, quests in the log not ready yet, not hidden / inside / routed; most open, ties nearer entrance) |
-| `UI/DungeonsPage.lua` | Dungeons tab (the 2.x Overview, module `DungeonsPage`, local name `Overview`): list + detail, "Plan route" / "Turn in" / "..." menu (Hide/Unhide, Check party), `Show(area)`, `selected` |
+| `UI/DungeonsPage.lua` | Dungeons tab (the 2.x Overview, module `DungeonsPage`, local name `Overview`): list + detail, "Plan route" / "Turn in" / "..." menu (Hide/Unhide, Check party), `Show(area)`, `selected`; a dungeon quest with a chain (`Chains:Lineage`, > 1 entry) gets a +/- and "chain: N / M done", click toggles `Overview.chainOpen[qid]` (per session, closed by default) and lists the steps (state, giver and pin for the next ones) |
 | `UI/RoutePage.lua` | Route tab: `RoutePage.Stages(route, current)` (pure: a stage per zone, a travel leg closes its stage, everything after the last quest stop is "To the dungeon"), stages open by default, foldable (`RoutePage.open[k] = false`), Collapse all / Expand all (`ToggleAll`; collapse keeps the current stage open), "Group by region" checkbox (`settings.routeGrouped`, default on, also in Options; off = one flat step list), End / Recalculate, other-dungeons checkbox, Notes, empty state |
 | `UI/PartyPage.lua` | Party tab: dungeon picker (own list, no `UIDropDownMenu`), Check party (disabled with `PartyCheck:CheckBlocked` reason), `PartyPage.Cells(area)` grid view model (You + up to 4 members, `more`), hints; default dungeon = route, else Dungeons selection, else best, until picked |
 | `UI/OptionsPage.lua` | Options tab: groups Alerts, Minimap button, Quests, Route, Tracker, Advanced; fills `Config.checkButtons` / `Config.cycleButtons` |
@@ -189,7 +189,7 @@ Rules:
 
 ## Tests
 
-- `python -I tests/run_tests.py`: syntax and Lua 5.1 check, then `tests/scenarios.lua` (142 checks) and `tests/route_scenarios.lua` (506 checks).
+- `python -I tests/run_tests.py`: syntax and Lua 5.1 check, then `tests/scenarios.lua` (146 checks) and `tests/route_scenarios.lua` (514 checks).
   - The Lua 5.1 check also scans `--[[ ]]` block comments line by line: don't put `~` in them.
   - Uses the `lupa` package and the mocked WoW API in `tests/wow_mock.lua` (global `MOCK`). The mock's `Hide()` fires `OnHide` like the client; tests mock `TomTom` as a global and reset it to `nil`.
   - Mocked maps:
@@ -217,7 +217,7 @@ Rules:
 
 ## Conventions
 
-- **Version:** lives in the TOC (`## Version:`), currently 3.3.0. Bump it for releases.
+- **Version:** lives in the TOC (`## Version:`), currently 3.4.0. Bump it for releases.
 - **Git:**
   - Remote `origin` = GitHub `LorisBachert/wow-dungeon-quest-alert`, branch `main`.
   - Git converts line endings to CRLF; the warnings about it are harmless.
