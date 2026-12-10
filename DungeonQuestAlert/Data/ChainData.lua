@@ -12,7 +12,8 @@ local D = ns.Data
 --   e = { end NPCs }, eo = { end objects }, p = { prerequisites, any one }, x = { exclusive quests },
 --   t = { objective NPCs (item objectives resolved to droppers) }, to = { objective objects },
 --   it = item id that starts the quest, lt = { { objective item, { likeliest dropper NPCs }, number of droppers } },
---   ins = dungeon areaID when all objectives are inside that instance, bc = quest this is a breadcrumb for }
+--   ins = dungeon areaID when all objectives are inside that instance, bc = quest this is a breadcrumb for,
+--   op = { { areaID, x, y } } objective spots without an NPC or object (Forever extras) }
 D.steps = {
   [17] = { n = "Uldaman Reagent Run", l = 42, m = 38, f = "A", g = { 1470 }, e = { 1470 }, p = { 2500 }, to = { 126049, 128293 } },
   [65] = { n = "The Defias Brotherhood", l = 18, m = 14, f = "A", g = { 234 }, e = { 266 } },
@@ -485,8 +486,22 @@ D.steps = {
   [9052] = { n = "Bloodpetal Poison", l = 52, m = 50, f = "N", c = 1024, g = { 9619 }, e = { 9619 }, p = { 9063 }, t = { 6551, 6552, 6553, 6554, 10040, 10041 }, to = { 164958 }, lt = { { 22435, { 10041, 10040, 6551, 6552, 6553, 6554 }, 7 } } },
   [9053] = { n = "A Better Ingredient", l = 52, m = 50, f = "N", c = 1024, g = { 9619 }, e = { 9619 }, p = { 9051 }, lt = { { 22444, { 8580 }, 1 } }, ins = 1477 },
   [9063] = { n = "Torwa Pathfinder", l = 52, m = 50, f = "N", c = 1024, g = { 3033, 4217, 5505, 12042 }, e = { 9619 } },
+  [92742] = { n = "Testing the Wells", l = 12, m = 9, f = "A", g = { 253092 }, e = { 253092 }, op = { { 40, 56.7, 18.6 }, { 40, 46.1, 38.3 } } },
+  [92745] = { n = "The State of the Mines", l = 14, m = 9, f = "A", g = { 253092 }, e = { 253092 }, p = { 92742 }, t = { 1236, 1426 } },
+  [92747] = { n = "Moonbrook Espionage", l = 15, m = 9, f = "A", g = { 253092 }, e = { 253092 }, p = { 92745 }, to = { 581777 } },
+  [92748] = { n = "Explosive Consultation", l = 16, m = 9, f = "A", g = { 253092 }, e = { 11026 }, p = { 92747 } },
+  [92749] = { n = "A Dynamite Plan", l = 16, m = 9, f = "A", g = { 11026 }, e = { 11026 }, p = { 92748 } },
+  [92750] = { n = "Detonation at a Distance", l = 16, m = 9, f = "A", g = { 11026 }, e = { 1325 }, p = { 92749 } },
+  [92751] = { n = "Detonation at a Distance", l = 16, m = 9, f = "A", g = { 1325 }, e = { 11026 }, p = { 92750 } },
+  [92752] = { n = "Explosive Consultation", l = 16, m = 9, f = "A", g = { 11026 }, e = { 253092 }, p = { 92751 } },
   [92753] = { n = "Destruction in Deadmines", l = 18, m = 9, f = "A", g = { 253092 }, e = { 253279 }, p = { 92752 }, ins = 1581 },
+  [92914] = { n = "Strange Pylons", l = 43, m = 35, f = "N", o = { 577959 }, e = { 253471 }, op = { { 16651, 73.0, 23.3 }, { 16651, 47.4, 77.9 } } },
+  [93016] = { n = "A Brief History Lesson", l = 43, m = 35, f = "N", g = { 253471 }, e = { 253471 }, p = { 96018 } },
+  [93341] = { n = "Forlorn Gardens", l = 43, m = 35, f = "N", g = { 254578 }, e = { 254578 }, p = { 93394 }, op = { { 16651, 70.6, 79.8 } } },
+  [93394] = { n = "Meeting the Magister", l = 43, m = 35, f = "N", g = { 253471 }, e = { 254656 }, p = { 93016 } },
   [93404] = { n = "Rot and Regret", l = 49, m = 35, f = "N", g = { 254674 }, e = { 254674 }, p = { 93594 }, ins = 2100 },
   [93594] = { n = "Word of the Woods", l = 43, m = 35, f = "N", g = { 254578 }, e = { 254674 }, p = { 93341 } },
+  [96010] = { n = "Fragments of the Pylons", l = 41, m = 35, f = "N", g = { 253471 }, e = { 253471 }, p = { 92914 }, to = { 607122, 607123 } },
+  [96018] = { n = "Powering the Pylons", l = 43, m = 35, f = "N", g = { 253471 }, e = { 253471 }, p = { 96010 }, t = { 252711, 253526 }, to = { 584729 } },
   [96800] = { n = "Past Due", l = 38, m = 30, f = "A", g = { 264265 }, e = { 264265 }, ins = 796 },
 }

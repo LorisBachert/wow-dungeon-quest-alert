@@ -79,6 +79,7 @@ Modules use `DQA:RegisterModule("Name", {})` with `OnInitialize` (runs after all
   | `t` / `to` | objective target NPCs / objects |
   | `ins` | dungeon area: objectives exist only inside that instance |
   | `bc` | breadcrumb for quest X (always empty in real data: pfQuest has no `next` field) |
+  | `op` | objective spots `{ {area, x%, y%} }` without an NPC or object (Forever extras only); the Planner's "Complete" stop goes to the nearest one when there is no `t`/`to` |
 
 - **RouteStep** = `{ kind, qid?, owner, text, pos?, done, fromId?, toId?, hint? }`.
   - `kind`: `pickup` | `objective` | `handin` | `run` | `enter` | `walk` | `fly` | `boat` | `zeppelin` | `tram` (`hearth` / `teleport` exist as leg kinds of the hint graph only).
@@ -170,7 +171,7 @@ Rules:
   - **Never hand-edit** the two generated files.
   - `classify.py` detects dungeon quests.
   - `curation.py` holds the curated, excluded and ZONE_MAPS tables.
-  - `forever_extras.py` (hand-maintained, sources foreverdb.net / wowf.io / everlookdb.com, checked 2026-12-10): Forever-only quests pfQuest lacks, in pfQuest's record shape, added by `apply(d)` before classifying (the build fails if pfQuest already has an ID). Each dungeon quest also needs a `CURATED` line. `INS` sets `ins` where the objective's source is unknown. Prerequisites not in the data (earlier steps of Forever chains) stay in `p`: `QuestTracker` shows PREREQ until they are completed, `Chains` blocks with "needs <quest> first" (`ctx.questName`). Current entries: Rot and Regret 93404 (Maraudon) with Word of the Woods 93594 (needs 93341) in Shen'dralas (area 16651, uiMap 2652, Forever zone south of Desolace), Destruction in Deadmines 92753 (needs 92752), Past Due 96800 (Scarlet Monastery). QuestieDB's Forever data (GPLv3) has no Forever-only quest IDs, so it is no source.
+  - `forever_extras.py` (hand-maintained, sources foreverdb.net / wowf.io / everlookdb.com, checked 2026-12-10): Forever-only quests pfQuest lacks, in pfQuest's record shape, added by `apply(d)` before classifying (the build fails if pfQuest already has an ID). Each dungeon quest also needs a `CURATED` line. `INS` sets `ins` where the objective's source is unknown. Every quest of a chain is listed from its first step (the route leads through the whole chain), with `OBJECTS` and `op` objective spots; several earlier quests on a source page are modelled as a line. A prerequisite missing from the data stays in `p` anyway: `QuestTracker` shows PREREQ until it is completed, `Chains` blocks with "needs <quest> first" (`ctx.questName`). Current entries: Rot and Regret 93404 (Maraudon) after the Shen'dralas chain Strange Pylons 92914 (starts at the Shen'dralar Pylon object 577959) > 96010 > 96018 > 93016 > 93394 > Forlorn Gardens 93341 > Word of the Woods 93594, both factions, in Shen'dralas (area 16651, uiMap 2652, Forever zone south of Desolace); Destruction in Deadmines 92753 (Alliance) after the Toxic Soil chain Testing the Wells 92742 > 92745 > 92747 > 92748 > 92749 > 92750 > 92751 > 92752 (Westfall, Stormwind; the side quest Murloc Gills 92744 is left out); Past Due 96800 (Scarlet Monastery). Sprite Jumpsprocket / Jasper Fel use pfQuest's Classic Stormwind spots, foreverdb shows them a few % off in Forever. QuestieDB's Forever data (GPLv3) has no Forever-only quest IDs, so it is no source.
   - `spawns.py` merges spawns that pfQuest lists once per zone map covering them (e.g. Thunder Bluff NPCs also on the Mulgore and Desolace maps): copies within 30 yd on different maps become one, in the zone from `curation.SPAWN_ZONE`, else the city, else the map where the spot is most central. World bounds per map: `tools/map_bounds.py` (Classic Era `UiMapAssignment`, wago.tools). Add a `SPAWN_ZONE` entry when a giver at a zone edge shows the wrong zone; `build.py ... report` lists every merge (`MERGE`).
   - `Data.zones` lists every `ZONE_MAPS` zone, not only zones with spawns (TravelData needs them).
   - `chains.py` walks the `pre` chains and infers each quest's **effective faction**: a neutral quest whose prerequisite chain only one faction can complete becomes that faction.
@@ -188,7 +189,7 @@ Rules:
 
 ## Tests
 
-- `python -I tests/run_tests.py`: syntax and Lua 5.1 check, then `tests/scenarios.lua` (142 checks) and `tests/route_scenarios.lua` (500 checks).
+- `python -I tests/run_tests.py`: syntax and Lua 5.1 check, then `tests/scenarios.lua` (142 checks) and `tests/route_scenarios.lua` (506 checks).
   - The Lua 5.1 check also scans `--[[ ]]` block comments line by line: don't put `~` in them.
   - Uses the `lupa` package and the mocked WoW API in `tests/wow_mock.lua` (global `MOCK`). The mock's `Hide()` fires `OnHide` like the client; tests mock `TomTom` as a global and reset it to `nil`.
   - Mocked maps:
@@ -216,7 +217,7 @@ Rules:
 
 ## Conventions
 
-- **Version:** lives in the TOC (`## Version:`), currently 3.2.0. Bump it for releases.
+- **Version:** lives in the TOC (`## Version:`), currently 3.3.0. Bump it for releases.
 - **Git:**
   - Remote `origin` = GitHub `LorisBachert/wow-dungeon-quest-alert`, branch `main`.
   - Git converts line endings to CRLF; the warnings about it are harmless.

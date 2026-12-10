@@ -481,7 +481,22 @@ function Planner:Plan(area, opts)
       local t, to = Field(qid, "t"), Field(qid, "to")
       local p, kind, id, listed = Nearest(t, to, pickupPos or start)
       if listed and not p then g.bad = "noPos" return g end
-      if p then
+      local spot
+      if not p then
+        -- objective spots without an NPC or object (Forever extras: an area to explore)
+        local ref = pickupPos or start
+        for _, s in ipairs(Field(qid, "op") or {}) do
+          local sp = DB:ResolvePoint(s[1], s[2], s[3])
+          if sp and (not spot or Dist(ref, sp) < Dist(ref, spot)) then spot = sp end
+        end
+      end
+      if spot then
+        local pos = { continent = spot.continent, x = spot.x, y = spot.y, mapID = spot.mapID, mapX = spot.mapX,
+          mapY = spot.mapY, area = spot.area, name = "Objective" }
+        objPos = pos
+        g.stops[#g.stops + 1] = { key = qid .. ":o", kind = "objective", qid = qid, owner = plan.owner, pos = pos,
+          text = "Complete " .. name, sub = ZoneName(pos.area) }
+      elseif p then
         local pos, who = At(p, kind, id)
         objPos = pos
         g.stops[#g.stops + 1] = { key = qid .. ":o", kind = "objective", qid = qid, owner = plan.owner, pos = pos,

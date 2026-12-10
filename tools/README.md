@@ -24,5 +24,8 @@ How quests are selected:
 - `forever_extras.py` holds WoW: Forever quests that pfQuest lacks (hand-maintained from foreverdb.net, wowf.io,
   everlookdb.com): units, quests and names in pfQuest's own shape, added to the data before classifying, plus
   `INS` (objectives inside an instance whose source is unknown). Prerequisites missing from the data stay in
-  `p`, so the addon shows "Prerequisites Missing" and the route blocks the quest until they are done. Add a
-  `CURATED` line for each new dungeon quest. The build stops if pfQuest gains one of the IDs: then drop the entry.
+  `p`, so the addon shows "Prerequisites Missing" and the route blocks the quest until they are done. List the
+  whole chain from its first step (foreverdb.net quest pages: "Earlier quests", pick-up / hand-in NPCs and
+  objective pins), with `OBJECTS` and `op` (objective spots without an NPC or object), so the route can lead
+  through it. Add a `CURATED` line for each new dungeon quest. The build stops if pfQuest gains one of the IDs:
+  then drop the entry.

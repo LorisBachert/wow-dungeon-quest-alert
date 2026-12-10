@@ -348,6 +348,36 @@ do
   check("C4w ... done: the chain starts after it", order(r) == "2,3", order(r))
   r = Chains:Expand(AREA, cctx({ [3] = { n = "Three", d = AREA, p = { 99, 1 } } }, { [1] = { n = "One" } }))
   check("C4x ... another branch is taken", order(r) == "1,3", order(r))
+
+  -- real data: the Forever chains in front of Rot and Regret and Destruction in Deadmines (forever_extras.py)
+  do
+    local D = DQA.Data
+    local function realCtx(o)
+      local c = cctx(D.quests, D.steps, o)
+      c.dungeonName = function(a) return D.dungeons[a] end
+      return c
+    end
+    local function idx(r, qid) for i, p in ipairs(r.plans) do if p.qid == qid then return i end end end
+    r = Chains:Expand(2100, realCtx({ level = 45 }))
+    local chain = { 92914, 96010, 96018, 93016, 93394, 93341, 93594, 93404 }
+    local okOrder = true
+    for i = 2, #chain do
+      if not (idx(r, chain[i - 1]) and idx(r, chain[i]) and idx(r, chain[i - 1]) < idx(r, chain[i])) then okOrder = false end
+    end
+    check("C4r Rot and Regret: the whole Shen'dralas chain from Strange Pylons, in order", okOrder
+      and plan(r, 93404).target and plan(r, 92914).after == nil, order(r))
+    r = Chains:Expand(2100, realCtx({ level = 45, done = { [93016] = true, [96018] = true, [96010] = true, [92914] = true } }))
+    check("C4s ... starts at the first unfinished step", idx(r, 93394) and not idx(r, 93016) and not idx(r, 92914), order(r))
+    r = Chains:Expand(1581, realCtx({ level = 20 }))
+    chain = { 92742, 92745, 92747, 92748, 92749, 92750, 92751, 92752, 92753 }
+    okOrder = true
+    for i = 2, #chain do
+      if not (idx(r, chain[i - 1]) and idx(r, chain[i]) and idx(r, chain[i - 1]) < idx(r, chain[i])) then okOrder = false end
+    end
+    check("C4t Destruction in Deadmines: the Toxic Soil chain from Testing the Wells", okOrder, order(r))
+    r = Chains:Expand(1581, realCtx({ level = 20, faction = "H" }))
+    check("C4u2 ... Alliance only", not idx(r, 92742) and not idx(r, 92753), order(r))
+  end
   bq = { [3] = { n = "Three", d = AREA, p = { 5, 6 } } }
   bs = { [4] = { n = "Four" }, [5] = { n = "Five", p = { 4 } }, [7] = { n = "Seven" }, [6] = { n = "Six", p = { 7 } } }
   r = Chains:Expand(AREA, cctx(bq, bs, { dist = { [7] = 10, [4] = 500 } }))
@@ -800,6 +830,19 @@ do
     -- a giver missing from the NPC data is still "no position"
     ok, r = pcall(plan, merge(CHAIN_Q, { [4] = { n = "Unknown Four", d = 1581, g = { 105 } } }), CHAIN_S, npcs())
     check("P8c unknown giver: no position", ok and has(r.noPos, 4) and not has(r.inside, 4), ok and stepKinds(r) or r)
+  end
+
+  -- objective spots without an NPC or object (op): a Complete stop at the nearest spot
+  do
+    local st = { [1] = { n = "Step One", g = { 101 }, e = { 102 }, op = { { 40, 80, 80 }, { 40, 30, 30 } } } }
+    local ok, r = pcall(plan, CHAIN_Q, st, npcs())
+    local o = ok and find(r, "objective", 1)
+    check("P8d objective spot: Complete stop at the nearest spot", o and near(o.pos.mapX, 0.30, 0.001)
+      and o.pos.area == 40 and o.text == "Complete Step One", ok and stepKinds(r) or r)
+    st[1].t = { 102 }
+    ok, r = pcall(plan, CHAIN_Q, st, npcs())
+    o = ok and find(r, "objective", 1)
+    check("P8e objective NPCs win over spots", o and not near(o.pos.mapX, 0.30, 0.001), ok and stepKinds(r) or r)
   end
 
   -- unreachable (Review 4)

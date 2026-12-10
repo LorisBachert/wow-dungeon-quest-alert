@@ -468,8 +468,9 @@ do
   check("21 Rot and Regret: Maraudon, after Word of the Woods, from Woodwyrd in Shen'dralas",
     rr and rr.d == 2100 and rr.p and rr.p[1] == 93594 and D.npcs[254674] and D.npcs[254674].s[1][1] == 16651
     and D.zones[16651] and D.zones[16651][2] == 2652)
-  check("21 Word of the Woods keeps its prerequisite missing from the data", ww and ww.p and ww.p[1] == 93341
-    and not D.steps[93341] and not D.quests[93341])
+  check("21 the chain before Word of the Woods is in the data, from Strange Pylons", ww and ww.p and ww.p[1] == 93341
+    and D.steps[93341] and D.steps[93341].op and D.steps[92914] and D.steps[92914].o[1] == 577959
+    and D.objects[577959].s[1][1] == 16651)
   check("21 Seed of Life: giver inside Maraudon, turned in to Remulos", D.quests[7066] and D.quests[7066].d == 2100
     and #D.npcs[12238].s == 0 and D.steps[7066].e[1] == 11832)
   check("21 Destruction in Deadmines and Past Due", D.quests[92753] and D.quests[92753].d == 1581

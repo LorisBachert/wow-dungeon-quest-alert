@@ -96,6 +96,8 @@ def main():
             continue
         if rec.get('pre'):
             st['p'] = list(rec['pre'])
+        if rec.get('op'):
+            st['op'] = [tuple(p) for p in rec['op']]
         dn = forever_extras.INS.get(qid)
         if dn:
             st['ins'] = DUNGEON_AREA[dn]
@@ -227,7 +229,8 @@ def main():
     C.append('--   e = { end NPCs }, eo = { end objects }, p = { prerequisites, any one }, x = { exclusive quests },')
     C.append('--   t = { objective NPCs (item objectives resolved to droppers) }, to = { objective objects },')
     C.append('--   it = item id that starts the quest, lt = { { objective item, { likeliest dropper NPCs }, number of droppers } },')
-    C.append('--   ins = dungeon areaID when all objectives are inside that instance, bc = quest this is a breadcrumb for }')
+    C.append('--   ins = dungeon areaID when all objectives are inside that instance, bc = quest this is a breadcrumb for,')
+    C.append('--   op = { { areaID, x, y } } objective spots without an NPC or object (Forever extras) }')
     C.append('D.steps = {')
 
     def ids(v):
@@ -247,6 +250,8 @@ def main():
         if 'lt' in st:
             parts.append('lt = { %s }' % ', '.join('{ %d, %s, %d }' % (it, ids(us), n) for it, us, n in st['lt']))
         if 'ins' in st: parts.append('ins = %d' % st['ins'])
+        if 'op' in st:
+            parts.append('op = { %s }' % ', '.join('{ %d, %s, %s }' % p for p in st['op']))
         if 'bc' in st: parts.append('bc = %d' % st['bc'])
         C.append('  [%d] = { %s },' % (qid, ', '.join(parts)))
     C.append('}')
