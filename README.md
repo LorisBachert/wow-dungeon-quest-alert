@@ -142,9 +142,9 @@ step of your open route, the popup says "On your route · step N of M" and **Pla
 route**, which opens the Route tab instead of replacing your route. **Plan route**
 plans the route for that dungeon and opens the Route tab, **Show** opens the Dungeons tab with that dungeon
 selected. **Mark all** puts a raid target icon (star, circle, diamond, ...) over every nearby quest giver with
-a dungeon quest, up to 8. Givers you can't see yet are marked as soon as you target them, mouse over them or
-their nameplate shows; for that, Mark all turns on friendly NPC nameplates for up to 3 minutes and then puts
-your setting back. In a raid this needs the leader or an assistant.
+a dungeon quest, up to 8. It targets each giver by name and marks it (the game only lets addons set raid
+markers through a button you click), so givers too far away to target are skipped: click again when you are
+closer. Your target is cleared afterwards. Not in combat; in a raid this needs the leader or an assistant.
 
 **Open the window:** the minimap button (left-click: the window on the last tab, right-click: Options,
 shift-left-click: Route), or `/dqa`. The addon compartment button next to the minimap (left-click for
@@ -174,7 +174,7 @@ the window, right-click for the options) and Game Menu > Options > AddOns > Dung
 | `/dqa near` | Nearest givers with eligible quests |
 | `/dqa list` | Dungeon quests of the givers on your current map, with quest IDs and status |
 | `/dqa quest <id>` | Status of one quest |
-| `/dqa ignore <id>` / `unignore <id>` | Never, or again, alert for a quest |
+| `/dqa ignore <id>` / `unignore <id>` | Ignore a quest, or stop ignoring it: no alerts, and routes leave it out (also: right-click a quest in the Dungeons tab) |
 | `/dqa test` | Test popup and sound |
 | `/dqa reset` | Reset cooldowns and dialog observations |
 | `/dqa forget` | Forget learned giver positions |
@@ -231,4 +231,7 @@ Dungeon entrances are approximate outdoor portal positions. Re-verify after game
 
 The quest, NPC and coordinate data is generated from [pfQuest](https://github.com/shagu/pfQuest)
 by Shagu, which is MIT licensed. The license is included as
-`DungeonQuestAlert/LICENSE-pfQuest.txt`.
+`DungeonQuestAlert/LICENSE-pfQuest.txt`. pfQuest only knows Classic quests: a few WoW: Forever dungeon
+quests (Rot and Regret, Destruction in Deadmines, Past Due) are added by hand from the Forever quest
+databases (foreverdb.net, wowf.io, everlookdb.com). Other Forever-only quests and the new Forever
+dungeons are not covered yet.

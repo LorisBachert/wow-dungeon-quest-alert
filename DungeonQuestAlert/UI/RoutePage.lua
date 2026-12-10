@@ -385,9 +385,10 @@ function RP:Refresh()
     end
   end
 
-  -- Notes: skipped / blocked / no position / unreachable (collapsed by default)
+  -- Notes: skipped / picked up inside / blocked / no position / unreachable (collapsed by default)
   local skipped = route.skipped or {}
-  local notes = #skipped + #route.blocked + #route.noPos + #route.unreachable
+  local inside = route.inside or {}
+  local notes = #skipped + #inside + #route.blocked + #route.noPos + #route.unreachable
   if notes > 0 then
     list:Space(6)
     list:Header("Notes (" .. notes .. ")", { collapsed = not self.notesOpen, onToggle = function()
@@ -402,6 +403,13 @@ function RP:Refresh()
           list:Add(22, DB:GetQuestName(qid), { indent = 20,
             onClick = function() Route:Skip(qid, false) end,
             tooltipTitle = DB:GetQuestName(qid), tooltipText = "Click to add this quest back to the route." })
+        end
+      end
+      if #inside > 0 then
+        list:Header("Picked up inside the dungeon", { color = "muted", indent = 12, height = 22 })
+        for _, q in ipairs(inside) do
+          list:Add(22, DB:GetQuestName(q), { indent = 20, tooltipTitle = DB:GetQuestName(q),
+            tooltipText = "The quest giver is inside the dungeon: pick it up during the run." })
         end
       end
       if #route.blocked > 0 then

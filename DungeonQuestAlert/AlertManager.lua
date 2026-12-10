@@ -156,17 +156,21 @@ function Alert:CreatePopup()
   overview:SetPoint("LEFT", route, "RIGHT", 6, 0)
   f.overview = overview
 
-  local mark = UIKit.Button(f, "Mark all", 90, 22, function() DQA.Marker:MarkNearby() end, "Mark all",
-    function()
-      return DQA.Marker:Blocked() or ("Put a raid target icon over every nearby quest giver with a dungeon quest " ..
-        "(up to 8). Givers out of sight are marked when you target them, mouse over them or see their nameplate.")
-    end)
+  -- Only a slot: the clickable Mark all is Marker's secure button laid over it (out of combat). The slot
+  -- shows through, disabled, when marking is not possible (combat, raid without lead).
+  local mark = UIKit.Button(f, "Mark all", 90, 22, function()
+    local why = DQA.Marker:Blocked()
+    if why then DQA:Print(why) end
+  end, "Mark all", function()
+    return DQA.Marker:Blocked() or "Put a raid target icon over every nearby quest giver with a dungeon quest."
+  end)
   mark:SetPoint("LEFT", overview, "RIGHT", 6, 0)
   f.mark = mark
 
   f:Hide()
   self.popup = f
   self:RestorePosition()
+  DQA.Marker:Attach(f)
   return f
 end
 
@@ -245,7 +249,8 @@ function Alert:RefreshPopup()
   f.pin:SetEnabled(self.entries[1] ~= nil and self.entries[1].position ~= nil)
   f.map:SetEnabled(self.entries[1] ~= nil and self.entries[1].position ~= nil)
   f.route:SetEnabled(self:FirstDungeon() ~= nil or self:OnRoute())
-  f.mark:SetEnabled(DQA.Marker == nil or DQA.Marker:Blocked() == nil)
+  f.mark:SetEnabled(DQA.Marker:Blocked() == nil)
+  DQA.Marker:Sync()
 end
 
 function Alert:ShowEntry(entry)

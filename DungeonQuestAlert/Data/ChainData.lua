@@ -1,6 +1,7 @@
 -- GENERATED FILE - do not edit by hand. Regenerate with tools/build.py.
 -- Data source: pfQuest vanilla database (https://github.com/shagu/pfQuest),
 -- MIT License, Copyright (c) 2017-2021 Eric Mauser (Shagu). See LICENSE-pfQuest.txt.
+-- Plus WoW: Forever quests that pfQuest lacks, hand-maintained in tools/forever_extras.py.
 -- Quest chains leading to dungeon quests. NPC/object positions live in Data.npcs / Data.objects.
 local _, ns = ...
 local D = ns.Data
@@ -336,6 +337,7 @@ D.steps = {
   [7046] = { n = "The Scepter of Celebras", l = 49, m = 41, f = "N", g = { 13716 }, e = { 13716 }, p = { 7044 } },
   [7064] = { n = "Corruption of Earth and Seed", l = 51, m = 45, f = "H", g = { 13699 }, e = { 13699 }, ins = 2100 },
   [7065] = { n = "Corruption of Earth and Seed", l = 51, m = 45, f = "A", g = { 13698 }, e = { 13698 }, ins = 2100 },
+  [7066] = { n = "Seed of Life", l = 51, m = 39, f = "N", g = { 12238 }, e = { 11832 } },
   [7067] = { n = "The Pariah's Instructions", l = 48, m = 39, f = "N", g = { 13717 }, e = { 13717 }, t = { 13718 }, lt = { { 17757, { 13718 }, 1 } } },
   [7068] = { n = "Shadowshard Fragments", l = 42, m = 39, f = "H", g = { 7311 }, e = { 7311 }, t = { 11777, 11778 }, lt = { { 17756, { 11777, 11778 }, 2 } } },
   [7070] = { n = "Shadowshard Fragments", l = 42, m = 39, f = "A", g = { 4967 }, e = { 4967 }, t = { 11777, 11778 }, lt = { { 17756, { 11777, 11778 }, 2 } } },
@@ -483,4 +485,8 @@ D.steps = {
   [9052] = { n = "Bloodpetal Poison", l = 52, m = 50, f = "N", c = 1024, g = { 9619 }, e = { 9619 }, p = { 9063 }, t = { 6551, 6552, 6553, 6554, 10040, 10041 }, to = { 164958 }, lt = { { 22435, { 10041, 10040, 6551, 6552, 6553, 6554 }, 7 } } },
   [9053] = { n = "A Better Ingredient", l = 52, m = 50, f = "N", c = 1024, g = { 9619 }, e = { 9619 }, p = { 9051 }, lt = { { 22444, { 8580 }, 1 } }, ins = 1477 },
   [9063] = { n = "Torwa Pathfinder", l = 52, m = 50, f = "N", c = 1024, g = { 3033, 4217, 5505, 12042 }, e = { 9619 } },
+  [92753] = { n = "Destruction in Deadmines", l = 18, m = 9, f = "A", g = { 253092 }, e = { 253279 }, p = { 92752 }, ins = 1581 },
+  [93404] = { n = "Rot and Regret", l = 49, m = 35, f = "N", g = { 254674 }, e = { 254674 }, p = { 93594 }, ins = 2100 },
+  [93594] = { n = "Word of the Woods", l = 43, m = 35, f = "N", g = { 254578 }, e = { 254674 }, p = { 93341 } },
+  [96800] = { n = "Past Due", l = 38, m = 30, f = "A", g = { 264265 }, e = { 264265 }, ins = 796 },
 }

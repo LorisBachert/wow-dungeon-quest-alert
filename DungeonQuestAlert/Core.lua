@@ -313,7 +313,7 @@ local function HandleSlash(msg)
     if not id or not DQA.Database:GetQuest(id) then
       DQA:Print("Usage: /dqa " .. cmd .. " <questID> (IDs are shown by /dqa list)")
     else
-      DQA.QuestTracker:SetIgnored(id, cmd == "ignore")
+      DQA.Route:SetIgnored(id, cmd == "ignore")
       DQA:Print((cmd == "ignore" and "Ignoring " or "No longer ignoring ") .. DQA.Database:GetQuestName(id) .. " (" .. id .. ")")
     end
   elseif cmd == "reset" then

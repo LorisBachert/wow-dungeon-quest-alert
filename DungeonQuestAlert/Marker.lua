@@ -1,19 +1,24 @@
 --[[
   DungeonQuestAlert - Marker.lua
-  "Mark all" on the alert popup: puts raid target icons over the nearby quest givers (no frames here).
+  "Mark all" on the alert popup: puts raid target icons over the nearby quest givers.
 
-  Marker:MarkNearby() picks every NPC giver with alertable quests within the detection radius (plus the givers
-  in the popup), nearest first, at most 8 (one raid icon each: star, circle, diamond, ...). WoW can only mark a
-  unit it has a token for, so givers are marked when they are the target, under the mouse or have a visible
-  nameplate; the rest stay pending and are marked when one of those events shows them.
+  SetRaidTarget is protected (Forever 1.60 / Midnight 12.0: ADDON_ACTION_FORBIDDEN from addon code), so the
+  addon never calls it. The button the player clicks is a secure macro button (SecureActionButtonTemplate,
+  type "macro") whose macro is built in PreClick, out of combat, from the nearby givers:
+    /cleartarget
+    /targetexact <giver name>
+    /tm <icon>
+  per giver (nearest first, at most 8 icons), then /cleartarget. /cleartarget before each giver makes a giver
+  that /targetexact can't find (too far away) a no-op instead of re-marking the previous one.
 
-  Friendly NPC nameplates are off by default, so Mark all turns them on (CVars nameplateShowFriends /
-  nameplateShowFriendlyNPCs, never in combat) while marks are pending and restores the player's values when
-  every giver is marked, after NAMEPLATE_SECONDS, on a zone change, on the next Mark all or at the next login
-  (the old values are saved in settings.markerCVars until restored).
+  The secure button can't be a child of the popup (a protected child would make showing or hiding the popup
+  in combat fail), so it lives on UIParent and is laid over the popup's insecure "Mark all" slot button
+  (Marker:Sync) while the popup is shown, out of combat and not being dragged. In combat the overlay is hidden
+  (PLAYER_REGEN_DISABLED, before the lockdown starts) and the slot button shows why it is disabled.
 
-  A unit is matched by the NPC ID from its GUID, else (GUID unreadable: secret value) by its name. After
-  SetRaidTarget the icon is read back; a blocked call (ADDON_ACTION_BLOCKED / _FORBIDDEN) is reported once.
+  The addon can't tell whether a mark stuck. Icons are kept per giver until a zone change (`wanted`); a giver
+  seen with its icon already (target, mouseover, nameplates) is left out of the next macro, as /tm toggles.
+  Givers are targeted by name: the localized name seen in game (DB:GetGiverName), else the English one.
 ]]
 
 local _, ns = ...
@@ -22,29 +27,20 @@ local Marker = DQA:RegisterModule("Marker", {})
 
 Marker.MAX = 8                  -- raid target icons 1..8
 Marker.NAMEPLATES = 40
-Marker.NAMEPLATE_SECONDS = 180  -- friendly nameplates stay on at most this long for pending marks
-Marker.CVARS = { "nameplateShowFriends", "nameplateShowFriendlyNPCs" }
-Marker.wanted = {}              -- [npcID] = icon index (this Mark all)
-Marker.byName = {}              -- [lower-case giver name] = npcID (fallback when the GUID is unreadable)
-Marker.marked = {}              -- [npcID] = true once its icon is set
-Marker.order = {}               -- npcIDs in icon order
-Marker.generation = 0
+Marker.MACRO_MAX = 1023         -- secure macrotext limit
+Marker.ICON_NAMES = { "star", "circle", "diamond", "triangle", "moon", "square", "cross", "skull" }
+Marker.wanted = {}              -- [npcID] = icon index (kept until a zone change)
+Marker.byName = {}              -- [lower-case giver name] = npcID (GUID unreadable: secret value)
 
 local function Icon(index) return "Interface\\TargetingFrame\\UI-RaidTargetingIcon_" .. index end
 Marker.Icon = Icon
 
-local function GetCV(name)
-  if C_CVar and C_CVar.GetCVar then return C_CVar.GetCVar(name) end
-  if GetCVar then return GetCVar(name) end
-end
-local function SetCV(name, value)
-  local fn = (C_CVar and C_CVar.SetCVar) or SetCVar
-  if fn then pcall(fn, name, value) end
-end
+-- inCombat: set by PLAYER_REGEN_DISABLED, whose handlers run before InCombatLockdown() turns true
+local function InCombat() return Marker.inCombat or (InCombatLockdown and InCombatLockdown()) end
 
 -- Why marking is not possible right now, or nil.
 function Marker:Blocked()
-  if not SetRaidTarget then return "Raid target markers are not available." end
+  if InCombat() then return "Not available in combat." end
   local raid = IsInRaid and IsInRaid()
   if raid then
     local lead = UnitIsGroupLeader and UnitIsGroupLeader("player")
@@ -54,7 +50,7 @@ function Marker:Blocked()
   return nil
 end
 
--- Icon index wanted for an NPC (shown next to its name in the popup), or nil.
+-- Icon index given to an NPC (shown next to its name in the popup), or nil.
 function Marker:IconFor(kind, id)
   return kind == "npc" and self.wanted[id] or nil
 end
@@ -96,184 +92,182 @@ function Marker:UnitGiver(unit)
   local kind, id = DQA.Utils.UnitID(unit)
   if kind == "npc" and self.wanted[id] then return id end
   if kind then return nil end
-  -- GUID unreadable: match by name
   local name = DQA.Utils.Readable(UnitName(unit))
   return type(name) == "string" and self.byName[name:lower()] or nil
 end
 
--- Marks a unit if it is a wanted giver. Returns true when its icon is set.
-function Marker:ApplyUnit(unit)
-  if not next(self.wanted) or not unit or self.blockedByGame then return false end
-  local id = self:UnitGiver(unit)
-  local index = id and self.wanted[id]
-  if not index or self.marked[id] then return false end
-  -- SetRaidTarget toggles: setting the icon a unit already has would remove it
-  local cur = GetRaidTargetIndex and DQA.Utils.Readable(GetRaidTargetIndex(unit))
-  if cur ~= index then
-    self.setting = true
-    local ok = pcall(SetRaidTarget, unit, index)
-    self.setting = nil
-    if not ok or self.blockedByGame then return false end
-    -- read it back where possible: a silently ignored call must not count as marked
-    local now = GetRaidTargetIndex and DQA.Utils.Readable(GetRaidTargetIndex(unit))
-    if GetRaidTargetIndex and now ~= nil and now ~= index then
-      DQA:Debug("Mark all: icon " .. index .. " did not stick on " .. tostring(unit))
-      return false
-    end
+-- Givers seen right now with the icon they were given: { [npcID] = true }.
+function Marker:SeenMarked()
+  local out = {}
+  if not GetRaidTargetIndex then return out end
+  local function look(unit)
+    local id = self:UnitGiver(unit)
+    if id and DQA.Utils.Readable(GetRaidTargetIndex(unit)) == self.wanted[id] then out[id] = true end
   end
-  self.marked[id] = true
-  if self:Pending() == 0 then self:RestoreNameplates() end
-  if DQA.AlertManager.popup and DQA.AlertManager.popup:IsShown() then DQA.AlertManager:RefreshPopup() end
-  return true
+  look("target"); look("mouseover")
+  for i = 1, self.NAMEPLATES do look("nameplate" .. i) end
+  return out
 end
 
--- All unit tokens that can show a giver right now.
-function Marker:ApplyAll()
-  local n = 0
-  if self:ApplyUnit("target") then n = n + 1 end
-  if self:ApplyUnit("mouseover") then n = n + 1 end
-  for i = 1, self.NAMEPLATES do
-    if self:ApplyUnit("nameplate" .. i) then n = n + 1 end
-  end
-  return n
-end
-
-function Marker:Pending()
-  local n = 0
+-- The macro for the nearby givers. Returns text ("" when there is nothing to mark) and the marked
+-- { { id, icon, name } } list; also the number of givers left out (already marked, no icon left).
+function Marker:BuildMacro()
+  local DB = DQA.Database
+  local ids = self:Nearby()
+  local near = {}
+  for _, id in ipairs(ids) do near[id] = true end
+  -- icons of givers no longer nearby become free again
   for id in pairs(self.wanted) do
-    if not self.marked[id] then n = n + 1 end
+    if not near[id] then self.wanted[id] = nil end
   end
-  return n
-end
-
-------------------------------------------------------------------------
--- Friendly NPC nameplates while marks are pending
-------------------------------------------------------------------------
-
-function Marker:ShowNameplates()
-  local s = DQA.settings
-  if s.markerCVars or (InCombatLockdown and InCombatLockdown()) then return false end
-  local saved, any = {}, false
-  for _, name in ipairs(self.CVARS) do
-    local v = GetCV(name)
-    if v ~= nil then
-      saved[name] = v
-      if tostring(v) ~= "1" then any = true end
+  local used = {}
+  for _, icon in pairs(self.wanted) do used[icon] = true end
+  local seen = self:SeenMarked()
+  local lines, list, skipped = {}, {}, 0
+  local len = #"/cleartarget"
+  for _, id in ipairs(ids) do
+    local icon = self.wanted[id]
+    if not icon then
+      for i = 1, self.MAX do
+        if not used[i] then icon = i; break end
+      end
+    end
+    if not icon or seen[id] then
+      skipped = skipped + 1
+    else
+      local name = DB:GetGiverName("npc", id)
+      local chunk = "/cleartarget\n/targetexact " .. name .. "\n/tm " .. icon .. "\n"
+      if len + #chunk > self.MACRO_MAX then
+        skipped = skipped + 1
+      else
+        len = len + #chunk
+        used[icon] = true
+        self.wanted[id] = icon
+        self.byName[name:lower()] = id
+        lines[#lines + 1] = chunk
+        list[#list + 1] = { id = id, icon = icon, name = name }
+      end
     end
   end
-  if not any then return false end
-  s.markerCVars = saved
-  for name in pairs(saved) do SetCV(name, "1") end
-  self.generation = self.generation + 1
-  local gen = self.generation
-  if C_Timer and C_Timer.After then
-    C_Timer.After(self.NAMEPLATE_SECONDS, function()
-      if Marker.generation == gen then Marker:RestoreNameplates() end
-    end)
-  end
-  return true
+  if #list == 0 then return "", list, skipped end
+  return table.concat(lines) .. "/cleartarget", list, skipped
 end
 
-function Marker:RestoreNameplates()
-  local s = DQA.settings
-  if not (s and s.markerCVars) then return end
-  if InCombatLockdown and InCombatLockdown() then
-    self.restoreAfterCombat = true
+------------------------------------------------------------------------
+-- The secure button
+------------------------------------------------------------------------
+
+-- A mouse click fires PreClick on press and release (RegisterForClicks AnyDown + AnyUp: the macro runs on
+-- one of them, by the ActionButtonUseKeyDown CVar). Build once per click: the release keeps the press's macro.
+function Marker:PreClick(down)
+  if InCombat() then return end
+  if not down and self.lastList then return end
+  local text, list, skipped = self:BuildMacro()
+  self.lastList, self.lastSkipped = list, skipped
+  self.button:SetAttribute("macrotext", text)
+end
+
+function Marker:PostClick(down)
+  if down or not self.lastList then return end
+  local list, skipped = self.lastList, self.lastSkipped
+  self.lastList = nil
+  if #list == 0 then
+    DQA:Print(skipped > 0 and "The nearby quest givers are already marked." or "No quest givers nearby to mark.")
     return
   end
-  for name, v in pairs(s.markerCVars) do SetCV(name, v) end
-  s.markerCVars = nil
-  self.restoreAfterCombat = nil
-end
-
-------------------------------------------------------------------------
--- The button
-------------------------------------------------------------------------
-
--- The "Mark all" button. Returns the number of givers chosen (0: none nearby or blocked).
-function Marker:MarkNearby()
-  local why = self:Blocked()
-  if why then
-    DQA:Print(why)
-    return 0
-  end
-  self.blockedByGame = nil
-  self:RestoreNameplates()
-  local ids = self:Nearby()
-  self:Clear(true)
-  local DB = DQA.Database
-  for i = 1, math.min(#ids, self.MAX) do
-    local id = ids[i]
-    self.wanted[id] = i
-    self.order[i] = id
-    self.byName[DB:GetGiverName("npc", id):lower()] = id
-  end
-  local total = #self.order
-  if total == 0 then
-    DQA:Print("No quest givers nearby to mark.")
-    return 0
-  end
-  self:ApplyAll()
-  if self.blockedByGame then return total end
-  local shown = false
-  if self:Pending() > 0 then shown = self:ShowNameplates() end
-  local done = total - self:Pending()
-  local msg = "Marked " .. done .. " of " .. total .. " nearby quest giver" .. (total == 1 and "" or "s") .. "."
-  if done < total then
-    local names = {}
-    for _, id in ipairs(self.order) do
-      if not self.marked[id] then names[#names + 1] = DB:GetGiverName("npc", id) end
-    end
-    msg = msg .. " Not in sight yet: " .. table.concat(names, ", ") .. ". They are marked when you get close" ..
-      (shown and " (friendly nameplates are on for a few minutes)" or ", target them or mouse over them") .. "."
-  end
-  if #ids > self.MAX then msg = msg .. " (" .. (#ids - self.MAX) .. " more: only 8 raid icons exist.)" end
-  DQA:Print(msg)
+  local parts = {}
+  for _, e in ipairs(list) do parts[#parts + 1] = e.name .. " (" .. self.ICON_NAMES[e.icon] .. ")" end
+  DQA:Print("Mark all: " .. table.concat(parts, ", ") .. ". A giver too far away to target is not marked: " ..
+    "click again when you are closer.")
   if DQA.AlertManager.popup and DQA.AlertManager.popup:IsShown() then DQA.AlertManager:RefreshPopup() end
-  return total
 end
 
-function Marker:Clear(keepNameplates)
-  wipe(self.wanted); wipe(self.marked); wipe(self.order); wipe(self.byName)
-  if keepNameplates ~= true then self:RestoreNameplates() end
+function Marker:CreateButton()
+  if self.button then return self.button end
+  local b = CreateFrame("Button", "DungeonQuestAlertMarkButton", UIParent,
+    "SecureActionButtonTemplate,UIPanelButtonTemplate")
+  b:Hide()
+  b:SetFrameStrata("DIALOG")
+  b:SetFrameLevel(50)
+  b:SetText("Mark all")
+  b:RegisterForClicks("AnyUp", "AnyDown")
+  b:SetAttribute("type", "macro")
+  b:SetAttribute("macrotext", "")
+  b:SetScript("PreClick", function(_, _, down) Marker:PreClick(down) end)
+  b:SetScript("PostClick", function(_, _, down) Marker:PostClick(down) end)
+  DQA.UIKit.SetTooltip(b, "Mark all",
+    "Put a raid target icon over every nearby quest giver with a dungeon quest (up to 8). Givers too far " ..
+    "away to target are skipped: click again when closer. Your target is cleared. Not in combat.")
+  self.button = b
+  return b
+end
+
+-- Lays the secure button over the popup's "Mark all" slot, or hides it. Never in combat.
+function Marker:Sync()
+  local b = self.button
+  if not b or InCombat() then return end
+  local f = DQA.AlertManager.popup
+  local slot = f and f.mark
+  local show = slot ~= nil and f:IsShown() and not self.dragging and self:Blocked() == nil
+  local l, bottom = show and slot:GetLeft(), show and slot:GetBottom()
+  if show and l and bottom then
+    local s = (slot:GetEffectiveScale() or 1) / (UIParent:GetEffectiveScale() or 1)
+    b:ClearAllPoints()
+    b:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", l * s, bottom * s)
+    b:SetSize(slot:GetWidth() * s, slot:GetHeight() * s)
+    b:Show()
+  else
+    b:Hide()
+  end
+end
+
+-- Called once the popup exists.
+function Marker:Attach(popup)
+  self:CreateButton()
+  popup:HookScript("OnShow", function() Marker:Sync() end)
+  popup:HookScript("OnHide", function() Marker:Sync() end)
+  popup:HookScript("OnDragStart", function() Marker.dragging = true; Marker:Sync() end)
+  popup:HookScript("OnDragStop", function() Marker.dragging = nil; Marker:Sync() end)
+end
+
+function Marker:Clear()
+  wipe(self.wanted); wipe(self.byName)
 end
 
 ------------------------------------------------------------------------
 -- Events
 ------------------------------------------------------------------------
 
-function Marker:OnUnit(_, unit)
-  if next(self.wanted) and self:Pending() > 0 then self:ApplyUnit(unit) end
-end
-function Marker:OnTarget() self:OnUnit(nil, "target") end
-function Marker:OnMouseover() self:OnUnit(nil, "mouseover") end
 function Marker:OnZoneChanged() self:Clear() end
 
-function Marker:OnBlocked(_, addon, func)
-  if not self.setting then return end
-  addon = DQA.Utils.Readable(addon)
-  if addon ~= nil and addon ~= "DungeonQuestAlert" then return end
-  self.blockedByGame = true
-  self:Clear()
-  DQA:Print("WoW blocked raid markers for addons here" .. (func and (" (" .. tostring(func) .. ")") or "") ..
-    ". Mark all can't work on this client.")
+-- Lockdown starts after this event's handlers: the last moment to hide the overlay.
+function Marker:OnCombatStart()
+  self.inCombat = true
+  self.lastList = nil
+  if self.button then self.button:Hide() end
+  local A = DQA.AlertManager
+  if A.popup and A.popup:IsShown() then A:RefreshPopup() end
 end
 
 function Marker:OnCombatEnd()
-  if self.restoreAfterCombat then self:RestoreNameplates() end
+  self.inCombat = nil
+  local A = DQA.AlertManager
+  if A.popup and A.popup:IsShown() then A:RefreshPopup() else self:Sync() end
 end
 
 function Marker:OnInitialize()
-  DQA:RegisterEvent("PLAYER_TARGET_CHANGED", self, "OnTarget")
-  DQA:RegisterEvent("UPDATE_MOUSEOVER_UNIT", self, "OnMouseover")
-  DQA:RegisterEvent("NAME_PLATE_UNIT_ADDED", self, "OnUnit")
   DQA:RegisterEvent("ZONE_CHANGED_NEW_AREA", self, "OnZoneChanged")
-  DQA:RegisterEvent("ADDON_ACTION_BLOCKED", self, "OnBlocked")
-  DQA:RegisterEvent("ADDON_ACTION_FORBIDDEN", self, "OnBlocked")
+  DQA:RegisterEvent("PLAYER_REGEN_DISABLED", self, "OnCombatStart")
   DQA:RegisterEvent("PLAYER_REGEN_ENABLED", self, "OnCombatEnd")
 end
 
--- Nameplate CVars changed by a Mark all before a logout or /reload are put back.
+-- Before the secure button, Mark all turned friendly NPC nameplates on and saved the old values here: put them back.
 function Marker:OnLogin()
-  self:RestoreNameplates()
+  local s = DQA.settings
+  if not (s and s.markerCVars) or InCombat() then return end
+  local set = (C_CVar and C_CVar.SetCVar) or SetCVar
+  if set then
+    for name, v in pairs(s.markerCVars) do pcall(set, name, v) end
+  end
+  s.markerCVars = nil
 end

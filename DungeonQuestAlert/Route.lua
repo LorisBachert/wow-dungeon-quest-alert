@@ -421,6 +421,16 @@ function Route:IsSkipped(qid)
   return self.skip[qid] and true or false
 end
 
+-- Ignores (ignored = true) or un-ignores a dungeon quest (per character, QuestTracker) and re-plans the open
+-- route when it includes the quest's dungeon. Returns true when the route was re-planned.
+function Route:SetIgnored(qid, ignored)
+  if not qid then return false end
+  DQA.QuestTracker:SetIgnored(qid, ignored)
+  local q = DQA.Database:GetQuest(qid)
+  if not (self.route and q and q.d and self:Includes(q.d)) then return false end
+  return Replanned(self)
+end
+
 -- Why area cannot be added to the open route (nil = it can).
 function Route:AddBlocked(area)
   if not self.route then return "Plan a route first, then add more dungeons to it." end

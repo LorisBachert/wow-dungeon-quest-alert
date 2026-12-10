@@ -94,6 +94,11 @@ function FrameMT.SetDesaturated(self, v) self._desaturated = v and true or false
 function FrameMT.IsEnabled(self) return self._enabled ~= false end
 function FrameMT.GetCenter(self) return self._cx or 0, self._cy or 0 end
 function FrameMT.SetVerticalScroll(self, v) self._scroll = v end
+function FrameMT.SetAttribute(self, k, v) self._attrs = self._attrs or {}; self._attrs[k] = v end
+function FrameMT.GetAttribute(self, k) return self._attrs and self._attrs[k] end
+function FrameMT.GetLeft(self) return self._left or 100 end
+function FrameMT.GetBottom(self) return self._bottom or 100 end
+function FrameMT.GetEffectiveScale() return 1 end
 local function NewFrame()
   local f = setmetatable({ _scripts = {}, _events = {}, _shown = true }, FrameMT)
   return f

@@ -1,4 +1,5 @@
-"""Build DungeonQuestAlert's QuestData.lua from pfQuest's vanilla database (MIT, (c) Shagu).
+"""Build DungeonQuestAlert's QuestData.lua from pfQuest's vanilla database (MIT, (c) Shagu)
+plus the hand-maintained WoW: Forever quests of forever_extras.py.
 
 usage: python -I build.py <pf.pickle> <output QuestData.lua> <output ChainData.lua> [report]
 """
@@ -9,6 +10,7 @@ from classify import classify, lst
 from curation import CURATED, EXCLUDE, ZONE_MAPS, UNIT_DUNGEON, SPAWN_ZONE
 from spawns import merge_projections
 from chains import collect_steps, quest_faction, effective_faction_fn, race_mask
+import forever_extras
 
 DUNGEON_AREA = {
     "Ragefire Chasm": 2437, "Wailing Caverns": 718, "The Deadmines": 1581, "Shadowfang Keep": 209,
@@ -23,7 +25,7 @@ def lua_str(s):
 
 
 def main():
-    d = pickle.load(open(sys.argv[1], 'rb'))
+    d = forever_extras.apply(pickle.load(open(sys.argv[1], 'rb')))
     report = len(sys.argv) > 4
     Q = d[('quests', 'data')]; QN = d[('quests', 'enUS')]
     U = d[('units', 'data')]; UN = d[('units', 'enUS')]
@@ -86,6 +88,18 @@ def main():
     steps = collect_steps(d, {qid: DUNGEON_AREA[dn] for qid, dn in chosen.items()},
                           {u: DUNGEON_AREA[n] for u, n in UNIT_DUNGEON.items() if n in DUNGEON_AREA},
                           warnings)
+    # Forever extras: keep prerequisites that are not in the data (earlier Forever chain steps), and set
+    # `ins` for objectives inside an instance whose source is unknown.
+    for qid, rec in forever_extras.QUESTS.items():
+        st = steps.get(qid)
+        if st is None:
+            continue
+        if rec.get('pre'):
+            st['p'] = list(rec['pre'])
+        dn = forever_extras.INS.get(qid)
+        if dn:
+            st['ins'] = DUNGEON_AREA[dn]
+            st.pop('t', None); st.pop('to', None)
     for st in steps.values():
         for key in ('g', 'gi', 'e', 't'):
             for u in st.get(key, []):
@@ -128,6 +142,7 @@ def main():
     L.append('-- GENERATED FILE - do not edit by hand. Regenerate with tools/build.py.')
     L.append('-- Data source: pfQuest vanilla database (https://github.com/shagu/pfQuest),')
     L.append('-- MIT License, Copyright (c) 2017-2021 Eric Mauser (Shagu). See LICENSE-pfQuest.txt.')
+    L.append('-- Plus WoW: Forever quests that pfQuest lacks, hand-maintained in tools/forever_extras.py.')
     L.append('-- Names are enUS fallbacks only; the addon matches by ID and shows client-localized names.')
     L.append('local _, ns = ...')
     L.append('local D = {}')
@@ -201,6 +216,7 @@ def main():
     C.append('-- GENERATED FILE - do not edit by hand. Regenerate with tools/build.py.')
     C.append('-- Data source: pfQuest vanilla database (https://github.com/shagu/pfQuest),')
     C.append('-- MIT License, Copyright (c) 2017-2021 Eric Mauser (Shagu). See LICENSE-pfQuest.txt.')
+    C.append('-- Plus WoW: Forever quests that pfQuest lacks, hand-maintained in tools/forever_extras.py.')
     C.append('-- Quest chains leading to dungeon quests. NPC/object positions live in Data.npcs / Data.objects.')
     C.append('local _, ns = ...')
     C.append('local D = ns.Data')

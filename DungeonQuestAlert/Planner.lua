@@ -257,7 +257,7 @@ function Planner:Plan(area, opts)
   local ctx = opts.ctx or Travel:GetContext()
 
   local AddBlocked   -- forward declaration (defined with the blocked list below)
-  local route = { area = area, steps = {}, blocked = {}, noPos = {}, unreachable = {}, warnings = {},
+  local route = { area = area, steps = {}, blocked = {}, noPos = {}, inside = {}, unreachable = {}, warnings = {},
     seconds = 0, extra = {}, with = {}, skipped = {} }
   -- the dungeons of this route: area first, then opts.with (known, no duplicates)
   local areaSet = { [area] = true }
@@ -345,6 +345,19 @@ function Planner:Plan(area, opts)
     if (g and #g > 0) or (o and #o > 0) then return g, o, false end
     return Field(qid, "gi"), Field(qid, "gio"), true
   end
+  -- True when every listed giver is known but has no spawn (pfQuest leaves instance spawns out) and none
+  -- was learned in game.
+  local function Inside(npcList, objList)
+    local any = false
+    for _, pair in ipairs({ { "npc", npcList, npcs }, { "object", objList, objects } }) do
+      for _, id in ipairs(pair[2] or {}) do
+        local rec = pair[3][id]
+        if not rec or (rec.s and #rec.s > 0) or #Spawns(pair[1], id) > 0 then return false end
+        any = true
+      end
+    end
+    return any
+  end
   local function At(p, kind, id)
     local name = GiverName(kind, id)
     return { continent = p.continent, x = p.x, y = p.y, mapID = p.mapID, mapX = p.mapX, mapY = p.mapY,
@@ -361,7 +374,9 @@ function Planner:Plan(area, opts)
     isActive = ctx.isActive or function(q) return QT:IsOnQuest(q) end,
     isReady = ctx.isReady or function(q) return QT:IsReadyForTurnIn(q) end,
     isSkipped = function(q) return skip[q] and true or false end,
+    isIgnored = ctx.isIgnored or function(q) return QT:IsIgnored(q) end,
     dungeonName = DungeonName,
+    questName = QName,
   }
   do
     local list = {}
@@ -451,7 +466,11 @@ function Planner:Plan(area, opts)
     if plan.pickup then
       local gn, go, item = Givers(qid)
       local p, kind, id = Nearest(gn, go, start)
-      if not p then g.bad = "noPos" return g end
+      if not p then
+        -- a dungeon quest whose givers have no spawn at all is offered inside the instance (Seed of Life)
+        g.bad = (plan.target and not item and Inside(gn, go)) and "inside" or "noPos"
+        return g
+      end
       local pos, who = At(p, kind, id)
       pickupPos = pos
       g.stops[#g.stops + 1] = { key = qid .. ":p", kind = "pickup", qid = qid, owner = plan.owner, pos = pos,
@@ -543,6 +562,8 @@ function Planner:Plan(area, opts)
           badQ[plan.qid] = true
           if x then
             Block(plan.qid, "excludes " .. QName(x))
+          elseif g.bad == "inside" then
+            route.inside[#route.inside + 1] = plan.qid
           elseif g.bad == "noPos" then
             route.noPos[#route.noPos + 1] = plan.qid
           elseif g.bad == "unreachable" then

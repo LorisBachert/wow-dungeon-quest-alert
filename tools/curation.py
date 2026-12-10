@@ -74,6 +74,7 @@ ZONE_MAPS = {
     1377: ("Silithus", 1451, 81), 1497: ("Undercity", 1458, 90), 1519: ("Stormwind City", 1453, 84),
     1537: ("Ironforge", 1455, 87), 1637: ("Orgrimmar", 1454, 85), 1638: ("Thunder Bluff", 1456, 88),
     1657: ("Darnassus", 1457, 89),
+    16651: ("Shen'dralas", 2652, 0),   # Forever zone south of Desolace (see forever_extras.py)
 }
 
 # pfQuest lists a spawn once per zone map that covers it (Thunder Bluff also on the Mulgore and Desolace
@@ -183,6 +184,10 @@ CURATED = [
     ("Twisted Evils", "Willow", "Maraudon"),
     ("Vyletongue Corruption", "Talendria", "Maraudon"),
     ("Vyletongue Corruption", "Vark Battlescar", "Maraudon"),
+    ("Seed of Life", "Zaetar's Spirit", "Maraudon"),     # giver inside Maraudon, turned in to Remulos
+    ("Rot and Regret", "Woodwyrd", "Maraudon"),          # Forever-only, forever_extras.py
+    ("Destruction in Deadmines", "Alba Fairmoon", "The Deadmines"),   # Forever-only
+    ("Past Due", "Magus Olvek", "Scarlet Monastery"),    # Forever-only
     ("Dark Iron Legacy", "Franclorn Forgewright", "Blackrock Depths"),
     ("Ribbly Screwspigot", "Yuka Screwspigot", "Blackrock Depths"),
     ("Hurley Blackbreath", "Ragnar Thunderbrew", "Blackrock Depths"),

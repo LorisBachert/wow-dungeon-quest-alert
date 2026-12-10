@@ -266,6 +266,7 @@ T.crossings = {
   { a = 490,  b = 1377, x = 29.0, y = 20.0, n = "Road to Silithus" },                  -- verify
   { a = 405,  b = 357,  x = 48.0, y = 92.5, n = "Road to Feralas" },                   -- verify
   { a = 405,  b = 406,  x = 54.5, y = 5.0,  n = "Road to Stonetalon" },                -- verify
+  { a = 405,  b = 16651, x = 53.0, y = 84.0, n = "Valley of Bones to Shen'dralas" },   -- Forever; approximate, verify
   { a = 406,  b = 331,  x = 78.0, y = 42.5, n = "Talondeep Path" },                    -- verify
   { a = 331,  b = 148,  x = 27.5, y = 14.0, n = "Road to Darkshore" },                 -- verify
   { a = 331,  b = 361,  x = 56.0, y = 6.0,  n = "Road to Felwood" },                   -- verify

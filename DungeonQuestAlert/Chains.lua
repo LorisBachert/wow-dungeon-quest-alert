@@ -5,9 +5,12 @@
 
   Chains:Expand(area, ctx) -> { plans = {StepPlan}, blocked = { {qid, reason} }, runs = { {qid, dungeon} } }
   ctx = { quests, steps, level, faction = "A"|"H", classID, isDone(qid), isActive(qid), isReady(qid),
-          distanceTo(qid) -> yards [, dungeonName(area), isSkipped(qid), raceID, hasSkill(skillLine)] }
+          distanceTo(qid) -> yards [, dungeonName(area), questName(qid), isSkipped(qid), raceID, hasSkill(skillLine)] }
+  A prerequisite missing from quests/steps blocks the quest with "needs <questName> first".
   isSkipped: quests the player skipped on this route (Route:Skip). A skipped quest is blocked with "skipped",
   everything that needs it with "needs <quest> (skipped)"; an "any one of" prerequisite takes another branch.
+  isIgnored(qid): dungeon quests the player ignores (per character, Dungeons tab); left out of the route
+  silently (not blocked, no chain) unless already in the quest log.
 ]]
 
 local _, ns = ...
@@ -97,7 +100,14 @@ local function Resolve(ctx, qid, chosen, visiting)
       visiting[qid] = true
       local best, bestKey, firstFail
       for _, p in ipairs(pres) do
-        local r = Resolve(ctx, p, chosen, visiting)
+        local r
+        if Rec(ctx, p) then
+          r = Resolve(ctx, p, chosen, visiting)
+        else
+          -- a prerequisite the data does not know (e.g. an earlier step of a Forever-only chain): it can't be
+          -- routed, so the quest waits until it is done
+          r = { fail = "needs " .. (ctx.questName and ctx.questName(p) or Name(ctx, p)) .. " first", failed = {} }
+        end
         if r and r.fail then
           firstFail = firstFail or r
         elseif r then
@@ -173,7 +183,10 @@ function Chains:Expand(area, ctx)
 
   local targets = {}
   for qid, q in pairs(ctx.quests or {}) do
-    if q.d == area then targets[#targets + 1] = qid end
+    -- ignored dungeon quests (Dungeons tab) are left out silently, unless already in the quest log
+    if q.d == area and not (ctx.isIgnored and ctx.isIgnored(qid) and not ctx.isActive(qid)) then
+      targets[#targets + 1] = qid
+    end
   end
   table.sort(targets)
 

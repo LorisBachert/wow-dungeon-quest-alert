@@ -1,6 +1,7 @@
 -- GENERATED FILE - do not edit by hand. Regenerate with tools/build.py.
 -- Data source: pfQuest vanilla database (https://github.com/shagu/pfQuest),
 -- MIT License, Copyright (c) 2017-2021 Eric Mauser (Shagu). See LICENSE-pfQuest.txt.
+-- Plus WoW: Forever quests that pfQuest lacks, hand-maintained in tools/forever_extras.py.
 -- Names are enUS fallbacks only; the addon matches by ID and shows client-localized names.
 local _, ns = ...
 local D = {}
@@ -77,6 +78,7 @@ D.zones = {
   [1637] = { "Orgrimmar", 1454, 85 },
   [1638] = { "Thunder Bluff", 1456, 88 },
   [1657] = { "Darnassus", 1457, 89 },
+  [16651] = { "Shen'dralas", 2652, 0 },
 }
 
 -- quest id -> { n = enUS name, d = dungeon areaID, l = level, m = min level,
@@ -248,6 +250,7 @@ D.quests = {
   [7046] = { n = "The Scepter of Celebras", d = 2100, l = 49, m = 41, f = "N", g = { 13716 }, p = { 7044 } },
   [7064] = { n = "Corruption of Earth and Seed", d = 2100, l = 51, m = 45, f = "H", g = { 13699 } },
   [7065] = { n = "Corruption of Earth and Seed", d = 2100, l = 51, m = 45, f = "A", g = { 13698 } },
+  [7066] = { n = "Seed of Life", d = 2100, l = 51, m = 39, f = "N", g = { 12238 } },
   [7067] = { n = "The Pariah's Instructions", d = 2100, l = 48, m = 39, f = "N", g = { 13717 } },
   [7068] = { n = "Shadowshard Fragments", d = 2100, l = 42, m = 39, f = "H", g = { 7311 } },
   [7070] = { n = "Shadowshard Fragments", d = 2100, l = 42, m = 39, f = "A", g = { 4967 } },
@@ -293,6 +296,9 @@ D.quests = {
   [8995] = { n = "Mea Culpa, Lord Valthalak", d = 1583, l = 60, m = 58, f = "N", g = { 16033 }, p = { 8994 } },
   [9015] = { n = "The Challenge", d = 1584, l = 60, m = 58, f = "N", g = { 16032 }, p = { 8950 } },
   [9053] = { n = "A Better Ingredient", d = 1477, l = 52, m = 50, f = "N", c = 1024, g = { 9619 }, p = { 9051 } },
+  [92753] = { n = "Destruction in Deadmines", d = 1581, l = 18, m = 9, f = "A", g = { 253092 }, p = { 92752 } },
+  [93404] = { n = "Rot and Regret", d = 2100, l = 49, m = 35, f = "N", g = { 254674 }, p = { 93594 } },
+  [96800] = { n = "Past Due", d = 796, l = 38, m = 30, f = "A", g = { 264265 } },
 }
 
 -- NPC id -> { n = enUS name, s = { { areaID, x, y }, ... } } (x/y in percent of the zone map;
@@ -760,6 +766,7 @@ D.npcs = {
   [11778] = { n = "Shadowshard Smasher", s = { { 405, 27.7, 58.4 }, { 405, 27.9, 57.2 }, { 405, 29.6, 56.1 }, { 405, 27.1, 55.2 }, { 405, 28.4, 54.4 }, { 405, 26.7, 54.2 } } },
   [11801] = { n = "Rabine Saturna", s = { { 493, 51.7, 45.1 } } },
   [11823] = { n = "Vark Battlescar", s = { { 405, 23.2, 70.3 } } },
+  [11832] = { n = "Keeper Remulos", s = { { 493, 36.2, 41.8 } } },
   [11833] = { n = "Rahauro", s = { { 1638, 70.1, 29.5 } } },
   [11834] = { n = "Maur Grimtotem", s = {  } },
   [11862] = { n = "Tsunaman", s = { { 406, 47.4, 64.3 } } },
@@ -773,6 +780,7 @@ D.npcs = {
   [12156] = { n = "Winterax Axe Thrower", s = { { 2597, 44.4, 46.2 } } },
   [12178] = { n = "Tortured Druid", s = { { 1377, 65.7, 48.3 }, { 1377, 64, 58.4 }, { 1377, 60.9, 58.4 }, { 1377, 62.7, 58.4 }, { 1377, 59.8, 56.9 }, { 1377, 61.9, 55.6 }, { 1377, 63.5, 54.5 }, { 1377, 60.9, 54.2 } } },
   [12179] = { n = "Tortured Sentinel", s = { { 1377, 64.6, 54.2 }, { 1377, 64.5, 52.5 }, { 1377, 65.9, 49.9 }, { 1377, 61.8, 58.5 }, { 1377, 64.7, 58.2 }, { 1377, 61.1, 56.1 }, { 1377, 63.4, 56 }, { 1377, 60.1, 55.7 } } },
+  [12238] = { n = "Zaetar's Spirit", s = {  } },
   [12262] = { n = "Ziggurat Protector", s = { { 139, 40.7, 38.9 }, { 139, 27.1, 36.3 }, { 139, 43.5, 26.4 }, { 139, 29.2, 24.2 }, { 139, 33.1, 24.1 }, { 139, 23.5, 22.2 } } },
   [12263] = { n = "Slaughterhouse Protector", s = { { 139, 32.3, 30.5 }, { 139, 37.5, 19.9 } } },
   [12336] = { n = "Brother Crowley", s = { { 1519, 42.6, 24.2 } } },
@@ -827,6 +835,11 @@ D.npcs = {
   [16033] = { n = "Bodley", s = { { 46, 32.2, 25.8 } } },
   [16043] = { n = "Magma Lord Bokk", s = { { 46, 35.4, 57.8 } } },
   [16073] = { n = "Spirit of Lord Valthalak", s = {  } },
+  [253092] = { n = "Alba Fairmoon", s = { { 40, 52.5, 53.1 } } },
+  [253279] = { n = "Alba Fairmoon", s = { { 40, 38.7, 83.8 } } },
+  [254578] = { n = "Mithera", s = { { 16651, 53.2, 75.9 } } },
+  [254674] = { n = "Woodwyrd", s = { { 16651, 69.5, 71.7 } } },
+  [264265] = { n = "Magus Olvek", s = { { 36, 9.7, 62.6 } } },
   [598] = { n = "Defias Miner" },
   [634] = { n = "Defias Overseer" },
   [636] = { n = "Defias Blackguard" },

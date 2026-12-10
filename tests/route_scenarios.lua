@@ -333,6 +333,21 @@ do
   local bs = { [1] = { n = "One" }, [4] = { n = "Four" }, [5] = { n = "Five", p = { 4 } } }
   r = Chains:Expand(AREA, cctx(bq, bs))
   check("C4 cheapest branch", order(r) == "1,3", order(r))
+
+  -- a prerequisite missing from the data (earlier step of a Forever-only chain)
+  local uq = { [3] = { n = "Three", d = AREA, p = { 2 } } }
+  local us = { [2] = { n = "Two", p = { 99 } } }
+  r = Chains:Expand(AREA, cctx(uq, us))
+  check("C4u unknown prerequisite blocks the chain", order(r) == "" and blockedReason(r, 2) == "needs Quest 99 first"
+    and blockedReason(r, 3) == "needs Quest 99 first", tostring(blockedReason(r, 2)))
+  local uc = cctx(uq, us)
+  uc.questName = function(id) return "Name" .. id end
+  r = Chains:Expand(AREA, uc)
+  check("C4v ... named via ctx.questName", blockedReason(r, 3) == "needs Name99 first", tostring(blockedReason(r, 3)))
+  r = Chains:Expand(AREA, cctx(uq, us, { done = { [99] = true } }))
+  check("C4w ... done: the chain starts after it", order(r) == "2,3", order(r))
+  r = Chains:Expand(AREA, cctx({ [3] = { n = "Three", d = AREA, p = { 99, 1 } } }, { [1] = { n = "One" } }))
+  check("C4x ... another branch is taken", order(r) == "1,3", order(r))
   bq = { [3] = { n = "Three", d = AREA, p = { 5, 6 } } }
   bs = { [4] = { n = "Four" }, [5] = { n = "Five", p = { 4 } }, [7] = { n = "Seven" }, [6] = { n = "Six", p = { 7 } } }
   r = Chains:Expand(AREA, cctx(bq, bs, { dist = { [7] = 10, [4] = 500 } }))
@@ -409,6 +424,17 @@ do
   r = Chains:Expand(AREA, skipping(cctx({ [3] = { n = "Three", d = AREA, p = { 2 } } },
     { [2] = { n = "Two" }, [9] = { n = "Crumb", bc = 3 } }), { [9] = true }))
   check("CS5 skipped breadcrumb is not listed", plan(r, 9) == nil and order(r) == "2,3", order(r))
+
+  -- ignored dungeon quests (Dungeons tab, per character)
+  local function ignoring(c, set) c.isIgnored = function(id) return set[id] and true or false end return c end
+  r = Chains:Expand(AREA, ignoring(cctx(linear, lsteps), { [3] = true }))
+  check("CI1 ignored target: no plans, nothing blocked", #r.plans == 0 and #r.blocked == 0, order(r))
+  r = Chains:Expand(AREA, ignoring(cctx({ [3] = { n = "Three", d = AREA, p = { 2 } }, [7] = { n = "Seven", d = AREA } },
+    { [2] = { n = "Two" } }), { [3] = true }))
+  check("CI2 other quests of the dungeon stay", order(r) == "7", order(r))
+  r = Chains:Expand(AREA, ignoring(cctx(linear, lsteps, { done = { [1] = true, [2] = true }, active = { [3] = true } }),
+    { [3] = true }))
+  check("CI3 an ignored quest already in the log stays", plan(r, 3) ~= nil, order(r))
 end
 
 -- Planner
@@ -762,6 +788,18 @@ do
     local ok, r = pcall(plan, CHAIN_Q, CHAIN_S, npcs({ [101] = { n = "Giver One", s = {} } }))
     check("P8 no position", ok and has(r.noPos, 1) and has(r.blocked, 2) and find(r, "pickup", 2) == nil
       and find(r, "handin", 1) == nil, ok and stepKinds(r) or r)
+  end
+
+  -- a dungeon quest whose giver has no spawn is offered inside the instance (Seed of Life)
+  do
+    local q = merge(CHAIN_Q, { [4] = { n = "Inside Four", d = 1581, g = { 104 } } })
+    local ok, r = pcall(plan, q, CHAIN_S, npcs({ [104] = { n = "Spirit", s = {} } }))
+    check("P8b giver inside the dungeon: listed as picked up inside, no stop", ok and has(r.inside, 4)
+      and not has(r.noPos, 4) and find(r, "pickup", 4) == nil and find(r, "pickup", 2) ~= nil,
+      ok and stepKinds(r) or r)
+    -- a giver missing from the NPC data is still "no position"
+    ok, r = pcall(plan, merge(CHAIN_Q, { [4] = { n = "Unknown Four", d = 1581, g = { 105 } } }), CHAIN_S, npcs())
+    check("P8c unknown giver: no position", ok and has(r.noPos, 4) and not has(r.inside, 4), ok and stepKinds(r) or r)
   end
 
   -- unreachable (Review 4)
@@ -2700,7 +2738,9 @@ do
   check("R7 no route: empty state with a way to the Dungeons tab", f.empty:IsShown() and f.goBtn:IsShown()
     and not f.title:IsShown() and f.empty:GetText():find("No route yet", 1, true) ~= nil)
   MOCK.player = { faction = "Alliance", classID = 1, level = 20, mapID = 1436, x = 0.55, y = 0.45 }
-  MOCK.onQuest, MOCK.questComplete, MOCK.completed = {}, {}, {}
+  -- 92753 (Forever-only) done: its prerequisite chain is not in the data and would add a Notes section,
+  -- whose lines stepLines() would count
+  MOCK.onQuest, MOCK.questComplete, MOCK.completed = {}, {}, { [92753] = true }
   DQA.QuestTracker:Changed()
   DQA.Route:Open(1581)
   local r = DQA.Route.route
@@ -2978,6 +3018,43 @@ do
       SlashCmdList.DUNGEONQUESTALERT("route deadmines, nonsense")
       check("AD13 /dqa route with an unknown name changes nothing", Route.area == 1581 and Route:Includes(717)
         and MOCK.chat[#MOCK.chat]:find("Unknown dungeon: nonsense", 1, true) ~= nil, MOCK.chat[#MOCK.chat])
+      -- ignore a dungeon quest in the Dungeons tab: it leaves the route; click it in "Ignored" to bring it back
+      Route:Open(1581)
+      local target
+      for _, st in ipairs(Route.route.steps) do
+        local q = st.qid and DQA.Data.quests[st.qid]
+        if st.kind == "pickup" and q and q.d == 1581 then target = st.qid break end
+      end
+      check("IG0 the route picks up a Deadmines quest", target ~= nil)
+      if target then
+        DQA.settings.introSeen = true
+        DQA.MainWindow:Show("dungeons")
+        OV.selected = 1581
+        OV.collapsed.ignored = nil
+        DQA.MainWindow:Refresh("dungeons")
+        local function lineFor(tip)
+          local dl = OV.frame.detailList
+          for i = 1, dl.n do
+            local l = dl.lines[i]
+            if l.tooltipTitle == DQA.Database:GetQuestName(target) and (l.tooltipText or ""):find(tip, 1, true) then
+              return l
+            end
+          end
+        end
+        local l = lineFor("Right-click to ignore")
+        check("IG1 the quest line offers ignoring", l ~= nil)
+        if l then l._scripts.OnClick(l, "RightButton") end
+        check("IG2 right-click ignores it and it leaves the route", DQA.QuestTracker:IsIgnored(target)
+          and stepOf(Route.route, target) == nil and #Route.route.skipped == 0)
+        l = lineFor("Click to stop ignoring")
+        check("IG3 the Ignored section lists it", l ~= nil)
+        if l then l._scripts.OnClick(l, "LeftButton") end
+        check("IG4 clicking it un-ignores it and it is back on the route", not DQA.QuestTracker:IsIgnored(target)
+          and stepOf(Route.route, target) ~= nil)
+        DQA.QuestTracker:SetIgnored(target, false)
+        DQA.MainWindow:Hide()
+        DQA.settings.introSeen = saveIntro
+      end
       Route:End()
       check("AD14 End forgets added dungeons and skips", #Route.with == 0 and next(Route.skip) == nil and C.route == nil)
     end

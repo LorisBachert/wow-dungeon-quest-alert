@@ -21,3 +21,8 @@ How quests are selected:
 - When a title matches several steps of a quest chain, only the dungeon step is kept.
 - pfQuest lists a spawn on every zone map that covers it. `spawns.py` merges those copies (world bounds from
   `map_bounds.py`) and keeps one zone: `SPAWN_ZONE` in `curation.py`, else the city, else the most central map.
+- `forever_extras.py` holds WoW: Forever quests that pfQuest lacks (hand-maintained from foreverdb.net, wowf.io,
+  everlookdb.com): units, quests and names in pfQuest's own shape, added to the data before classifying, plus
+  `INS` (objectives inside an instance whose source is unknown). Prerequisites missing from the data stay in
+  `p`, so the addon shows "Prerequisites Missing" and the route blocks the quest until they are done. Add a
+  `CURATED` line for each new dungeon quest. The build stops if pfQuest gains one of the IDs: then drop the entry.

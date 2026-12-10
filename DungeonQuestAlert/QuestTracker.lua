@@ -223,8 +223,17 @@ function QT:HiddenDungeonCount()
   return n
 end
 
+-- Ignored quests (per character): no alerts, own section in the Dungeons tab, left out of routes.
+function QT:IsIgnored(questID)
+  local c = CharDB()
+  return (c and c.ignored and c.ignored[questID]) and true or false
+end
+
 function QT:SetIgnored(questID, ignored)
-  CharDB().ignored[questID] = ignored or nil
+  local c = CharDB()
+  if not c then return end
+  c.ignored = c.ignored or {}
+  c.ignored[questID] = ignored and true or nil
   self:Changed()
 end
 
@@ -236,7 +245,8 @@ QT.DUNGEON_STATE = { COMPLETED = "COMPLETED", READY = "READY", OPEN = "OPEN", NO
 
 -- Returns a summary table for a dungeon area ID.
 function QT:GetDungeonSummary(area)
-  local sum = { total = 0, completed = 0, accepted = 0, turnIn = 0, available = 0, locked = 0, quests = {} }
+  local sum = { total = 0, completed = 0, accepted = 0, turnIn = 0, available = 0, locked = 0, ignored = 0,
+    quests = {} }
   for _, questID in ipairs(DQA.Database:GetDungeonQuests(area)) do
     local st = self:GetStatus(questID)
     if not self:IsUnavailable(st) then
@@ -249,6 +259,8 @@ function QT:GetDungeonSummary(area)
         if self:IsReadyForTurnIn(questID) then sum.turnIn = sum.turnIn + 1 end
       elseif st == S.AVAILABLE then
         sum.available = sum.available + 1
+      elseif st == S.IGNORED then
+        sum.ignored = sum.ignored + 1
       else
         sum.locked = sum.locked + 1
       end

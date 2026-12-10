@@ -441,6 +441,7 @@ function Overview:RenderDetail(area, s)
     if s.accepted > 0 then parts[#parts + 1] = K.Paint("accepted", s.accepted .. " in your log") end
     if (s.turnIn or 0) > 0 then parts[#parts + 1] = K.Paint("ready", s.turnIn .. " ready to turn in") end
     if s.locked > 0 then parts[#parts + 1] = K.Paint("blocked", s.locked .. " not available yet") end
+    if (s.ignored or 0) > 0 then parts[#parts + 1] = K.Paint("muted", s.ignored .. " ignored") end
     parts[#parts + 1] = K.Paint("completed", s.completed .. " / " .. s.total .. " completed")
     f.detailCounts:SetText(table.concat(parts, K.DOT))
   else
@@ -460,13 +461,20 @@ function Overview:RenderDetail(area, s)
     return
   end
 
-  local groups = { accepted = {}, available = {}, locked = {}, completed = {} }
+  local groups = { accepted = {}, available = {}, locked = {}, completed = {}, ignored = {} }
   for _, questID in ipairs(s.quests) do
     local qs = QT:GetStatus(questID)
     if qs == S.ACCEPTED then table.insert(groups.accepted, questID)
     elseif qs == S.AVAILABLE then table.insert(groups.available, questID)
     elseif qs == S.COMPLETED or qs == S.EXCLUSIVE then table.insert(groups.completed, questID)
+    elseif qs == S.IGNORED then table.insert(groups.ignored, questID)
     else table.insert(groups.locked, questID) end
+  end
+
+  -- Right-click a quest to pick up / not available yet: ignore it (no alerts, left out of routes).
+  local IGNORE_TIP = "Right-click to ignore this quest: no alerts, and routes leave it out."
+  local function ignore(questID)
+    return function() DQA.Route:SetIgnored(questID, true) end   -- refreshes through QuestTracker:OnChange
   end
 
 
@@ -484,7 +492,8 @@ function Overview:RenderDetail(area, s)
 
   section("available", "To pick up", groups.available, function(questID)
     local sub, entry, label = PickupText(questID, pos)
-    list:Add(34, questTitle(questID, "available"), { sub = sub, pin = entry, pinLabel = label, indent = 8 })
+    list:Add(34, questTitle(questID, "available"), { sub = sub, pin = entry, pinLabel = label, indent = 8,
+      onRightClick = ignore(questID), tooltipTitle = DB:GetQuestName(questID), tooltipText = IGNORE_TIP })
   end)
   section("accepted", "In your quest log", groups.accepted, function(questID)
     if QT:IsReadyForTurnIn(questID) then
@@ -499,7 +508,14 @@ function Overview:RenderDetail(area, s)
     if QT:GetStatus(questID) == S.LEVEL and q.m then reason = reason .. " (requires level " .. q.m .. ")" end
     local sub, entry, label = PickupText(questID, pos)
     list:Add(34, questTitle(questID, "blocked"), { sub = K.Paint("blocked", reason) .. K.DOT .. sub,
-      pin = entry, pinLabel = label, indent = 8 })
+      pin = entry, pinLabel = label, indent = 8,
+      onRightClick = ignore(questID), tooltipTitle = DB:GetQuestName(questID), tooltipText = IGNORE_TIP })
+  end)
+  section("ignored", "Ignored", groups.ignored, function(questID)
+    local unignore = function() DQA.Route:SetIgnored(questID, false) end
+    list:Add(22, questTitle(questID, "completed"), { indent = 8, onClick = unignore, onRightClick = unignore,
+      tooltipTitle = DB:GetQuestName(questID),
+      tooltipText = "Ignored: no alerts, and routes leave it out. Click to stop ignoring it." })
   end)
   section("completed", "Completed", groups.completed, function(questID)
     list:Add(22, questTitle(questID, "completed"), { indent = 8 })
