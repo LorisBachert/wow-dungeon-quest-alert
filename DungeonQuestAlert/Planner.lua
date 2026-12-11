@@ -502,8 +502,11 @@ function Planner:Plan(area, opts)
       local gn, go, item = Givers(qid)
       local p, kind, id = Nearest(gn, go, start)
       if not p then
-        -- a dungeon quest whose givers have no spawn at all is offered inside the instance (Seed of Life)
-        g.bad = (plan.target and not item and Inside(gn, go)) and "inside" or "noPos"
+        -- a dungeon quest whose givers have no spawn at all is offered inside the instance (Seed of Life);
+        -- so is one without any known giver whose objectives are all inside (Forever dungeons: drops)
+        local st = steps[qid]
+        local none = #(gn or {}) == 0 and #(go or {}) == 0 and st and st.ins ~= nil
+        g.bad = (plan.target and ((not item and Inside(gn, go)) or none)) and "inside" or "noPos"
         return g
       end
       local pos, who = At(p, kind, id)

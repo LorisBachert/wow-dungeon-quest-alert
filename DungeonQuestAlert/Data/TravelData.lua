@@ -372,6 +372,11 @@ T.entrances = {
   [2100] = { 405, 29.4, 62.4 },  -- Maraudon (outer entrance)
   [2437] = { 1637, 52.4, 48.7 },  -- Ragefire Chasm
   [2557] = { 357, 60.5, 30.7 },  -- Dire Maul (outer gate)
+  -- Forever-only dungeons: entrance pins from foreverdb.net (client build 1.60.1.71346)
+  [16919] = { 1537, 77.1, 51.3 },  -- The Hall of Thanes (Ironforge) -- verify
+  [16611] = { 85, 63.3, 67.5 },  -- Ruins of Lordaeron (above the Undercity) -- verify
+  [16732] = { 11, 24.5, 73.4 },  -- Excavation Site: Wetlands -- verify
+  [16544] = { 130, 69.6, 46.1 },  -- City of Dalaran (Horde entrance, Lordamere Lake; Alliance through Dalaran) -- verify
 }
 
 -- Instance map ID (8th return of GetInstanceInfo) -> dungeon areaID (Classic instance IDs; verify in game)
@@ -395,6 +400,11 @@ T.instances = {
   [429] = 2557,  -- Dire Maul -- verify
   [329] = 2017,  -- Stratholme -- verify
   [289] = 2057,  -- Scholomance -- verify
+  -- Forever-only dungeons (wago.tools Map / AreaTable, build 1.60.1.71346)
+  [3065] = 16919,  -- The Hall of Thanes
+  [2999] = 16611,  -- Ruins of Lordaeron
+  [2998] = 16732,  -- Excavation Site: Wetlands
+  [2959] = 16544,  -- City of Dalaran
 }
 
 -- Mage teleports (route planning, Travel:GetContext): spell ID -> arrival point. Used only by mages who know

@@ -18,6 +18,9 @@ DUNGEON_AREA = {
     "Scarlet Monastery": 796, "Razorfen Downs": 722, "Uldaman": 1337, "Zul'Farrak": 1176,
     "Maraudon": 2100, "Sunken Temple": 1477, "Blackrock Depths": 1584, "Blackrock Spire": 1583,
     "Dire Maul": 2557, "Stratholme": 2017, "Scholomance": 2057,
+    # Forever-only dungeons (AreaTable IDs from wago.tools, build 1.60.1.71346; quests in forever_extras.py)
+    "The Hall of Thanes": 16919, "Ruins of Lordaeron": 16611, "Excavation Site: Wetlands": 16732,
+    "City of Dalaran": 16544,
 }
 
 def lua_str(s):
@@ -61,6 +64,9 @@ def main():
         found = bool(matches)
         if not found:
             misses.append((title, giver, [(q, [UN.get(u) for u in lst((Q.get(q, {}).get('start') or {}).get('U'))]) for q in by_title.get(title, [])]))
+    # Forever extras whose giver is unknown (or inside) can't be matched by title + giver: listed by ID.
+    for qid, dn in forever_extras.DUNGEON.items():
+        chosen[qid] = dn; origin[qid] = 'forever'
     for qid in EXCLUDE:
         chosen.pop(qid, None)
 

@@ -378,6 +378,47 @@ do
     r = Chains:Expand(1581, realCtx({ level = 20, faction = "H" }))
     check("C4u2 ... Alliance only", not idx(r, 92742) and not idx(r, 92753), order(r))
 
+    -- Forever-only dungeons (forever_extras.py, 2026-12-11)
+    local function before(r2, a, b) return idx(r2, a) and idx(r2, b) and idx(r2, a) < idx(r2, b) end
+    local function blockedOrSkipped(r2, qid)
+      for _, b in ipairs(r2.blocked or {}) do if b.qid == qid then return true end end
+    end
+    local TD = DQA.TravelData
+    local hot, rol, exc, dal = 16919, 16611, 16732, 16544
+    check("FV0 the four Forever dungeons are known, with entrances and level ranges",
+      D.dungeons[hot] and D.dungeons[rol] and D.dungeons[exc] and D.dungeons[dal]
+      and TD.entrances[hot] and TD.entrances[rol] and TD.entrances[exc] and TD.entrances[dal]
+      and DB.LEVEL_RANGES[hot] and DB.LEVEL_RANGES[dal] and TD.instances[2999] == rol and TD.instances[3065] == hot)
+    r = Chains:Expand(rol, realCtx({ level = 22, faction = "H" }))
+    check("FV1 Ruins Horde: Rear Guard Patrol before The Wrath of Rath'mael, A Recipe For Death before The New Plague",
+      before(r, 99156, 92422) and before(r, 451, 95216) and idx(r, 92421) and idx(r, 92401), order(r))
+    check("FV2 ... no Alliance quest", not idx(r, 95195) and not idx(r, 95189) and not idx(r, 92415), order(r))
+    r = Chains:Expand(rol, realCtx({ level = 22, faction = "A" }))
+    check("FV3 Ruins Alliance: none of the Horde quests", not idx(r, 92421) and not idx(r, 92422)
+      and not idx(r, 99156) and not idx(r, 95216) and not idx(r, 97288), order(r))
+    r = Chains:Expand(exc, realCtx({ level = 31, faction = "H" }))
+    check("FV4 Excavation Horde: Dragonmaw Rumors before Open the Maw; Changing Tastes",
+      before(r, 95663, 95682) and idx(r, 95697) and not idx(r, 98815), order(r))
+    r = Chains:Expand(exc, realCtx({ level = 31, faction = "A" }))
+    check("FV5 Excavation Alliance: Seeking Caitlin > Alchemical Hazards > Lost in the Thicket Things",
+      before(r, 95737, 98282) and before(r, 98282, 95647) and before(r, 275, 95646) and idx(r, 98815)
+      and not idx(r, 95682), order(r))
+    r = Chains:Expand(dal, realCtx({ level = 34, faction = "A" }))
+    check("FV6 Dalaran Alliance: An Alarming Request before both Modera quests", before(r, 92432, 92457)
+      and before(r, 92432, 92458) and idx(r, 92456) and idx(r, 92489) and not idx(r, 96984), order(r))
+    r = Chains:Expand(dal, realCtx({ level = 35, faction = "H" }))
+    check("FV7 Dalaran Horde: Dalaran Patrols > Blood in the Streets > Heart of Disruption",
+      before(r, 545, 92434) and before(r, 92434, 96984) and idx(r, 96988) and idx(r, 96986)
+      and not idx(r, 92458) and not idx(r, 92432), order(r))
+    r = Chains:Expand(hot, realCtx({ level = 16 }))
+    check("FV8 Hall of Thanes: the Alliance quests, Old Ironforge Incursion after Underground Map",
+      before(r, 96391, 96393) and idx(r, 96394) and idx(r, 96403), order(r))
+    local insOk = true
+    for q, a in pairs({ [92421] = rol, [95682] = exc, [96986] = dal, [96395] = hot, [95250] = rol }) do
+      if not (D.steps[q] and D.steps[q].ins == a and D.quests[q].d == a) then insOk = false end
+    end
+    check("FV9 the dungeon quests' objectives are inside their dungeon", insOk)
+
     -- Lineage (Dungeons tab): the whole chain with each step's state
     local function lin(l)
       local t = {}
@@ -895,6 +936,14 @@ do
     -- a giver missing from the NPC data is still "no position"
     ok, r = pcall(plan, merge(CHAIN_Q, { [4] = { n = "Unknown Four", d = 1581, g = { 105 } } }), CHAIN_S, npcs())
     check("P8c unknown giver: no position", ok and has(r.noPos, 4) and not has(r.inside, 4), ok and stepKinds(r) or r)
+    -- no giver known at all, objectives inside its dungeon (Forever dungeons: started by a drop inside)
+    ok, r = pcall(plan, merge(CHAIN_Q, { [4] = { n = "Dropped Four", d = 1581 } }),
+      merge(CHAIN_S, { [4] = { n = "Dropped Four", ins = 1581 } }), npcs())
+    check("P8f no giver, objectives inside: picked up inside", ok and has(r.inside, 4) and not has(r.noPos, 4),
+      ok and stepKinds(r) or r)
+    ok, r = pcall(plan, merge(CHAIN_Q, { [4] = { n = "Lost Four", d = 1581 } }), CHAIN_S, npcs())
+    check("P8g no giver, objectives not known to be inside: no position", ok and has(r.noPos, 4)
+      and not has(r.inside, 4), ok and stepKinds(r) or r)
   end
 
   -- objective spots without an NPC or object (op): a Complete stop at the nearest spot

@@ -41,13 +41,13 @@ dungeons = {int(k) for k, _ in items(D.dungeons)}
 zones = {int(k) for k, _ in items(D.zones)} | {int(k) for k, _ in items(T.zones)}
 byname = {v.n: k for k, v in flights.items()}
 
-check(len(dungeons) == 19, 'D.dungeons should have 19 entries')
+check(len(dungeons) == 23, 'D.dungeons should have 23 entries (19 Classic + 4 Forever)')
 for a, b in links:
     check(a in flights, 'link endpoint %s not in flights' % a)
     check(b in flights, 'link endpoint %s not in flights' % b)
     check(a != b, 'self link %s' % a)
 check(len(links) == len({tuple(sorted(l)) for l in links}), 'duplicate links')
-check(set(entrances) == dungeons, 'entrances must be exactly the 19 dungeon areas')
+check(set(entrances) == dungeons, 'entrances must be exactly the dungeon areas')
 for k, e in entrances.items():
     check(int(e[1]) in zones, 'entrance %s area %s unknown' % (k, e[1]))
     check(0 < e[2] <= 100 and 0 < e[3] <= 100, 'entrance %s coords' % k)

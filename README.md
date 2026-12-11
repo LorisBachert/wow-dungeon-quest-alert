@@ -125,10 +125,12 @@ have not accepted yet, it shows a popup and plays a sound. It works in any clien
   extra. Also from the **Turn in** button in the Dungeons tab or on the Now tab and `/dqa turnin <dungeon>`;
   turn the automatic route off in the options. Follow-up quests are not included (the quest data has no
   "next quest").
-- 209 dungeon quests across 19 dungeons: Ragefire Chasm, Wailing Caverns, The Deadmines,
+- 243 dungeon quests across 23 dungeons: Ragefire Chasm, Wailing Caverns, The Deadmines,
   Shadowfang Keep, Blackfathom Deeps, The Stockade, Gnomeregan, Razorfen Kraul,
   Scarlet Monastery, Razorfen Downs, Uldaman, Zul'Farrak, Maraudon, Sunken Temple,
-  Blackrock Depths, Blackrock Spire (Lower and Upper), Dire Maul, Stratholme and Scholomance.
+  Blackrock Depths, Blackrock Spire (Lower and Upper), Dire Maul, Stratholme and Scholomance,
+  plus the WoW: Forever dungeons The Hall of Thanes, Ruins of Lordaeron, Excavation Site: Wetlands
+  and City of Dalaran.
 - Each quest stores the quest ID, giver NPC/object IDs, giver positions, levels, faction, class,
   prerequisites and exclusive quests.
 
@@ -253,6 +255,8 @@ Dungeon entrances are approximate outdoor portal positions. Re-verify after game
 The quest, NPC and coordinate data is generated from [pfQuest](https://github.com/shagu/pfQuest)
 by Shagu, which is MIT licensed. The license is included as
 `DungeonQuestAlert/LICENSE-pfQuest.txt`. pfQuest only knows Classic quests: a few WoW: Forever dungeon
-quests (Rot and Regret, Destruction in Deadmines, Past Due) are added by hand from the Forever quest
-databases (foreverdb.net, wowf.io, everlookdb.com). Other Forever-only quests and the new Forever
-dungeons are not covered yet.
+quests (Rot and Regret, Destruction in Deadmines, Past Due) and the quests of The Hall of Thanes,
+Ruins of Lordaeron, Excavation Site: Wetlands and City of Dalaran are added by hand from the Forever
+quest databases (foreverdb.net, wowf.io, everlookdb.com). Where those databases don't know who starts a
+quest (usually a drop inside the dungeon), the addon lists it as picked up inside the dungeon.
+Krol'dok Stronghold and the other announced Forever dungeons are not in the game client yet.
