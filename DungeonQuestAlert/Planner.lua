@@ -3,7 +3,8 @@
   Route guide core: turns the quest chains of a dungeon (Chains:Expand) into map stops (pick up, objective,
   hand in), orders them (greedy nearest-feasible + or-opt moves that respect dependencies), optionally adds
   other in-range dungeons whose stops all lie in zones the route visits anyway, and interleaves the travel
-  legs from the Travel graph. Ends at the dungeon entrance.
+  legs from the Travel graph. Ends at the dungeon entrance. Stops within ENTRANCE_NEAR of the entrance come
+  last (Planner.LastStops), unless a stop elsewhere needs them first.
 
   Planner:Plan(area, opts) -> Route
     opts = { includeOthers = bool, turnIn = bool, start = Pos, data = { quests, steps, travel, npcs, objects }?,
@@ -68,6 +69,7 @@ function Planner.QuestLogMax()
 end
 Planner.TURNIN_DETOUR = 60   -- seconds: max extra travel for a turn-in of another dungeon "on the way"
 Planner.LEARNED_ZONE_RADIUS = 1500   -- yards: a learned position takes the zone of a static spawn this close
+Planner.ENTRANCE_NEAR = 250   -- yards: stops this close to the entrance come last (picked up on the way in)
 Planner.HINT_MIN = 60   -- seconds: a Hearthstone / mage teleport shortcut must save this much to be offered
 local QUEST_STOP = { pickup = true, objective = true, handin = true }
 local ARRIVAL = { fly = true, boat = true, zeppelin = true, tram = true, hearth = true, teleport = true }
@@ -197,6 +199,39 @@ function Planner:OrderStops(stops, costFn, startKey, finishKey)
     end
   end
   return order
+end
+
+-- Splits stops into { stops elsewhere }, { stops near the entrance } (pure). Near: same continent and within
+-- radius yards of finishPos. A near stop that a stop elsewhere needs (directly or through other stops) stays
+-- with the others, so every stop still comes after what it needs.
+function Planner.LastStops(stops, posOf, finishPos, radius)
+  if not finishPos then return stops, {} end
+  local near, byKey = {}, {}
+  for _, s in ipairs(stops) do
+    byKey[s.key] = s
+    local p = posOf(s)
+    if p and p.continent == finishPos.continent
+      and math.sqrt((p.x - finishPos.x) ^ 2 + (p.y - finishPos.y) ^ 2) <= radius then
+      near[s.key] = true
+    end
+  end
+  -- a near stop needed by a stop elsewhere is not "last"; repeat until nothing changes
+  local changed = true
+  while changed do
+    changed = false
+    for _, s in ipairs(stops) do
+      if not near[s.key] then
+        for _, d in ipairs(s.deps or {}) do
+          if near[d] and byKey[d] then near[d] = nil; changed = true end
+        end
+      end
+    end
+  end
+  local first, last = {}, {}
+  for _, s in ipairs(stops) do
+    if near[s.key] then last[#last + 1] = s else first[#first + 1] = s end
+  end
+  return first, last
 end
 
 ------------------------------------------------------------------------
@@ -717,7 +752,13 @@ function Planner:Plan(area, opts)
   local lastOrder
   local function OrderAndBuild(list)
     local stops = Collect(list)
-    local order = self:OrderStops(stops, Cost, "start", entrance and "finish" or nil)
+    -- stops at the entrance come last: ordered from the last stop elsewhere to the entrance
+    local first, last = Planner.LastStops(stops, function(s) return s.pos end, entrance, self.ENTRANCE_NEAR)
+    local order = self:OrderStops(first, Cost, "start", entrance and "finish" or nil)
+    if #last > 0 then
+      local tail = self:OrderStops(last, Cost, order[#order] and order[#order].key or "start", "finish")
+      for _, s in ipairs(tail) do order[#order + 1] = s end
+    end
     lastOrder = order
     route.steps, route.seconds = Build(order)
   end

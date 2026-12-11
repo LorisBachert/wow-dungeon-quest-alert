@@ -121,6 +121,7 @@ Rules:
 - **Full chains:** each chain starts at its first *unfinished* step. Every step becomes up to three stops: pickup → objective → handin.
   - The dungeon quest itself is **pickup only**.
   - Order rules: objective comes after pickup; step N is handed in before step N+1 is picked up.
+  - Stops within `Planner.ENTRANCE_NEAR` (250 yd) of the entrance come last (3.7.0, `Planner.LastStops`): the other stops are ordered first (finish = entrance), then the entrance stops from the last of them to the entrance. A near stop that a stop elsewhere needs (transitively) stays with the others.
 - **Branching:**
   - "Any one of" prerequisites → take the cheapest branch: no dungeon run, then fewest unfinished stops, then nearest first giver.
   - Never route two mutually exclusive quests, including across added dungeons.
@@ -191,7 +192,7 @@ Rules:
 
 ## Tests
 
-- `python -I tests/run_tests.py`: syntax and Lua 5.1 check, then `tests/scenarios.lua` (146 checks) and `tests/route_scenarios.lua` (554 checks).
+- `python -I tests/run_tests.py`: syntax and Lua 5.1 check, then `tests/scenarios.lua` (146 checks) and `tests/route_scenarios.lua` (558 checks).
   - The Lua 5.1 check also scans `--[[ ]]` block comments line by line: don't put `~` in them.
   - Uses the `lupa` package and the mocked WoW API in `tests/wow_mock.lua` (global `MOCK`). The mock's `Hide()` fires `OnHide` like the client; tests mock `TomTom` as a global and reset it to `nil`.
   - Mocked maps:

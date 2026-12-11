@@ -623,6 +623,32 @@ do
     end
   end
 
+  -- quests picked up right at the entrance come last (entrance at Westfall 12,12)
+  do
+    local n = npcs({
+      [301] = { n = "Door Giver", s = { { 40, 12.5, 12.5 } } },
+      [302] = { n = "Far Away Giver", s = { { 40, 80, 80 } } },
+    })
+    local q = { [8] = { n = "At The Door", d = 1581, g = { 301 } }, [9] = { n = "Far Quest", d = 1581, g = { 302 } } }
+    local r = plan(q, {}, n, { start = P(40, 11, 11) })
+    local _, i8 = find(r, "pickup", 8)
+    local _, i9 = find(r, "pickup", 9)
+    check("EN1 a quest at the entrance is picked up last, even when it is next to the start",
+      i8 and i9 and i8 > i9 and r.steps[#r.steps].kind == "enter", stepKinds(r))
+    -- a quest at the entrance that a chain elsewhere needs first keeps its place
+    local st = { [11] = { n = "Door Step", g = { 301 }, e = { 302 } } }
+    local q2 = { [12] = { n = "After The Step", d = 1581, g = { 302 }, p = { 11 } } }
+    r = plan(q2, st, n, { start = P(40, 11, 11) })
+    local _, p11 = find(r, "pickup", 11)
+    local _, h11 = find(r, "handin", 11)
+    check("EN2 an entrance stop needed by a stop elsewhere stays before it", p11 and h11 and p11 < h11, stepKinds(r))
+    local first, last = Planner.LastStops({ { key = "a", pos = P(40, 12, 12) }, { key = "b", pos = P(40, 50, 50) },
+      { key = "c", pos = P(40, 12.2, 12.2), deps = { "a" } } }, function(s) return s.pos end, P(40, 12, 12), 250)
+    check("EN3 LastStops: near stops last, deps among them kept", #first == 1 and first[1].key == "b" and #last == 2)
+    first, last = Planner.LastStops({ { key = "a", pos = P(40, 12, 12) } }, function(s) return s.pos end, nil, 250)
+    check("EN4 LastStops without an entrance: nothing moves", #first == 1 and #last == 0)
+  end
+
   -- route interleaves legs
   do
     local r = plan(CHAIN_Q, CHAIN_S, npcs())

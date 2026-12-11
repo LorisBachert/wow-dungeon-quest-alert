@@ -73,7 +73,8 @@ have not accepted yet, it shows a popup and plays a sound. It works in any clien
 - **Route Guide** (`/dqa route <dungeon>`, or **Plan route** in the Dungeons tab, on the Now tab or in the
   popup): plans an ordered route through every quest stop for a dungeon (pick-ups, objectives, hand-ins,
   full quest chains) and the travel between them (walking, flights, boats, zeppelins, trams, a hearthstone
-  at the start if it is off cooldown), ending at the dungeon entrance.
+  at the start if it is off cooldown), ending at the dungeon entrance. Quests you can pick up right at the
+  entrance come last, just before you go in.
   - Names are matched in your client language or English, case-insensitive; unique partial names work.
   - Optional checkbox "Include quests for other dungeons on the way": adds in-range dungeons whose
     quest stops all lie in zones the route visits anyway.
