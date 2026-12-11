@@ -18,7 +18,9 @@
                                           Tracker text size: [13 pt]
     Minimap button                        [Reset tracker position]
     [x] Show minimap button               Advanced
-                                          [ ] Debug mode
+    Dungeons                              [ ] Debug mode
+    [x] Warn at dungeon entrances
+    [x] Check party on entering a dungeon
                                           [Test Alert] [Reset popup position]
   Settings go through Config:Set; Config.checkButtons / Config.cycleButtons index the controls by setting key.
 ]]
@@ -136,6 +138,14 @@ function OP:Build(parent)
     "Also: /dqa minimap.",
     function() return not (S().minimap and S().minimap.hide) end,
     function(v) DQA.MinimapButton:SetVisible(v) end)
+
+  Section(left, "Dungeons")
+  Check(left, "Warn at dungeon entrances", "entranceWarning",
+    "Near a dungeon entrance, tell you which of its quests you have not picked up yet and where their " ..
+    "givers are, before you go in.")
+  Check(left, "Check party on entering a dungeon", "autoPartyCheck",
+    "In a group, ask the other players with the addon which of this dungeon's quests they have when you " ..
+    "enter, and show who can still get a quest (\"share it\") in the tracker. Also: /dqa party.")
 
   Section(right, "Quests")
   Cycle(right, "Faction filter", "factionFilter", function()

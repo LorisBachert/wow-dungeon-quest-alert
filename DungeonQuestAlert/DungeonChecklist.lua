@@ -116,6 +116,165 @@ local function AddLoot(qid, objectives)
   end
 end
 
+-- "Edwin VanCleef slain: 0/1" -> name "Edwin VanCleef", have 0, need 1. The kill suffix comes from the
+-- client's QUEST_MONSTERS_KILLED format ("%s slain: %d/%d"), so other locales strip their own word.
+-- Returns nil for text without a count (events, unreadable text).
+function DC.ParseObjective(text)
+  if type(text) ~= "string" then return nil end
+  local name, have, need = text:match("^(.-)%s*:%s*(%d+)%s*/%s*(%d+)%s*$")
+  if not name or name == "" then return nil end
+  local fmt = type(QUEST_MONSTERS_KILLED) == "string" and QUEST_MONSTERS_KILLED or "%s slain: %d/%d"
+  local suffix = fmt:match("^%%s(.-)%s*:")
+  local killed = false
+  if suffix and suffix ~= "" and #name > #suffix and name:sub(-#suffix) == suffix then
+    name, killed = name:sub(1, -#suffix - 1), true
+  end
+  return name, tonumber(have), tonumber(need), killed
+end
+
+-- Names of an item's droppers: "Gem Keeper" / "Gem Keeper or Rune Warden" (bosses only, at most 3).
+local function BossNames(entry)
+  local names = {}
+  for i = 1, math.min(#entry[2], DC.BOSS_DROPPERS) do
+    names[#names + 1] = DQA.Database:GetGiverName("npc", entry[2][i])
+  end
+  return table.concat(names, " or ")
+end
+
+-- What to do for an open objective, as one imperative line (no colour codes):
+--   boss drop  -> "Kill Edwin VanCleef, loot Head of VanCleef"
+--   other drop -> "Collect Red Silk Bandana (4/10)"
+--   kill       -> "Kill Defias Pirate (3/8)"
+--   object     -> "Use Bailor's Ore Shipment"
+--   anything else keeps the game's text. Returns text, isBoss.
+function DC:Action(o)
+  local name, have, need, killed = DC.ParseObjective(o.plain)
+  local count = (need and need > 1) and (" (" .. have .. "/" .. need .. ")") or ""
+  if o.loot and o.droppers then
+    local item = self:ItemName(o.loot[1]) or name or "the quest item"
+    return "Kill " .. BossNames(o.loot) .. ", loot " .. item .. count, true
+  end
+  if not name then return o.text or "", false end
+  if o.type == "item" or o.loot then return "Collect " .. name .. count, false end
+  if o.type == "monster" or killed then return "Kill " .. name .. count, false end
+  if o.type == "object" then return "Use " .. name .. count, false end
+  return o.text or "", false
+end
+
+-- NPCs that are inside this dungeon: droppers and targets of its quests and of quests with objectives in
+-- it, without any spawn in the world (inside NPCs have none). Cached per area.
+DC.npcCache = {}
+function DC:DungeonNpcs(area)
+  local set = self.npcCache[area]
+  if set then return set end
+  set = {}
+  local D = DQA.Data
+  local function spawnless(id)
+    local n = D.npcs and D.npcs[id]
+    return not (n and n.s and #n.s > 0)
+  end
+  local function scan(tbl)
+    for _, q in pairs(tbl or {}) do
+      if q.d == area or q.ins == area then
+        for _, e in ipairs(q.lt or {}) do
+          for _, id in ipairs(e[2]) do if spawnless(id) then set[id] = true end end
+        end
+        for _, id in ipairs(q.t or {}) do if spawnless(id) then set[id] = true end end
+      end
+    end
+  end
+  scan(D.quests)
+  scan(D.steps)
+  self.npcCache[area] = set
+  return set
+end
+
+-- Can the player pick up this quest now? Dungeon quests: AVAILABLE; chain steps: not done, not in the log,
+-- own faction, level, one prerequisite done, nothing exclusive taken, not ignored.
+local function CanTake(qid)
+  local QT = DQA.QuestTracker
+  if DQA.Data.quests[qid] then return QT:GetStatus(qid) == QT.STATUS.AVAILABLE end
+  local q = DQA.Data.steps[qid]
+  if not q or QT:IsCompleted(qid) or QT:IsOnQuest(qid) or QT:IsIgnored(qid) then return false end
+  if (q.f == "A" and QT.faction ~= "Alliance") or (q.f == "H" and QT.faction ~= "Horde") then return false end
+  if q.m and (QT.level or 0) < q.m then return false end
+  for _, x in ipairs(q.x or {}) do
+    if QT:IsCompleted(x) or QT:IsOnQuest(x) then return false end
+  end
+  if q.p and #q.p > 0 then
+    for _, pre in ipairs(q.p) do if QT:IsCompleted(pre) then return true end end
+    return false
+  end
+  return true
+end
+
+-- Quests to pick up inside this dungeon: { { qid, title, npcs = { id... }, itemID?, talk } }.
+--   talk = false: a quest-starting item dropped by an NPC of this dungeon ("Loot Edwin VanCleef - starts ...");
+--   talk = true: a dungeon quest whose givers are all inside ("Talk to Zaetar's Spirit - starts Seed of Life").
+function DC:Starters(area)
+  local D, DB, out, seen = DQA.Data, DQA.Database, {}, {}
+  local inside = self:DungeonNpcs(area)
+  local function add(qid, q, list, talk)
+    if seen[qid] or not CanTake(qid) then return end
+    seen[qid] = true
+    out[#out + 1] = { qid = qid, title = DB:GetQuestName(qid), npcs = list, itemID = q.it, talk = talk }
+  end
+  for _, tbl in ipairs({ D.steps or {}, D.quests or {} }) do
+    for qid, q in pairs(tbl) do
+      local list = {}
+      for _, id in ipairs(q.gi or {}) do if inside[id] then list[#list + 1] = id end end
+      if #list > 0 then add(qid, q, list, false) end
+    end
+  end
+  for qid, q in pairs(D.quests or {}) do
+    if q.d == area and q.g and #q.g > 0 and not (q.o and #q.o > 0) then
+      local all = true
+      for _, id in ipairs(q.g) do
+        local n = D.npcs and D.npcs[id]
+        if n and n.s and #n.s > 0 then all = false end
+      end
+      if all then add(qid, q, q.g, true) end
+    end
+  end
+  table.sort(out, function(a, b) return a.qid < b.qid end)
+  return out
+end
+
+-- The wing of an objective in a dungeon with wings (Data/WingData.lua), or nil: by its item's droppers, else
+-- by the NPC name in its text (enUS or the localized name seen), else by the quest.
+function DC:WingFor(area, qid, o)
+  local wings = DQA.WingData and DQA.WingData[area]
+  if not wings then return nil end
+  local DB = DQA.Database
+  for _, id in ipairs(o.loot and o.loot[2] or {}) do
+    for _, w in ipairs(wings) do if w.npcs[id] then return w.name end end
+  end
+  local name = DC.ParseObjective(o.plain)
+  if name then
+    name = name:lower()
+    for _, w in ipairs(wings) do
+      for id, en in pairs(w.npcs) do
+        if en:lower() == name or DB:GetGiverName("npc", id):lower() == name then return w.name end
+      end
+    end
+  end
+  local i = wings.quests and wings.quests[qid]
+  return i and wings[i] and wings[i].name or nil
+end
+
+-- A ready quest handed in inside this dungeon: its turn-in NPCs when all of them have no spawn in the world
+-- (and it has no turn-in object), else nil.
+function DC:TurnInHere(qid)
+  local D = DQA.Data
+  local q = D.steps[qid] or D.quests[qid]
+  if not (q and q.e and #q.e > 0) or (q.eo and #q.eo > 0) then return nil end
+  for _, id in ipairs(q.e) do
+    local n = D.npcs and D.npcs[id]
+    if not n or (n.s and #n.s > 0) then return nil end
+  end
+  return q.e
+end
+
 -- Quests in the log that belong to a dungeon: its own quests (d) and quests / chain steps whose
 -- objectives are inside it (ins). Sorted quest IDs.
 function DC:QuestIds(area)
@@ -143,7 +302,8 @@ function DC:ReadyCount(area)
   return n
 end
 
--- Rows for the checklist: { quests = { { qid, title, ready, objectives } }, allReady }.
+-- Rows for the checklist: { quests = { { qid, title, ready, objectives } }, starters, allReady }.
+-- Each objective has text, plain, type, done, loot, droppers and action / boss (DC:Action).
 function DC:Collect(area)
   local QT, DB = DQA.QuestTracker, DQA.Database
   local ids = self:QuestIds(area)
@@ -153,10 +313,15 @@ function DC:Collect(area)
     if not ready then allReady = false end
     local objectives = Objectives(qid)
     AddLoot(qid, objectives)
+    for _, o in ipairs(objectives) do
+      o.action, o.boss = self:Action(o)
+      o.wing = self:WingFor(area, qid, o)
+    end
     result.quests[#result.quests + 1] = { qid = qid, title = DB:GetQuestName(qid), ready = ready,
-      objectives = objectives }
+      objectives = objectives, turnInHere = ready and self:TurnInHere(qid) or nil }
   end
   result.allReady = allReady
+  result.starters = self:Starters(area)
   return result
 end
 
@@ -169,8 +334,11 @@ function DC:Update()
     -- entering a dungeon (e.g. the next wing) ends a turn-in route that was opened automatically
     local R = DQA.Route
     if area and R and R.route and R.route.auto then R:End() end
+    -- before the loot reminder forgets which bosses died
+    if self.area then self:WarnMissedLoot(self.area) end
     self.area, self.closed = area, nil   -- a new dungeon (or outside): a closed checklist may show again
     if DQA.LootReminder then DQA.LootReminder:OnArea(area) end
+    if area and DQA.PartyCheck then DQA.PartyCheck:AutoCheck(area) end
   end
   if self.leftArea then self:TryTurnIn() end
   if DQA.Tracker then DQA.Tracker:Refresh() end
@@ -179,6 +347,37 @@ end
 function DC:OnItemInfo(_, itemID)
   local items = DQA.Data.items
   if self.area and items and items[itemID] and DQA.Tracker then DQA.Tracker:Refresh() end
+end
+
+-- On leaving a dungeon: boss drops still open. Bosses the loot reminder saw die are named as "killed, not
+-- looted" (with the alert sound); the rest are listed as still open. Chat only; part of settings.lootReminder.
+function DC:WarnMissedLoot(area)
+  if not DQA.settings.lootReminder then return end
+  -- a corpse run (released after dying inside) is not leaving
+  if UnitIsDeadOrGhost and UnitIsDeadOrGhost("player") then return end
+  local LR, DB = DQA.LootReminder, DQA.Database
+  local killed, open = {}, {}
+  for _, q in ipairs(self:Collect(area).quests) do
+    if not q.ready then
+      for _, o in ipairs(q.objectives) do
+        if o.boss and not o.done then
+          local item = self:ItemName(o.loot[1]) or "the quest item"
+          local dead
+          for _, id in ipairs(o.loot[2]) do
+            if LR and LR:WasKilled(id) then dead = DB:GetGiverName("npc", id) end
+          end
+          if dead then killed[#killed + 1] = item .. " (" .. dead .. ")"
+          else open[#open + 1] = item end
+        end
+      end
+    end
+  end
+  local name = DB:GetDungeonName(area)
+  if #killed > 0 then
+    if DQA.settings.sound then DQA.SoundManager:Play(true) end
+    DQA:Print("You left " .. name .. " without looting: " .. table.concat(killed, ", ") .. ".")
+  end
+  if #open > 0 then DQA:Print("Still open from " .. name .. ": " .. table.concat(open, ", ") .. ".") end
 end
 
 DC.LEAVE_DISTANCE = 200   -- yards from the dungeon entrance before the turn-in route opens

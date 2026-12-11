@@ -19,6 +19,11 @@
   The addon can't tell whether a mark stuck. Icons are kept per giver until a zone change (`wanted`); a giver
   seen with its icon already (target, mouseover, nameplates) is left out of the next macro, as /tm toggles.
   Givers are targeted by name: the localized name seen in game (DB:GetGiverName), else the English one.
+
+  3.7.0 "Mark quest bosses": a second secure button (Marker.bossButton) laid over the tracker's slot
+  (Tracker.frame.mark) in its checklist mode, same rules (Sync / combat / drag). Its macro marks the bosses of
+  the open objectives (Marker:BossTargets: boss-drop droppers, named kill targets, quest-starting droppers),
+  skull first (BOSS_ORDER).
 ]]
 
 local _, ns = ...
@@ -29,6 +34,7 @@ Marker.MAX = 8                  -- raid target icons 1..8
 Marker.NAMEPLATES = 40
 Marker.MACRO_MAX = 1023         -- secure macrotext limit
 Marker.ICON_NAMES = { "star", "circle", "diamond", "triangle", "moon", "square", "cross", "skull" }
+Marker.BOSS_ORDER = { 8, 7, 2, 3, 4, 5, 6, 1 }   -- skull, cross, circle, ...
 Marker.wanted = {}              -- [npcID] = icon index (kept until a zone change)
 Marker.byName = {}              -- [lower-case giver name] = npcID (GUID unreadable: secret value)
 
@@ -109,11 +115,48 @@ function Marker:SeenMarked()
   return out
 end
 
--- The macro for the nearby givers. Returns text ("" when there is nothing to mark) and the marked
--- { { id, icon, name } } list; also the number of givers left out (already marked, no icon left).
-function Marker:BuildMacro()
+-- Bosses of the current dungeon's open objectives: { npcID, ... } (droppers of boss drops, named kill
+-- targets found in the wing table or the quest's targets, droppers of quest-starting items).
+function Marker:BossTargets()
+  local DC, D, DB = DQA.DungeonChecklist, DQA.Data, DQA.Database
+  local area, out, seen = DC.area, {}, {}
+  if not area then return out end
+  local function add(id) if id and not seen[id] then seen[id] = true; out[#out + 1] = id end end
+  local wings = DQA.WingData and DQA.WingData[area]
+  local c = DC:Collect(area)
+  for _, q in ipairs(c.quests) do
+    if not q.ready then
+      for _, o in ipairs(q.objectives) do
+        if not o.done and o.boss then
+          for _, id in ipairs(o.loot[2]) do add(id) end
+        elseif not o.done and not o.loot then
+          local name, _, need, killed = DC.ParseObjective(o.plain)
+          if name and need == 1 and (killed or o.type == "monster") then
+            name = name:lower()
+            local cands = {}
+            for _, w in ipairs(wings or {}) do for id in pairs(w.npcs) do cands[#cands + 1] = id end end
+            local step = D.steps[q.qid] or D.quests[q.qid]
+            for _, id in ipairs(step and step.t or {}) do cands[#cands + 1] = id end
+            for _, id in ipairs(cands) do
+              if DB:GetGiverName("npc", id):lower() == name then add(id) break end
+            end
+          end
+        end
+      end
+    end
+  end
+  for _, st in ipairs(c.starters or {}) do
+    if not st.talk then for _, id in ipairs(st.npcs) do add(id) end end
+  end
+  return out
+end
+
+-- The macro for the nearby givers (or the given NPCs, icons in the given order). Returns text ("" when there
+-- is nothing to mark) and the marked { { id, icon, name } } list; also the number left out (already
+-- marked, no icon left).
+function Marker:BuildMacro(ids, order)
   local DB = DQA.Database
-  local ids = self:Nearby()
+  ids = ids or self:Nearby()
   local near = {}
   for _, id in ipairs(ids) do near[id] = true end
   -- icons of givers no longer nearby become free again
@@ -128,7 +171,8 @@ function Marker:BuildMacro()
   for _, id in ipairs(ids) do
     local icon = self.wanted[id]
     if not icon then
-      for i = 1, self.MAX do
+      for k = 1, self.MAX do
+        local i = order and order[k] or k
         if not used[i] then icon = i; break end
       end
     end
@@ -159,18 +203,32 @@ end
 
 -- A mouse click fires PreClick on press and release (RegisterForClicks AnyDown + AnyUp: the macro runs on
 -- one of them, by the ActionButtonUseKeyDown CVar). Build once per click: the release keeps the press's macro.
-function Marker:PreClick(down)
+function Marker:PreClick(down, boss)
   if InCombat() then return end
   if not down and self.lastList then return end
-  local text, list, skipped = self:BuildMacro()
+  local text, list, skipped
+  if boss then text, list, skipped = self:BuildMacro(self:BossTargets(), self.BOSS_ORDER)
+  else text, list, skipped = self:BuildMacro() end
   self.lastList, self.lastSkipped = list, skipped
-  self.button:SetAttribute("macrotext", text)
+  local b = boss and self.bossButton or self.button
+  b:SetAttribute("macrotext", text)
 end
 
-function Marker:PostClick(down)
+function Marker:PostClick(down, boss)
   if down or not self.lastList then return end
   local list, skipped = self.lastList, self.lastSkipped
   self.lastList = nil
+  if boss then
+    if #list == 0 then
+      DQA:Print(skipped > 0 and "The quest bosses are already marked." or "No quest bosses to mark.")
+      return
+    end
+    local parts = {}
+    for _, e in ipairs(list) do parts[#parts + 1] = e.name .. " (" .. self.ICON_NAMES[e.icon] .. ")" end
+    DQA:Print("Mark quest bosses: " .. table.concat(parts, ", ") .. ". A boss too far away to target is not " ..
+      "marked: click again when you see it.")
+    return
+  end
   if #list == 0 then
     DQA:Print(skipped > 0 and "The nearby quest givers are already marked." or "No quest givers nearby to mark.")
     return
@@ -202,13 +260,8 @@ function Marker:CreateButton()
   return b
 end
 
--- Lays the secure button over the popup's "Mark all" slot, or hides it. Never in combat.
-function Marker:Sync()
-  local b = self.button
-  if not b or InCombat() then return end
-  local f = DQA.AlertManager.popup
-  local slot = f and f.mark
-  local show = slot ~= nil and f:IsShown() and not self.dragging and self:Blocked() == nil
+-- Lays a secure button over its insecure slot (absolute position on UIParent), or hides it.
+local function Overlay(b, slot, show)
   local l, bottom = show and slot:GetLeft(), show and slot:GetBottom()
   if show and l and bottom then
     local s = (slot:GetEffectiveScale() or 1) / (UIParent:GetEffectiveScale() or 1)
@@ -219,6 +272,42 @@ function Marker:Sync()
   else
     b:Hide()
   end
+end
+
+-- Lays the secure buttons over the popup's "Mark all" slot and the tracker's boss slot, or hides them.
+-- Never in combat.
+function Marker:Sync()
+  if InCombat() then return end
+  local b = self.button
+  if b then
+    local f = DQA.AlertManager.popup
+    local slot = f and f.mark
+    Overlay(b, slot, slot ~= nil and f:IsShown() and not self.dragging and self:Blocked() == nil)
+  end
+  local bb = self.bossButton
+  if bb then
+    local t = DQA.Tracker.frame
+    local slot = t and t.mark
+    Overlay(bb, slot, slot ~= nil and t:IsShown() and slot:IsShown() and not t.moving and self:Blocked() == nil)
+  end
+end
+
+-- The tracker's "Mark quest bosses" button (created with the tracker).
+function Marker:CreateBossButton()
+  if self.bossButton then return self.bossButton end
+  local b = CreateFrame("Button", "DungeonQuestAlertBossMarkButton", UIParent, "SecureActionButtonTemplate")
+  b:Hide()
+  b:SetFrameStrata("HIGH")
+  b:RegisterForClicks("AnyUp", "AnyDown")
+  b:SetAttribute("type", "macro")
+  b:SetAttribute("macrotext", "")
+  b:SetScript("PreClick", function(_, _, down) Marker:PreClick(down, true) end)
+  b:SetScript("PostClick", function(_, _, down) Marker:PostClick(down, true) end)
+  DQA.UIKit.SetTooltip(b, "Mark quest bosses",
+    "Put a raid target icon (skull first) over the bosses your open quests need. A boss too far away to " ..
+    "target is skipped: click again when you see it. Your target is cleared. Not in combat.")
+  self.bossButton = b
+  return b
 end
 
 -- Called once the popup exists.
@@ -245,6 +334,7 @@ function Marker:OnCombatStart()
   self.inCombat = true
   self.lastList = nil
   if self.button then self.button:Hide() end
+  if self.bossButton then self.bossButton:Hide() end
   local A = DQA.AlertManager
   if A.popup and A.popup:IsShown() then A:RefreshPopup() end
 end
@@ -252,7 +342,9 @@ end
 function Marker:OnCombatEnd()
   self.inCombat = nil
   local A = DQA.AlertManager
-  if A.popup and A.popup:IsShown() then A:RefreshPopup() else self:Sync() end
+  if A.popup and A.popup:IsShown() then A:RefreshPopup() end
+  if DQA.Tracker then DQA.Tracker:Refresh() end
+  self:Sync()
 end
 
 function Marker:OnInitialize()

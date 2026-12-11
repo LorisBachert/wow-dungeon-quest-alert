@@ -1789,9 +1789,11 @@ do
   MOCK.objectives[166] = { { text = "Head of VanCleef: 0/1", type = "item", finished = false } }
   MOCK.itemNames[3637] = "Head of VanCleef"
   local _, lines = T:Lines()
-  check("L1 boss drop: small icon on the objective line, no name, no extra line",
-    hasLine(lines, "Head of VanCleef: 0/1") and hasLine(lines, T.BOSS_ICON) and not hasLine(lines, "Edwin VanCleef")
-    and #lines == 2, table.concat(lines or {}, " | "))
+  check("L1 boss drop: one action line with the skull, the boss and the item, the quest below",
+    lines[1] == T.BOSS_ICON .. " Kill Edwin VanCleef, loot Head of VanCleef"
+    and lines[2]:find("for The Defias Brotherhood", 1, true) ~= nil, table.concat(lines or {}, " | "))
+  check("L1c an item that starts a quest drops in here: Loot <npc> - starts <quest>",
+    hasLine(lines, "Loot Edwin VanCleef - starts The Unsent Letter"), table.concat(lines or {}, " | "))
   local tips = T:BossHints()
   check("L1b the tooltip names the boss", tips[1] == "Head of VanCleef: Edwin VanCleef", tostring(tips[1]))
   MOCK.itemNames = {}
@@ -1999,6 +2001,216 @@ do
   end
 end
 
+-- Action-first checklist lines and more ways to see a boss die --------------------------------------
+do
+  local DC, LR, S = DQA.DungeonChecklist, DQA.LootReminder, DQA.settings
+  local n, have, need, killed = DC.ParseObjective("Edwin VanCleef slain: 0/1")
+  check("AF1 kill objective parsed", n == "Edwin VanCleef" and have == 0 and need == 1 and killed == true, tostring(n))
+  n, have, need, killed = DC.ParseObjective("Red Silk Bandana: 4/10")
+  check("AF2 item objective parsed", n == "Red Silk Bandana" and have == 4 and need == 10 and not killed)
+  check("AF3 text without a count / unreadable: nil", DC.ParseObjective("Find the hideout") == nil
+    and DC.ParseObjective(nil) == nil)
+  check("AF4 actions per objective type",
+    DC:Action({ text = "Defias Pirate slain: 3/8", plain = "Defias Pirate slain: 3/8", type = "monster" }) == "Kill Defias Pirate (3/8)"
+    and DC:Action({ text = "X slain: 0/1", plain = "X slain: 0/1" }) == "Kill X"
+    and DC:Action({ text = "Red Silk Bandana: 4/10", plain = "Red Silk Bandana: 4/10", type = "item" }) == "Collect Red Silk Bandana (4/10)"
+    and DC:Action({ text = "Ore Shipment: 0/1", plain = "Ore Shipment: 0/1", type = "object" }) == "Use Ore Shipment"
+    and DC:Action({ text = "Find the hideout", plain = "Find the hideout", type = "event" }) == "Find the hideout"
+    and DC:Action({ text = "SECRET", type = "item" }) == "SECRET")
+  local saveFmt = QUEST_MONSTERS_KILLED
+  QUEST_MONSTERS_KILLED = "%s getötet: %d/%d"
+  n = DC.ParseObjective("Edwin VanCleef getötet: 0/1")
+  check("AF5 localized kill word from QUEST_MONSTERS_KILLED", n == "Edwin VanCleef", tostring(n))
+  QUEST_MONSTERS_KILLED = saveFmt
+
+  -- loot reminder: boss encounter end, hidden names, secret unit API, quest-starting drops
+  local saveSteps = {}
+  local function inject(qid, rec) saveSteps[qid] = DQA.Data.steps[qid] or false; DQA.Data.steps[qid] = rec end
+  local function enter() MOCK.instance = { type = "party", id = 36 }; MOCK.Fire("ZONE_CHANGED_NEW_AREA") end
+  local function leave() MOCK.instance = nil; MOCK.Fire("ZONE_CHANGED_NEW_AREA") end
+  local saveSetting = S.lootReminder
+  S.lootReminder = true
+  MOCK.onQuest, MOCK.questComplete, MOCK.objectives, MOCK.itemNames = {}, {}, {}, {}
+  MOCK.completed[373] = true
+  inject(990004, { n = "Boss Loot", ins = 1581, lt = { { 990100, { 9001 }, 1 } } })
+  DQA.Data.items[990100] = "Alpha Gem"
+  DQA.Data.npcs[9001] = { n = "Gem Keeper" }
+  MOCK.onQuest[990004] = true
+  MOCK.objectives[990004] = { { text = "Alpha Gem: 0/1", type = "item", finished = false } }
+  enter()
+  local _, lines = DQA.Tracker:Lines()
+  check("AF6 boss drop names the boss in the line", lines[1]:find("Kill Gem Keeper, loot Alpha Gem", 1, true) ~= nil,
+    lines[1])
+  MOCK.Fire("ENCOUNTER_END", 1, "Gem Keeper", 1, 5, 0)
+  check("AF7 a wiped encounter: no reminder", #LR.active == 0)
+  MOCK.Fire("ENCOUNTER_END", 1, "Gem Keeper", 1, 5, 1)
+  check("AF8 a won encounter reminds by the boss name", #LR.active == 1)
+  LR:Clear()
+  local SECRET = setmetatable({}, { __tostring = function() return "secret" end })
+  local saveIsSecret = issecretvalue
+  issecretvalue = function(v) return v == SECRET end
+  MOCK.cleu = { 1, "UNIT_DIED", false, "", "", 0, 0, SECRET, SECRET, 0, 0 }
+  MOCK.Fire("COMBAT_LOG_EVENT_UNFILTERED")
+  MOCK.cleu = nil
+  check("AF9 hidden name and GUID: counted for /dqa loot, no reminder", #LR.active == 0 and LR.hidden == 1,
+    tostring(LR.hidden))
+  local saveDead = UnitIsDead
+  UnitIsDead = function() return SECRET end
+  MOCK.units.target = { guid = "Creature-0-1-0-1-9001-0000F", name = "Gem Keeper", dead = true }
+  check("AF10 secret UnitIsDead: no error", pcall(LR.CheckUnit, LR, "target") and #LR.active == 0)
+  UnitIsDead = saveDead
+  issecretvalue = saveIsSecret
+  MOCK.units.target = nil
+  -- an item that starts a quest, dropped by an NPC of this dungeon
+  LR:Clear()
+  MOCK.completed[373] = nil
+  MOCK.cleu = { 1, "UNIT_DIED", false, "", "", 0, 0, "Creature-0-1-0-1-639-0000A", "Edwin VanCleef", 0, 0 }
+  MOCK.Fire("COMBAT_LOG_EVENT_UNFILTERED")
+  MOCK.cleu = nil
+  _, lines = DQA.Tracker:Lines()
+  check("AF11 the dropper of a quest-starting item dies: reminder", #LR.active == 1
+    and lines[1]:find("Loot Edwin VanCleef - it starts The Unsent Letter", 1, true) ~= nil, lines[1])
+  MOCK.onQuest[373] = true
+  MOCK.Fire("QUEST_LOG_UPDATE")
+  check("AF12 quest picked up: starter reminder gone", #LR.active == 0)
+  MOCK.onQuest[373] = nil
+  LR:Clear()
+  leave()
+  for qid, rec in pairs(saveSteps) do DQA.Data.steps[qid] = rec or nil end
+  DQA.Data.items[990100], DQA.Data.npcs[9001] = nil, nil
+  MOCK.onQuest, MOCK.questComplete, MOCK.objectives, MOCK.itemNames = {}, {}, {}, nil
+  MOCK.completed[373], S.lootReminder = nil, saveSetting
+end
+
+-- 3.7.0: wings, turn-ins inside, entrance warning, party check on entry, missed loot, quest bosses ------
+do
+  local DC, LR, S, T, PC, EC, M = DQA.DungeonChecklist, DQA.LootReminder, DQA.settings, DQA.Tracker,
+    DQA.PartyCheck, DQA.EntranceCheck, DQA.Marker
+  local function said(text)
+    for _, l in ipairs(MOCK.chat or {}) do if tostring(l):find(text, 1, true) then return true end end
+    return false
+  end
+  local function enter(id) MOCK.instance = { type = "party", id = id }; MOCK.Fire("ZONE_CHANGED_NEW_AREA") end
+  local function leave() MOCK.instance = nil; MOCK.Fire("ZONE_CHANGED_NEW_AREA") end
+  MOCK.onQuest, MOCK.questComplete, MOCK.objectives, MOCK.itemNames = {}, {}, {}, {}
+
+  -- wings
+  check("WG1 kill objective placed by the boss name", DC:WingFor(796, 1053,
+    { plain = "High Inquisitor Whitemane slain: 0/1" }) == "Cathedral")
+  check("WG2 item placed by its dropper", DC:WingFor(2557, 7441,
+    { plain = "x: 0/1", loot = { 1, { 14354 }, 1 } }) == "East")
+  check("WG3 placed by the quest when nothing matches", DC:WingFor(796, 1049, { plain = "Book: 0/1" }) == "Library")
+  check("WG4 no wings: nil", DC:WingFor(1581, 166, { plain = "Edwin VanCleef slain: 0/1" }) == nil)
+  MOCK.onQuest[1053] = true
+  MOCK.objectives[1053] = { { text = "High Inquisitor Whitemane slain: 0/1", type = "monster", finished = false } }
+  enter(189)
+  local _, lines = T:Lines()
+  local all = table.concat(lines or {}, " | ")
+  check("WG5 the tracker names the wing after the action",
+    all:find("Kill High Inquisitor Whitemane", 1, true) ~= nil and all:find("Cathedral", 1, true) ~= nil, all)
+  MOCK.onQuest[1053], MOCK.objectives[1053] = nil, nil
+  leave()
+
+  -- a ready quest handed in inside (Deathstalkers in Shadowfang: Deathstalker Vincent)
+  MOCK.onQuest[1098], MOCK.questComplete[1098] = true, true
+  enter(33)
+  _, lines = T:Lines()
+  all = table.concat(lines or {}, " | ")
+  check("TH1 turn in inside: a line, no 'leave the dungeon'", all:find("Turn in", 1, true) ~= nil
+    and all:find("in here", 1, true) ~= nil and all:find("leave the dungeon", 1, true) == nil, all)
+  MOCK.onQuest[1098], MOCK.questComplete[1098] = nil, nil
+  leave()
+
+  -- entrance warning
+  local saveWarn = S.entranceWarning
+  S.entranceWarning = true
+  local e = DQA.TravelData.entrances[1581]
+  local at = DQA.Database:ResolvePoint(e[1], e[2], e[3])
+  EC.warned = {}
+  MOCK.chat = {}
+  EC:Check(at)
+  check("EC1 at the Deadmines entrance with quests not picked up: warned", said("Before The Deadmines")
+    and said("not picked up"), table.concat(MOCK.chat, " | "))
+  MOCK.chat = {}
+  EC:Check(at)
+  check("EC2 once per approach", not said("Before The Deadmines"))
+  EC:Check({ continent = at.continent, x = at.x + 1000, y = at.y, mapID = at.mapID })
+  EC:Check(at)
+  check("EC3 again after walking away", said("Before The Deadmines"))
+  MOCK.chat = {}
+  EC.warned = {}
+  S.entranceWarning = false
+  EC:Check(at)
+  check("EC4 option off: silent", not said("Before"))
+  S.entranceWarning = saveWarn
+  EC.warned = {}
+
+  -- party check on entering
+  local saveAuto = S.autoPartyCheck
+  S.autoPartyCheck = true
+  PC.results, PC.autoDone = {}, {}
+  MOCK.party, MOCK.sent = { "Sam", "Alex" }, {}
+  MOCK.onQuest[166] = true
+  MOCK.objectives[166] = { { text = "Head of VanCleef: 0/1", type = "item", finished = false } }
+  enter(36)
+  check("AP1 entering in a group asks the party", PC.results[1581] ~= nil and #MOCK.sent == 1, tostring(#MOCK.sent))
+  leave(); enter(36)
+  check("AP2 same group again: not asked twice", #MOCK.sent == 1)
+  PC.results[1581] = { area = 1581, players = { Sam = { codes = { [166] = "A" }, addon = true } } }
+  _, lines = T:Lines()
+  all = table.concat(lines or {}, " | ")
+  check("AP3 the tracker shows the share hint", all:find("Party:", 1, true) ~= nil and all:find("share it", 1, true) ~= nil, all)
+  S.autoPartyCheck = false
+  PC.results, PC.autoDone, MOCK.party, MOCK.sent = {}, {}, {}, {}
+  leave()
+  S.autoPartyCheck = true
+  MOCK.party = { "Sam" }
+  S.autoPartyCheck = false
+  enter(36)
+  check("AP4 option off: no check", PC.results[1581] == nil)
+  S.autoPartyCheck = saveAuto
+  MOCK.party = {}
+  leave()
+
+  -- quest bosses to mark
+  enter(36)
+  local ids = M:BossTargets()
+  local has639 = false
+  for _, id in ipairs(ids) do if id == 639 then has639 = true end end
+  check("BM1 boss targets: the boss of an open boss drop", has639)
+  local text, list = M:BuildMacro(ids, M.BOSS_ORDER)
+  check("BM2 skull first", list[1] and list[1].icon == 8 and text:find("/targetexact Edwin VanCleef", 1, true) ~= nil,
+    text)
+  M:Clear()
+  T:Refresh()
+  check("BM3 the tracker shows the mark slot", T.frame and T.frame.mark:IsShown())
+
+  -- missed loot on leaving
+  local saveLR = S.lootReminder
+  S.lootReminder = true
+  MOCK.cleu = { 1, "UNIT_DIED", false, "", "", 0, 0, "Creature-0-1-0-1-639-0000A", "Edwin VanCleef", 0, 0 }
+  MOCK.Fire("COMBAT_LOG_EVENT_UNFILTERED")
+  MOCK.cleu = nil
+  MOCK.chat = {}
+  leave()
+  check("ML1 left with a killed boss's item not looted: named", said("without looting")
+    and said("Edwin VanCleef"), table.concat(MOCK.chat, " | "))
+  enter(36)
+  MOCK.chat = {}
+  leave()
+  check("ML2 boss not seen dying: listed as still open", said("Still open from The Deadmines")
+    and not said("without looting"), table.concat(MOCK.chat, " | "))
+  enter(36)
+  MOCK.chat = {}
+  MOCK.dead = true
+  leave()
+  check("ML3 corpse run: no warning", not said("Still open") and not said("without looting"))
+  MOCK.dead = nil
+  S.lootReminder = saveLR
+  MOCK.onQuest, MOCK.questComplete, MOCK.objectives, MOCK.itemNames = {}, {}, {}, nil
+  M:Clear()
+end
+
 -- Dungeon checklist frame, events, option, slash ------------------------------------------------
 do
   local DC, S, UI, Planner = DQA.DungeonChecklist, DQA.settings, DQA.Route, DQA.Planner
@@ -2012,22 +2224,30 @@ do
   local saveTurnIn = S.routeTurnIn
   S.routeTurnIn = false   -- these checks are about the checklist; the turn-in route has its own block
 
+  MOCK.completed[373] = true   -- The Unsent Letter (starts from VanCleef's drop): done
   enter(36)
-  check("K12 no quests for the dungeon: no checklist", not shown())
+  check("K12 no quests and nothing to pick up: no checklist", not shown(), text())
   leave()
+  MOCK.completed[373] = nil
+  enter(36)
+  check("K12b no quests, but a quest-starting drop: the checklist shows it", shown()
+    and text():find("Loot Edwin VanCleef - starts", 1, true) ~= nil, text())
+  leave()
+  MOCK.completed[373] = true
   MOCK.onQuest[166] = true
   MOCK.objectives[166] = { { text = "Edwin VanCleef slain: 0/1", finished = false } }
   enter(36)
   check("K11 checklist shown with title and objective", shown()
     and T.frame.title._text:find("The Deadmines - 0 of 1 ready", 1, true) ~= nil
-    and text():find("The Defias Brotherhood", 1, true) ~= nil and text():find("Edwin VanCleef slain: 0/1", 1, true) ~= nil,
+    and text():find("for The Defias Brotherhood", 1, true) ~= nil and text():find("Kill Edwin VanCleef", 1, true) ~= nil
+    and text():find("slain", 1, true) == nil,
     text())
   MOCK.onQuest[214] = true
   MOCK.objectives[214] = { { text = "Red Silk Bandana: 10/10", finished = true },
     { text = "Defias Thug slain: 3/5", finished = false } }
   MOCK.Fire("QUEST_LOG_UPDATE")
-  check("K11a done objectives of an open quest stay, ticked", text():find("Red Silk Bandana: 10/10", 1, true) ~= nil
-    and text():find(UI.CHECK, 1, true) ~= nil, text())
+  check("K11a done objectives leave, open ones are actions with their count",
+    text():find("Red Silk Bandana:", 1, true) == nil and text():find("Kill Defias Thug (3/5)", 1, true) ~= nil, text())
   MOCK.objectives[166] = { { text = "Edwin VanCleef slain: 1/1", finished = true } }
   MOCK.questComplete[166] = true
   MOCK.Fire("QUEST_LOG_UPDATE")
@@ -2039,7 +2259,7 @@ do
   MOCK.Fire("QUEST_LOG_UPDATE")
   check("K11c all completed: only the all done line", shown() and text():find("Red Silk", 1, true) == nil
     and text():find("All done", 1, true) ~= nil and T.frame.title._text:find("2 of 2 ready", 1, true) ~= nil, text())
-  MOCK.onQuest[214], MOCK.objectives[214], MOCK.questComplete[214] = nil, nil, nil
+  MOCK.onQuest[214], MOCK.objectives[214], MOCK.questComplete[214], MOCK.completed[373] = nil, nil, nil, nil
   leave()
   check("K6 leaving the dungeon hides the checklist", not shown())
 
@@ -2158,7 +2378,7 @@ do
   MOCK.objectives[166] = many
   enter()
   local _, lines = T:Lines()
-  check("T2 checklist lists every line, no +N more", #lines == 13 and lines[13]:find("Thing 12", 1, true) ~= nil
+  check("T2 checklist lists every line, no +N more", #lines >= 13 and lines[12]:find("Thing 12", 1, true) ~= nil
     and not table.concat(lines, "\n"):find("more", 1, true), lines[#lines])
   T:Refresh()
   local tall = T.frame:GetHeight()
@@ -3199,6 +3419,47 @@ do
     OpenWorldMap = realOpen
     check("AR6 Show on map opens the giver's map", A.popup.map:IsEnabled() ~= false and opened == 1436, tostring(opened))
     A:HidePopup()
+  end
+  R:End()
+  -- AR7: no proximity alert for a quest the open route picks up
+  R:Open(1581)
+  step = nil
+  for _, s in ipairs(R.route and R.route.steps or {}) do
+    local q = s.qid and DQA.Database:GetQuest(s.qid)
+    if s.kind == "pickup" and not s.done and q and q.d and s.pos and DQA.QuestTracker:IsAlertable(s.qid) then
+      step = s break
+    end
+  end
+  if step then
+    local Sc, saveP = DQA.NPCScanner, MOCK.player
+    local giverQuests = {}
+    MOCK.player = { faction = saveP.faction, classID = saveP.classID, level = saveP.level,
+                    mapID = step.pos.mapID, x = step.pos.mapX, y = step.pos.mapY }
+    A:HidePopup()
+    A.entries = {}
+    A:ResetCooldowns()
+    Sc:ResetRangeState()
+    Sc:Tick()
+    local alerted = false
+    for _, e in ipairs(A.entries or {}) do
+      for _, q in ipairs(e.quests) do if q == step.qid then alerted = true end end
+    end
+    check("AR7 giver of a route pick-up nearby: no alert for that quest", not alerted)
+    R:End()
+    A:HidePopup()
+    A.entries = {}
+    A:ResetCooldowns()
+    Sc:ResetRangeState()
+    Sc:Tick()
+    for _, e in ipairs(A.entries or {}) do
+      for _, q in ipairs(e.quests) do if q == step.qid then alerted = true end end
+    end
+    check("AR8 without the route the alert comes back", alerted, tostring(step.qid))
+    A:HidePopup()
+    MOCK.player = saveP
+    Sc:ResetRangeState()
+  else
+    check("AR7 route pick-up step with a position", false)
   end
   R:End()
 end

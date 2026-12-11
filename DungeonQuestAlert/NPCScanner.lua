@@ -69,6 +69,7 @@ function Scanner:Tick()
     if next(self.inRange) then wipe(self.inRange) end
     return
   end
+  if DQA.EntranceCheck then DQA.EntranceCheck:Check(pos) end   -- quests left behind at a dungeon entrance
 
   -- Nearest spawn per giver on this continent.
   local nearest = {}
@@ -84,6 +85,14 @@ function Scanner:Tick()
     if n.d <= radius then
       if not self.inRange[key] then
         local quests = DQA.QuestTracker:GetAlertableQuests(n.e.kind, n.e.id)
+        -- quests the open route already picks up: the route leads there, no proximity alert (3.7.0)
+        if DQA.Route and DQA.Route.route then
+          local keep = {}
+          for _, qid in ipairs(quests) do
+            if not DQA.Route:PickupStep({ qid }) then keep[#keep + 1] = qid end
+          end
+          quests = keep
+        end
         if #quests > 0 then
           self.inRange[key] = true
           DQA.AlertManager:Trigger({

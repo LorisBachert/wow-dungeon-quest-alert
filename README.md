@@ -8,7 +8,8 @@ have not accepted yet, it shows a popup and plays a sound. It works in any clien
 - **Automatic proximity alerts**: a popup and a sound when you enter the radius of a dungeon quest
   giver. The radius adapts to where you are: 500 m by default, 50 m in cities and inns (rested
   areas), where many quest givers stand close together. Both can be set to 20/50/100/200/300/500/1000 m.
-  All distances are shown in meters.
+  All distances are shown in meters. Quests your open route already picks up don't alert: the route
+  takes you there anyway.
 - **Target/mouseover recognition** by NPC ID. This also works inside instances.
 - **Server-accurate quest status**. Accepted and completed quests never trigger alerts, including
   quests completed before you installed the addon.
@@ -38,15 +39,30 @@ have not accepted yet, it shows a popup and plays a sound. It works in any clien
     shows it again.
 - **One tracker** on the screen, like the game's quest tracker (plain outlined text; a backdrop, the
   close button and dragging appear when you hover it):
-  - inside a dungeon: the quests you carry for it with live objective progress ("<dungeon> - 1 of 3
-    ready"; "All done - leave the dungeon to turn in" when everything is ready). Its **x** hides it until
-    your next dungeon (or `/dqa checklist`); turn it off in the options. Click it to open the dungeon.
-    A quest item that a boss drops gets a small skull after the objective; hover the tracker to see
-    which boss drops it.
-  - **Loot reminder:** when a boss dies that drops an item for one of your open quest objectives, you
-    hear the alert sound and "Loot <boss> - <item>" appears at the top of the tracker (and in the chat)
-    until the objective counts up, for at most 2 minutes. Items that many monsters drop get no hint and no
-    reminder. Turn it off in the options.
+  - inside a dungeon: what is left to do, one line per open objective, as an action: "(skull) Kill
+    Edwin VanCleef, loot Head of VanCleef", "Kill Defias Pirate (3/8)", "Collect Red Silk Bandana
+    (4/10)", with the quest it is for in grey below. Finished objectives leave the list. Quests you can
+    pick up in here are listed too: "Loot Edwin VanCleef - starts The Unsent Letter" (a quest-starting
+    drop) or "Talk to ... - starts ..." (a quest giver inside). Title: "<dungeon> - 1 of 3 ready"; "All
+    done - leave the dungeon to turn in" when everything is ready. Its **x** hides it until your next
+    dungeon (or `/dqa checklist`); turn it off in the options. Click it to open the dungeon.
+    - In Scarlet Monastery, Dire Maul, Maraudon, Blackrock Spire and Stratholme each line names its wing
+      ("Kill High Inquisitor Whitemane · Cathedral").
+    - Quests you hand in to someone inside the dungeon: "Turn in ... to ... - in here".
+    - In a group, the addon asks the other players with the addon which of the dungeon's quests they have
+      when you enter, and shows "Party: Mara can pick up X - you have it: share it".
+    - The skull button next to the close button puts raid target icons (skull first) over the bosses your
+      quests need. Not in combat.
+    - Leaving with a boss drop still open tells you in the chat ("You left The Deadmines without looting:
+      Head of VanCleef").
+  - **At a dungeon entrance:** if you have not picked up some of its quests yet, the chat lists them with
+    their givers and how far away they are, before you go in.
+  - **Loot reminder:** when a boss dies that drops an item for one of your open quest objectives, or an
+    item that starts a quest, you hear the alert sound and "Loot <boss> - <item>" appears at the top of
+    the tracker (and in the chat) until the objective counts up, for at most 2 minutes. The addon notices
+    the death in the combat log, when the boss fight is won, or when you target or mouse over the corpse.
+    Items that many monsters drop get no reminder. Turn it off in the options. If it stays silent, type
+    `/dqa debug`, kill the boss, then `/dqa loot` and report what it prints.
   - otherwise, while a route is active: the current step, where it is and how far ("<dungeon> - step
     3 of 9"). Click it to open the Route tab; right-click or shift-click it to show the current step
     on the world map; its **x** ends the route.
@@ -191,6 +207,7 @@ The Options tab is grouped:
 - **Alerts:** Enable addon · Show popup · Play sound · Sound even when muted · Chat message · Detect on
   target/mouseover · Detection radius · Radius in cities · Repeat interval · Alert sound
 - **Minimap button:** Show minimap button
+- **Dungeons:** Warn at dungeon entrances · Check party on entering a dungeon
 - **Quests:** Faction filter · Hide quests missing prerequisites · Hide quests above my level · Alert for
   quests already accepted
 - **Route:** Auto-pin next step · Use TomTom arrow (greyed out when TomTom is not loaded) · Plan turn-in

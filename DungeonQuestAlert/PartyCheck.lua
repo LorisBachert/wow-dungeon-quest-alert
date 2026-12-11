@@ -297,6 +297,34 @@ function PC:Hints(area)
   return out
 end
 
+-- Automatic check on entering a dungeon (3.7.0, settings.autoPartyCheck): once per group make-up and dungeon,
+-- again when the group changes inside. Silent: the hints show in the tracker.
+PC.autoDone = {}   -- [area] = sorted member names checked last
+
+function PC:AutoCheck(area)
+  if not (area and DQA.settings.autoPartyCheck) then return end
+  local names = {}
+  for _, m in ipairs(self:Members()) do names[#names + 1] = m.name end
+  if #names == 0 then return end
+  table.sort(names)
+  local sig = table.concat(names, ",")
+  if self.autoDone[area] == sig then return end
+  if self:Request(area) then self.autoDone[area] = sig end
+end
+
+-- Group changed: new members inside the dungeon get checked (after a moment: names may not be known yet).
+function PC:OnRosterUpdate()
+  local DC = DQA.DungeonChecklist
+  if not (DC and DC.area) then return end
+  if C_Timer and C_Timer.After then
+    C_Timer.After(2, function()
+      if DC.area then DQA:SafeCall("party auto check", PC.AutoCheck, PC, DC.area) end
+    end)
+  else
+    self:AutoCheck(DC.area)
+  end
+end
+
 function PC:OnInitialize()
   if C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix then
     C_ChatInfo.RegisterAddonMessagePrefix(self.PREFIX)
@@ -304,4 +332,5 @@ function PC:OnInitialize()
     RegisterAddonMessagePrefix(self.PREFIX)
   end
   DQA:RegisterEvent("CHAT_MSG_ADDON", self, "OnAddonMessage")
+  DQA:RegisterEvent("GROUP_ROSTER_UPDATE", self, "OnRosterUpdate")
 end

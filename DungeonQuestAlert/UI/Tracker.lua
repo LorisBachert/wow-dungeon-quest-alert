@@ -4,8 +4,16 @@
   the close button appear on mouse-over only.
 
     The Deadmines - 1 of 3 ready          (checklist: inside a dungeon; ready quests are not listed)
-    Red Silk Bandanas
-        Red Silk Bandana: 4/10
+    (skull) Kill Edwin VanCleef, loot Head of VanCleef
+        for The Defias Brotherhood
+    Collect Red Silk Bandana (4/10)
+        for Red Silk Bandanas
+    Loot Edwin VanCleef - starts The Unsent Letter
+    Kill High Inquisitor Whitemane · Cathedral     (3.7.0: wing, Data/WingData.lua)
+    Turn in Seed of Life to ...                     (3.7.0: a ready quest handed in inside)
+    Party: Mara can pick up X - you have it: share it   (3.7.0: automatic party check)
+  A skull button left of the close button (checklist mode, when there are bosses to mark) carries the secure
+  "Mark quest bosses" overlay (Marker.bossButton, Marker:Sync).
 
     The Deadmines - step 3 of 9           (route)
     (icon) Pick up Red Silk Bandanas
@@ -87,7 +95,9 @@ function T:Checklist()
   local list = S.checklist and not DC.closed
   if not list and #reminders == 0 then return nil end
   local c = list and DC:Collect(area) or { quests = {} }
-  if #c.quests == 0 and #reminders == 0 then return nil end
+  if #c.quests == 0 and #(c.starters or {}) == 0 and #reminders == 0 and #self:PartyHints(area) == 0 then
+    return nil
+  end
   return area, c, reminders
 end
 
@@ -95,6 +105,12 @@ function T:Mode()
   if self:Checklist() then return "checklist" end
   if DQA.Route.route then return "route" end
   return nil
+end
+
+-- Party check hints for this dungeon (PartyCheck:Hints), e.g. "Mara can pick up X - you have it: share it".
+function T:PartyHints(area)
+  local PC = DQA.PartyCheck
+  return (PC and area and DQA.settings.checklist) and PC:Hints(area) or {}
 end
 
 -- Body lines capped at MAX_LINES ("+N more" as the last one).
@@ -116,20 +132,41 @@ function T:Lines()
     for _, q in ipairs(c.quests) do if q.ready then ready = ready + 1 end end
     local lines = {}
     for _, r in ipairs(reminders) do lines[#lines + 1] = r end   -- loot reminders first
-    -- completed quests (ready to turn in) leave the list; the title still counts them
+    -- action first: one imperative line per open objective (done ones leave), the quest it is for below in
+    -- grey; completed quests (ready to turn in) leave the list, the title still counts them
     for _, q in ipairs(c.quests) do
       if not q.ready then
-        lines[#lines + 1] = K.Paint("accepted", q.title)
+        local any = false
         for _, o in ipairs(q.objectives) do
-          -- an open boss-drop objective gets a small skull (one character: no extra line wrap); the boss
-          -- is named in the tooltip (BossHints)
-          local hint = (not o.done and o.droppers) and (" " .. self.BOSS_ICON) or ""
-          lines[#lines + 1] = "    " .. (o.done and (Route.CHECK .. " " .. K.Paint("completed", o.text)) or (o.text .. hint))
+          if not o.done then
+            any = true
+            lines[#lines + 1] = (o.boss and (self.BOSS_ICON .. " ") or "") .. (o.action or o.text or "") ..
+              (o.wing and K.Paint("muted", K.DOT .. o.wing) or "")
+          end
+        end
+        if any then
+          lines[#lines + 1] = "    " .. K.Paint("muted", "for " .. q.title)
+        else
+          lines[#lines + 1] = K.Paint("accepted", q.title)
         end
       end
     end
+    -- ready quests handed in to an NPC inside this dungeon
+    local here = 0
+    for _, q in ipairs(c.quests) do
+      if q.ready and q.turnInHere then
+        here = here + 1
+        local names = {}
+        for i = 1, math.min(#q.turnInHere, 2) do names[i] = DB:GetGiverName("npc", q.turnInHere[i]) end
+        lines[#lines + 1] = K.Paint("ready", "Turn in " .. q.title .. " to " .. table.concat(names, " or ") .. " - in here")
+      end
+    end
+    for _, st in ipairs(c.starters or {}) do lines[#lines + 1] = self:StarterLine(st) end
+    for _, h in ipairs(self:PartyHints(area)) do lines[#lines + 1] = K.Paint("muted", "Party: ") .. h end
     -- no cap: the tracker grows to fit every open quest and objective
-    if c.allReady then lines[#lines + 1] = K.Paint("ready", "All done - leave the dungeon to turn in") end
+    if c.allReady and here < #c.quests then
+      lines[#lines + 1] = K.Paint("ready", "All done - leave the dungeon to turn in")
+    end
     if #c.quests == 0 then return DB:GetDungeonName(area), lines end
     return DB:GetDungeonName(area) .. " - " .. ready .. " of " .. #c.quests .. " ready", lines
   end
@@ -155,6 +192,14 @@ function T:Lines()
   end
   local head = route.turnIn and "Turn in - " or (Route:ShortName(route) .. " - step ")
   return head .. current .. " of " .. #route.steps, Cap(lines, self.MAX_LINES)
+end
+
+-- "Loot Edwin VanCleef - starts The Unsent Letter" / "Talk to Zaetar's Spirit - starts Seed of Life".
+function T:StarterLine(st)
+  local DB, names = DQA.Database, {}
+  for i = 1, math.min(#st.npcs, 2) do names[#names + 1] = DB:GetGiverName("npc", st.npcs[i]) end
+  local who = table.concat(names, " or ")
+  return DQA.UIKit.Paint("available", (st.talk and "Talk to " or "Loot ") .. who .. " - starts " .. st.title)
 end
 
 -- Tooltip lines for the checklist's boss drops: "Head of VanCleef: Edwin VanCleef".
@@ -202,9 +247,15 @@ function T:Create()
 
   f:RegisterForDrag("LeftButton")
   f:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-  f:SetScript("OnDragStart", function(self) self.dragging = true; self:StartMoving() end)
+  f:SetScript("OnDragStart", function(self)
+    self.dragging, self.moving = true, true
+    self:StartMoving()
+    DQA.Marker:Sync()
+  end)
   f:SetScript("OnDragStop", function(self)
     self:StopMovingOrSizing()
+    self.moving = nil
+    DQA.Marker:Sync()
     local point, _, relPoint, x, y = self:GetPoint()
     if point then DQA.settings.trackerPos = { point = point, relPoint = relPoint, x = x, y = y } end
   end)
@@ -229,9 +280,23 @@ function T:Create()
   close:HookScript("OnLeave", function() if not f:IsMouseOver() then SetHover(f, false) end end)
   f.close = close
 
+  -- slot for the secure "Mark quest bosses" overlay (Marker.bossButton); tells why when marking is blocked
+  local mark = CreateFrame("Button", nil, f)
+  mark:SetSize(16, 16)
+  mark:SetPoint("TOPRIGHT", -24, -4)
+  local icon = mark:CreateTexture(nil, "ARTWORK")
+  icon:SetAllPoints()
+  icon:SetTexture("Interface\\TargetingFrame\\UI-RaidTargetingIcon_8")
+  K.SetTooltip(mark, "Mark quest bosses", function()
+    return DQA.Marker:Blocked() or "Put raid target icons over the bosses your open quests need."
+  end)
+  mark:Hide()
+  f.mark = mark
+  DQA.Marker:CreateBossButton()
+
   local title = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
   title:SetPoint("TOPLEFT", self.PAD, -self.PAD)
-  title:SetPoint("RIGHT", -22, 0)
+  title:SetPoint("RIGHT", -44, 0)
   title:SetJustifyH("LEFT")
   title:SetTextColor(K.RGB("header"))
   local bodySize, titleSize = self:FontSizes()
@@ -301,14 +366,17 @@ function T:Refresh()
   local title, lines = self:Lines()
   if not title then
     if self.frame then self.frame:Hide() end
+    DQA.Marker:Sync()
     return
   end
   local f = self:Create()
+  f.mark:SetShown(self:Mode() == "checklist" and #DQA.Marker:BossTargets() > 0)
   f.title:SetText(title)
   f.body:SetText(table.concat(lines, "\n"))
   f:SetHeight(math.max(34, (f.title:GetStringHeight() or 15) + (f.body:GetStringHeight() or 13) + 6
     + 2 * self.PAD))
   f:Show()
+  DQA.Marker:Sync()
 end
 
 -- Resets the saved position (Options).
@@ -324,4 +392,5 @@ end
 function T:OnInitialize()
   DQA.Route:OnChange(function() T:Refresh() end)
   DQA.QuestTracker:OnChange(function() T:Refresh() end)
+  if DQA.PartyCheck then DQA.PartyCheck:OnChange(function() T:Refresh() end) end
 end
