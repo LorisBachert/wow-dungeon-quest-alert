@@ -419,6 +419,34 @@ do
     end
     check("FV9 the dungeon quests' objectives are inside their dungeon", insOk)
 
+    local krd, drc, alz, bmh, sht = 16842, 16550, 16620, 16554, 16667
+    check("FV10 Krol'dok, Drowned City, Alcaz, Blackmaw, Shaper's Terrace: known, entrances, instance IDs",
+      D.dungeons[krd] and D.dungeons[drc] and D.dungeons[alz] and D.dungeons[bmh] and D.dungeons[sht]
+      and TD.entrances[krd] and TD.entrances[sht] and TD.instances[3039] == krd and TD.instances[2974] == bmh
+      and D.zones[16591] and D.zones[16591][2] == 2548)
+    r = Chains:Expand(krd, realCtx({ level = 45, faction = "H" }))
+    check("FV11 Krol'dok Horde: the Rog'mar line from A Message in Blood to It Is Time, Brother...",
+      before(r, 93786, 94483) and before(r, 94483, 95427) and before(r, 95427, 95428) and before(r, 95428, 94768)
+      and before(r, 94768, 95278) and before(r, 95278, 94968) and idx(r, 94975) and not idx(r, 94984), order(r))
+    r = Chains:Expand(krd, realCtx({ level = 45, faction = "A" }))
+    check("FV12 Krol'dok Alliance: Riftan's line before Twilight Mementos, Ashe's before Tome of Twilight",
+      before(r, 94879, 94886) and before(r, 94889, 94890) and before(r, 94890, 94983) and before(r, 94907, 94984)
+      and idx(r, 94982) and idx(r, 96771) and not idx(r, 94968), order(r))
+    r = Chains:Expand(drc, realCtx({ level = 40, faction = "H" }))
+    check("FV13 Drowned City Horde: The Vile Reef > Legends > Locating > The Drowned City",
+      before(r, 629, 95748) and before(r, 95748, 95770) and before(r, 95770, 95775) and before(r, 95773, 95776)
+      and idx(r, 95789) and not idx(r, 97130), order(r))
+    r = Chains:Expand(alz, realCtx({ level = 53, faction = "A" }))
+    check("FV14 Alcaz Alliance: Our Man in Theramore > ... > A Bit of Wet Work", before(r, 95194, 95198)
+      and before(r, 95198, 96381) and idx(r, 96772) and idx(r, 96335) and not idx(r, 96332), order(r))
+    r = Chains:Expand(bmh, realCtx({ level = 60, faction = "H" }))
+    check("FV15 Blackmaw: the Timbermaw line before Blackmaw Reclamation; Horde roots",
+      before(r, 86752, 86797) and before(r, 87346, 86814) and before(r, 86814, 92065)
+      and before(r, 92346, 92343) and not idx(r, 92344) and idx(r, 97198), order(r))
+    r = Chains:Expand(sht, realCtx({ level = 60, faction = "A" }))
+    check("FV16 Shaper's Terrace Alliance: Curator Thorius's quests only", idx(r, 95924) and idx(r, 95925)
+      and not idx(r, 95926) and not idx(r, 95928), order(r))
+
     -- Lineage (Dungeons tab): the whole chain with each step's state
     local function lin(l)
       local t = {}

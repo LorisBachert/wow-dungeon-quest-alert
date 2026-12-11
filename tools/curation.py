@@ -75,6 +75,7 @@ ZONE_MAPS = {
     1537: ("Ironforge", 1455, 87), 1637: ("Orgrimmar", 1454, 85), 1638: ("Thunder Bluff", 1456, 88),
     1657: ("Darnassus", 1457, 89),
     16651: ("Shen'dralas", 2652, 0),   # Forever zone south of Desolace (see forever_extras.py)
+    16591: ("Riverglades", 2548, 0),   # Forever zone (Krol'dok Stronghold), wago UiMap 1.60.1.71309
 }
 
 # pfQuest lists a spawn once per zone map that covers it (Thunder Bluff also on the Mulgore and Desolace

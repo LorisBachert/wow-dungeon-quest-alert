@@ -377,6 +377,12 @@ T.entrances = {
   [16611] = { 85, 63.3, 67.5 },  -- Ruins of Lordaeron (above the Undercity) -- verify
   [16732] = { 11, 24.5, 73.4 },  -- Excavation Site: Wetlands -- verify
   [16544] = { 130, 69.6, 46.1 },  -- City of Dalaran (Horde entrance, Lordamere Lake; Alliance through Dalaran) -- verify
+  -- entrance positions from the fan guides (vi.ki, Warcraft Tavern, wowforeverguides) and foreverdb objective spots
+  [16842] = { 16591, 37.5, 37.5 },  -- Krol'dok Stronghold (side cave by the meeting stone) -- verify
+  [16550] = { 33, 21.8, 26.8 },  -- The Drowned City (underwater cavern past the Vile Reef) -- verify
+  [16620] = { 15, 75.8, 13.2 },  -- Alcaz Prison (keep on Alcaz Island) -- verify
+  [16554] = { 16, 38.7, 33.4 },  -- Blackmaw Hold (gate in northern Azshara) -- verify
+  [16667] = { 490, 48.1, 6.1 },  -- The Shaper's Terrace (titan door, northern Un'Goro) -- verify
 }
 
 -- Instance map ID (8th return of GetInstanceInfo) -> dungeon areaID (Classic instance IDs; verify in game)
@@ -405,6 +411,11 @@ T.instances = {
   [2999] = 16611,  -- Ruins of Lordaeron
   [2998] = 16732,  -- Excavation Site: Wetlands
   [2959] = 16544,  -- City of Dalaran
+  [3039] = 16842,  -- Krol'dok Stronghold
+  [2970] = 16550,  -- The Drowned City
+  [2994] = 16620,  -- Alcaz Prison
+  [2974] = 16554,  -- Blackmaw Hold
+  [3001] = 16667,  -- The Shaper's Terrace
 }
 
 -- Mage teleports (route planning, Travel:GetContext): spell ID -> arrival point. Used only by mages who know

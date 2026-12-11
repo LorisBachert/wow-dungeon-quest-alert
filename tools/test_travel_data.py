@@ -41,7 +41,7 @@ dungeons = {int(k) for k, _ in items(D.dungeons)}
 zones = {int(k) for k, _ in items(D.zones)} | {int(k) for k, _ in items(T.zones)}
 byname = {v.n: k for k, v in flights.items()}
 
-check(len(dungeons) == 23, 'D.dungeons should have 23 entries (19 Classic + 4 Forever)')
+check(len(dungeons) == 28, 'D.dungeons should have 28 entries (19 Classic + 9 Forever)')
 for a, b in links:
     check(a in flights, 'link endpoint %s not in flights' % a)
     check(b in flights, 'link endpoint %s not in flights' % b)

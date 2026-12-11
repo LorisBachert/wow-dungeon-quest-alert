@@ -20,7 +20,8 @@ DUNGEON_AREA = {
     "Dire Maul": 2557, "Stratholme": 2017, "Scholomance": 2057,
     # Forever-only dungeons (AreaTable IDs from wago.tools, build 1.60.1.71346; quests in forever_extras.py)
     "The Hall of Thanes": 16919, "Ruins of Lordaeron": 16611, "Excavation Site: Wetlands": 16732,
-    "City of Dalaran": 16544,
+    "City of Dalaran": 16544, "Krol'dok Stronghold": 16842, "The Drowned City": 16550, "Alcaz Prison": 16620,
+    "Blackmaw Hold": 16554, "The Shaper's Terrace": 16667,
 }
 
 def lua_str(s):
