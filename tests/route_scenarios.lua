@@ -809,6 +809,23 @@ do
     check("P6 no others without the checkbox", next(r2.extra) == nil and find(r2, "pickup", 30) == nil)
     local rh = plan(q, CHAIN_S, n, { others = true, level = 24, hidden = { [718] = true } })
     check("P6 hidden dungeon is never added", rh.extra[718] == nil and find(rh, "pickup", 30) == nil, stepKinds(rh))
+    -- per quest: a quest of the dungeon outside the zone set does not keep the fitting one out
+    local q5 = merge(q, { [36] = { n = "WC Far", d = 718, g = { 302 } } })
+    local r5 = plan(q5, CHAIN_S, n, { others = true, level = 24 })
+    check("P6 fitting quest added, the dungeon's out-of-zone quest left out", r5.extra[718] == 1
+      and find(r5, "pickup", 30) ~= nil and find(r5, "pickup", 36) == nil, stepKinds(r5))
+    -- a chain step that only leads to an out-of-zone quest is a wasted detour
+    local st6 = merge(CHAIN_S, { [62] = { n = "WC Step", g = { 301 }, e = { 301 } } })
+    local q6 = merge(q, { [37] = { n = "WC Far Chain", d = 718, g = { 302 }, p = { 62 } } })
+    local r6 = plan(q6, st6, n, { others = true, level = 24 })
+    check("P6 chain step leading only to an out-of-zone quest is left out", r6.extra[718] == 1
+      and find(r6, "pickup", 30) ~= nil and find(r6, "pickup", 62) == nil and find(r6, "pickup", 37) == nil,
+      stepKinds(r6))
+    -- a fitting chain is added whole
+    local q7 = merge(q, { [38] = { n = "WC Near Chain", d = 718, g = { 301 }, p = { 62 } } })
+    local r7 = plan(q7, st6, n, { others = true, level = 24 })
+    check("P6 fitting chain is added with its steps", r7.extra[718] == 3 and find(r7, "pickup", 62) ~= nil
+      and find(r7, "handin", 62) ~= nil and find(r7, "pickup", 38) ~= nil, stepKinds(r7))
   end
 
   -- turn-in mode: route to the turn-ins of ready quests, other ready quests within 60 s on the way
@@ -3565,6 +3582,21 @@ do
     check("AR7 route pick-up step with a position", false)
   end
   R:End()
+  -- AR9: target / mouseover alerts leave out route quests too (shared filter)
+  local Sc = DQA.NPCScanner
+  R:Open(1581)
+  step = nil
+  for _, s in ipairs(R.route and R.route.steps or {}) do
+    if s.kind == "pickup" and not s.done and s.qid then step = s break end
+  end
+  if step then
+    local left = Sc:OffRoute({ step.qid, 999999 })
+    check("AR9 OffRoute drops the route's pick-up, keeps others", #left == 1 and left[1] == 999999)
+  else
+    check("AR9 route pick-up step", false)
+  end
+  R:End()
+  check("AR10 without a route OffRoute keeps every quest", #Sc:OffRoute({ 1, 2 }) == 2)
 end
 
 print(string.format("\nroute: %d passed, %d failed", results.pass, results.fail))

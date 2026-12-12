@@ -76,8 +76,9 @@ have not accepted yet, it shows a popup and plays a sound. It works in any clien
   at the start if it is off cooldown), ending at the dungeon entrance. Quests you can pick up right at the
   entrance come last, just before you go in.
   - Names are matched in your client language or English, case-insensitive; unique partial names work.
-  - Optional checkbox "Include quests for other dungeons on the way": adds in-range dungeons whose
-    quest stops all lie in zones the route visits anyway.
+  - Checkbox "Include quests for other dungeons on the way" (on by default): adds quests of in-range
+    dungeons whose stops (the whole quest chain) lie in zones the route visits anyway.
+  - No alert pops up for a quest giver whose quest is already on your route.
   - The Route tab groups the steps into **stages** by zone: a flight or boat ends a stage, and the last
     stage is "To the dungeon". All stages start open; click a stage header to fold it, or use
     **Collapse all** / **Expand all**. Untick "Group by region" for one flat list of all steps.

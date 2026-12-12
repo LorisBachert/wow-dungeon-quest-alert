@@ -45,6 +45,17 @@ end
 -- 1. Proximity scan
 ------------------------------------------------------------------------
 
+-- Leaves out quests the open route still picks up: the route leads there, no alert for them
+-- (3.7.0 proximity, 3.9.1 also target / mouseover).
+function Scanner:OffRoute(quests)
+  if not (DQA.Route and DQA.Route.route) then return quests end
+  local keep = {}
+  for _, qid in ipairs(quests) do
+    if not DQA.Route:PickupStep({ qid }) then keep[#keep + 1] = qid end
+  end
+  return keep
+end
+
 function Scanner:Tick()
   local s = DQA.settings
   if self.paused then return end
@@ -84,15 +95,7 @@ function Scanner:Tick()
   for key, n in pairs(nearest) do
     if n.d <= radius then
       if not self.inRange[key] then
-        local quests = DQA.QuestTracker:GetAlertableQuests(n.e.kind, n.e.id)
-        -- quests the open route already picks up: the route leads there, no proximity alert (3.7.0)
-        if DQA.Route and DQA.Route.route then
-          local keep = {}
-          for _, qid in ipairs(quests) do
-            if not DQA.Route:PickupStep({ qid }) then keep[#keep + 1] = qid end
-          end
-          quests = keep
-        end
+        local quests = self:OffRoute(DQA.QuestTracker:GetAlertableQuests(n.e.kind, n.e.id))
         if #quests > 0 then
           self.inRange[key] = true
           DQA.AlertManager:Trigger({
@@ -128,7 +131,7 @@ function Scanner:CheckUnit(unit)
   local kind, id = DQA.Utils.UnitID(unit)
   if not kind or not DQA.Database:IsGiver(kind, id) then return end
   DQA.Database:RememberGiverName(kind, id, UnitName(unit))
-  local quests = DQA.QuestTracker:GetAlertableQuests(kind, id)
+  local quests = self:OffRoute(DQA.QuestTracker:GetAlertableQuests(kind, id))
   if #quests == 0 then return end
 
   local text, position

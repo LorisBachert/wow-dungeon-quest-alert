@@ -28,7 +28,7 @@ Config.DEFAULTS = {
   debug         = false,
   ovShowCompleted = true,    -- Dungeons tab filters
   ovOnlyRange     = false,
-  routeOthers     = false,
+  routeOthers     = true,     -- route: add fitting quests of other dungeons (3.9.1: default on)
   routeGrouped    = true,     -- Route tab: steps grouped by region (stages), else one flat list
   routeAutoPin    = true,     -- route: move the map pin to the current step
   checklist       = true,     -- tracker: quest checklist inside dungeons (DungeonChecklist)
@@ -80,6 +80,10 @@ function Config:InitSavedVariables()
   s.popupDuration = nil   -- the alert popup stays until closed; its old duration setting is dropped
   -- 3.0.0: one tracker replaces the mini route tracker; keep its position
   if type(s.trackerPos) ~= "table" and type(s.routeMiniPos) == "table" then s.trackerPos = s.routeMiniPos end
+  -- 3.9.1: "other dungeons" is on by default; turned on once for saved settings too (old default was off)
+  if not s.routeOthers391 then
+    s.routeOthers, s.routeOthers391 = true, true
+  end
   if not self:IsValidRadius(s.radiusMeters) then s.radiusMeters = self.DEFAULTS.radiusMeters end
   if not self:IsValidRadius(s.cityRadiusMeters) then s.cityRadiusMeters = self.DEFAULTS.cityRadiusMeters end
   -- Positions learned by v1 (zone names) are not compatible with world coordinates.

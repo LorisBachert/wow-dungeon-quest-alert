@@ -839,23 +839,47 @@ function Planner:Plan(area, opts)
     table.sort(others)
     for _, other in ipairs(others) do
       if InRange(other) and not IsHidden(other) then
+        -- Per quest (3.9.1): a quest is added when its whole chain fits (positions known, every stop in the
+        -- zone set, nothing exclusive with a routed quest); the dungeon's other quests may stay out.
         local ox = Chains:Expand(other, cctx)
-        local list, ocrumbs, ok, count = {}, {}, true, 0
+        local ok, gOf, failed, ocrumbs = {}, {}, {}, {}
         for _, plan in ipairs(ox.plans) do
-          if not inRoute[plan.qid] then
+          if inRoute[plan.qid] then
+            ok[plan.qid] = true
+          else
             local g = BuildGroup(plan)
             if plan.breadcrumbFor then
               if not g.bad and not Excludes(plan.qid) then ocrumbs[#ocrumbs + 1] = g end
-            elseif g.bad or not AllIn(g) or Excludes(plan.qid) then
-              ok = false
-              break
+            elseif not g.bad and AllIn(g) and not Excludes(plan.qid) and (not plan.after or ok[plan.after]) then
+              ok[plan.qid], gOf[plan.qid] = true, g
             else
-              list[#list + 1] = g
-              if #g.stops > 0 then count = count + 1 end
+              failed[#failed + 1] = plan
             end
           end
         end
-        if ok and count > 0 then
+        -- chain steps that only lead to a quest that does not fit are a wasted detour: left out
+        local function Ancestors(qid, into)
+          while qid and gOf[qid] and not into[qid] do
+            into[qid] = true
+            qid = gOf[qid].plan.after
+          end
+        end
+        local needed, wasted = {}, {}
+        for _, plan in ipairs(ox.plans) do
+          if gOf[plan.qid] and plan.target then Ancestors(plan.qid, needed) end
+        end
+        for _, plan in ipairs(failed) do Ancestors(plan.after, wasted) end
+        local keep, list, count = {}, {}, 0
+        for _, plan in ipairs(ox.plans) do
+          local g = gOf[plan.qid]
+          if g and not (wasted[plan.qid] and not needed[plan.qid])
+              and (not plan.after or inRoute[plan.after] or keep[plan.after]) then
+            keep[plan.qid] = true
+            list[#list + 1] = g
+            if #g.stops > 0 then count = count + 1 end
+          end
+        end
+        if count > 0 then
           for _, g in ipairs(list) do
             groups[#groups + 1] = g
             inRoute[g.qid] = g
@@ -864,7 +888,11 @@ function Planner:Plan(area, opts)
           added = true
           AddCrumbs(ocrumbs)
           for _, b in ipairs(ox.blocked) do AddBlocked(b.qid or b[1], b.reason or b[2]) end
-          AddRuns(ox.runs, other)
+          local orun = {}
+          for _, r in ipairs(ox.runs) do
+            if keep[r.qid or r[1]] or inRoute[r.qid or r[1]] then orun[#orun + 1] = r end
+          end
+          AddRuns(orun, other)
         end
       end
     end

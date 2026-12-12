@@ -31,7 +31,7 @@ World of Warcraft addon for the **WoW: Forever** client. It alerts the player (p
 | `Chains.lua` | `Chains:Expand(area, ctx)`: quest-chain expansion (pure, everything via `ctx`); `Chains:Lineage(qid, ctx)`: the whole chain in front of a quest for display, done steps kept, each `{ qid, state = done/ready/active/next/level/later/unknown }` (branch: done, else active, else most progress, else shortest; other-faction branches left out) |
 | `Planner.lua` | `Planner:Plan(area, opts)`: route building, ordering and progress tracking |
 | `QuestTracker.lua` | Quest status (`GetStatus`: AVAILABLE/ACCEPTED/COMPLETED/PREREQ/LEVEL/FACTION/CLASS/RACE/PROFESSION/EXCLUSIVE…; `IsUnavailable(st)` = faction/class/race/profession), `GetDungeonSummary(area).inRange`, `OnChange` listeners |
-| `NPCScanner.lua` | Periodic `Tick` (proximity alerts and route progress), `GetPlayerWorldPosition()`; 3.7.0: a proximity alert leaves out quests with a not-done pickup step on the open route (`Route:PickupStep`); target / mouseover alerts still show them (with "On your route") |
+| `NPCScanner.lua` | Periodic `Tick` (proximity alerts and route progress), `GetPlayerWorldPosition()`; `Scanner:OffRoute(quests)` leaves out quests with a not-done pickup step on the open route (`Route:PickupStep`), for proximity alerts (3.7.0) and target / mouseover alerts (3.9.1); a popup shown before the route was opened still says "On your route" |
 | `AlertManager.lua`, `SoundManager.lua` | Popup and sound. The popup stays until closed (x / right-click; no timer, the old `popupDuration` setting is dropped on load) or until all its quests are picked up (`Alert:PruneTaken` on `QuestTracker:OnChange`: ACCEPTED/COMPLETED quests leave, a giver with none left is removed); buttons pin, Show on map (`Utils.ShowOnMap`), Plan route, Show, Mark all. Route-aware (`Alert:OnRoute()` via `Route:PickupStep(questIDs)`: a not-done pickup step on the open route): extra line "On your route · step N of M" / "your current step", title "Dungeon quest on your route", Plan route becomes **Show route** (opens the Route tab, never replaces the route); refreshed on `Route:OnChange` |
 | `Marker.lua` | "Mark all" (popup). `SetRaidTarget` is protected on Forever (`ADDON_ACTION_FORBIDDEN`), so the addon never calls it: the clickable button is a secure macro button (`Marker.button`, `SecureActionButtonTemplate`, type `macro`, on `UIParent`, not a popup child: a protected child would block showing the popup in combat) laid over the popup's insecure slot button `f.mark` by `Marker:Sync()` while the popup is shown, out of combat, not dragged and not `Blocked()` (combat, raid without lead/assist). `PreClick` (once per click: press and release) builds the macro `BuildMacro()`: per nearby giver (within `Config:RadiusYards()` plus the popup's givers, nearest first, icons 1..8, <= `MACRO_MAX` 1023 chars) `/cleartarget` `/targetexact <name>` `/tm <icon>`, then `/cleartarget`; names via `DB:GetGiverName` (localized when seen). Icons stay per giver in `wanted` until a zone change; a giver seen with its icon (target / mouseover / nameplates, GUID NPC ID else name) is left out (`/tm` toggles). Success can't be read back. Overlay hidden on `PLAYER_REGEN_DISABLED` (before the lockdown), re-synced after combat. `IconFor(kind, id)` shows the icon in the popup. `OnLogin` restores `settings.markerCVars` left by the old Mark all (friendly nameplates on). 3.7.0 "Mark quest bosses": second secure button `Marker.bossButton` over the tracker's skull slot `Tracker.frame.mark` (shown in checklist mode when `Marker:BossTargets()` is not empty: droppers of open boss drops, named kill targets (need 1) found by name among the wing NPCs and the quest's `t`, droppers of quest-starting items), `BuildMacro(ids, BOSS_ORDER)` (skull, cross, ...); `Sync` places both overlays (hidden while the tracker is being dragged: `frame.moving`) |
 | `Route.lua` | Route controller without frames (3.0.0): `Route.route`, `Open(area, turnIn, show)` (show = also open the Route tab; player actions pass it, the automatic turn-in does not), `Replan`, `Recalculate`, `End`, `Refresh`, `Navigate` (auto-pin + TomTom), `PinCurrent`, `ShowCurrentOnMap`, `RestorePin` (after "Show on map", auto-pin only), `Save` / `OnLogin` / `TryRestore` (persistence, see UI rules), `OnChange(fn(route, current, changed))`, `Title` / `DungeonNames` / `ShortName`, `ProgressText`, `RemainingSeconds`, `StepIcon`; 3.1.0: `Skip(qid, skipped)` / `IsSkipped` (`Route.skip`), `AddDungeon` / `RemoveDungeon` / `AddBlocked(area)` / `Includes(area)` (`Route.with`, at most `MAX_WITH` = 4) |
@@ -127,9 +127,10 @@ Rules:
   - Never route two mutually exclusive quests, including across added dungeons.
 - **Level:** a step whose min level is above the player's level is blocked ("requires level N") together with everything that depends on it.
 - **Objectives inside another instance:** shown as a "Run <dungeon> for <quest>" step. There is no run step for a quest's *own* dungeon.
-- **Other dungeons (checkbox, saved as `settings.routeOthers`):** a dungeon is added only if both hold:
-  - it is `inRange` by `DB.LEVEL_RANGES`;
-  - every stop of its chains lies in the route's zone set. The zone set is the zones with stops plus the arrival zones of travel legs; zones only flown over don't count.
+- **Other dungeons (checkbox, saved as `settings.routeOthers`, default on since 3.9.1, switched on once for saved settings via `routeOthers391`):** per quest (3.9.1; before: all of a dungeon's quests or none). A quest of another dungeon is added only if:
+  - its dungeon is `inRange` by `DB.LEVEL_RANGES` and not hidden;
+  - every stop of its chain lies in the route's zone set, with known positions and nothing exclusive with a routed quest. The zone set is the zones with stops plus the arrival zones of travel legs; zones only flown over don't count.
+  - Chain steps that only lead to quests that don't fit are left out (a wasted detour); the dungeon's blocked quests and runs are merged when at least one of its quests is added.
 - **Travel costs** (`Travel.CONST`):
 
   | Item | Value |
@@ -192,7 +193,7 @@ Rules:
 
 ## Tests
 
-- `python -I tests/run_tests.py`: syntax and Lua 5.1 check, then `tests/scenarios.lua` (146 checks) and `tests/route_scenarios.lua` (577 checks).
+- `python -I tests/run_tests.py`: syntax and Lua 5.1 check, then `tests/scenarios.lua` (146 checks) and `tests/route_scenarios.lua` (582 checks).
   - The Lua 5.1 check also scans `--[[ ]]` block comments line by line: don't put `~` in them.
   - Uses the `lupa` package and the mocked WoW API in `tests/wow_mock.lua` (global `MOCK`). The mock's `Hide()` fires `OnHide` like the client; tests mock `TomTom` as a global and reset it to `nil`.
   - Mocked maps:
@@ -224,7 +225,7 @@ Rules:
 
 ## Conventions
 
-- **Version:** lives in the TOC (`## Version:`), currently 3.9.0. Bump it for releases.
+- **Version:** lives in the TOC (`## Version:`), currently 3.9.1. Bump it for releases.
 - **Git:**
   - Remote `origin` = GitHub `LorisBachert/wow-dungeon-quest-alert`, branch `main`.
   - Git converts line endings to CRLF; the warnings about it are harmless.
