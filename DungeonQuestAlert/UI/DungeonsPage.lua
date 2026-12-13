@@ -439,7 +439,7 @@ function Overview:RenderDetail(area, s)
   f.turnInBtn:SetEnabled(ready > 0)
   f.turnInBtn.tooltipText = ready > 0
     and ("Plan a route to turn in the " .. ready .. " ready quest" .. (ready == 1 and "" or "s") ..
-      " of this dungeon (and ready quests of other dungeons that cost at most 1 minute extra).")
+      " of this dungeon (and ready quests of other dungeons that cost at most 3 minutes extra).")
     or "No quests of this dungeon are ready to turn in."
   list:Begin()
 
@@ -465,7 +465,7 @@ function Overview:RenderDetail(area, s)
   local function questTitle(questID, color, suffix)
     local q = DB:GetQuest(questID)
     return K.Paint(color, DB:GetQuestName(questID)) .. " " .. K.Paint("muted", "(level " .. tostring(q and q.l or "?") .. ")") ..
-      (suffix or "")
+      DB:NoteTags(questID) .. (suffix or "")
   end
 
   -- Quest chains: a dungeon quest with earlier steps gets a +/- and lists them when open.
@@ -497,6 +497,11 @@ function Overview:RenderDetail(area, s)
   end
   -- Adds a dungeon quest line (opts as for list:Add); with a chain: +/- prefix, click toggles, steps below.
   local function addQuest(height, questID, title, opts)
+    local note = DB:NoteTooltip(questID)
+    if note then
+      opts.tooltipTitle = opts.tooltipTitle or DB:GetQuestName(questID)
+      opts.tooltipText = opts.tooltipText and (note .. "\n" .. opts.tooltipText) or note
+    end
     local chain = DQA.Chains:Lineage(questID, chainCtx)
     if #chain < 2 then
       list:Add(height, title, opts)

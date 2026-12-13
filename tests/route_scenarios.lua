@@ -603,6 +603,21 @@ do
   o = Planner:OrderStops({ { key = "r1" }, { key = "l" }, { key = "r5" }, { key = "r6" }, { key = "r7" } },
     line({ start = 0, r1 = 1, l = -1.5, r5 = 5, r6 = 6, r7 = 7 }, 8), "start", "finish")
   check("P2b OrderStops or-opt fixes greedy", keys(o) == "l,r1,r5,r6,r7", keys(o))
+  -- two chains (pickup -> objective -> hand-in) in a plane: cheapest insertion beats nearest-first
+  do
+    local pts = { start = { 0, 0 }, ap = { 15, 18 }, ao = { 9, 17 }, ah = { 3, 4 },
+                  bp = { 20, 13 }, bo = { 19, 2 }, bh = { 14, 20 } }
+    local function c2(a, b)
+      if b == nil then return 0 end
+      local p, q = pts[a], pts[b]
+      return math.sqrt((p[1] - q[1]) ^ 2 + (p[2] - q[2]) ^ 2)
+    end
+    o = Planner:OrderStops({ { key = "ap" }, { key = "ao", deps = { "ap" } }, { key = "ah", deps = { "ao" } },
+      { key = "bp" }, { key = "bo", deps = { "bp" } }, { key = "bh", deps = { "bo" } } }, c2, "start", nil)
+    local t, prev = 0, "start"
+    for _, s in ipairs(o) do t = t + c2(prev, s.key); prev = s.key end
+    check("P2c OrderStops insertion beats nearest-first (87.8 before)", t < 75, keys(o) .. " " .. t)
+  end
 
   -- Synthetic world: flight nodes in Westfall (40) and Redridge (44), entrance of 1581 in Westfall.
   local function TD(extra)
@@ -619,11 +634,13 @@ do
     t = t or {}
     local done, active, ready = t.done or {}, t.active or {}, t.ready or {}
     return { faction = "A", known = t.known or { [0] = { [2001] = true, [2002] = true, [2003] = true } },
-      hearth = t.hearth, hearthName = t.hearthName, teleports = t.teleports, level = t.level or 20, classID = 1,
+      hearth = t.hearth, hearthName = t.hearthName, teleports = t.teleports, noRune = t.noRune, level = t.level or 20, classID = 1,
       isHidden = t.hidden and function(a) return t.hidden[a] and true or false end or nil,
       isDone = function(id) return done[id] and true or false end,
       isActive = function(id) return active[id] and true or false end,
-      isReady = function(id) return ready[id] and true or false end }
+      isReady = function(id) return ready[id] and true or false end,
+      isNotWorth = t.notWorth and function(id) return t.notWorth[id] and true or false end or function() return false end,
+      isOutside = t.outside and function(id) return t.outside[id] and true or false end or function() return false end }
   end
   local NPCS = {
     [101] = { n = "Giver One", s = { { 40, 15, 10 } } },
@@ -663,6 +680,40 @@ do
     local t = {}
     for i, s in ipairs(route.steps) do t[i] = s.kind .. (s.qid and (":" .. s.qid) or "") end
     return table.concat(t, ",")
+  end
+
+  -- quest notes (Data/QuestNotes.lua): not worth it, done outside the instance
+  do
+    local n = npcs({ [210] = { n = "Outer Mob", s = { { 40, 18, 18 } } }, [211] = { n = "Inner Mob" } })
+    local q = { [70] = { n = "Hides", d = 1581, g = { 101 } }, [71] = { n = "Normal", d = 1581, g = { 101 } },
+                [72] = { n = "Outer Work", d = 1581, g = { 103 } }, [73] = { n = "Outer Unknown", d = 1581, g = { 103 } } }
+    local st = { [72] = { n = "Outer Work", g = { 103 }, e = { 103 }, t = { 210 } },
+                 [73] = { n = "Outer Unknown", g = { 103 }, e = { 103 }, t = { 211 } } }
+    local r = plan(q, st, n, { notWorth = { [70] = true } })
+    check("QN1 a quest not worth it is left out and listed", find(r, "pickup", 70) == nil
+      and find(r, "pickup", 71) ~= nil and has(r.notWorth, 70), stepKinds(r))
+    r = plan(q, st, n, { notWorth = { [70] = true }, active = { [70] = true } })
+    check("QN2 a quest not worth it that is in the log stays", not has(r.notWorth, 70))
+    r = plan(q, st, n, { outside = { [72] = true, [73] = true } })
+    local pu, pi = find(r, "pickup", 72)
+    local ob, oi = find(r, "objective", 72)
+    check("QN3 an outside objective is a route stop after the pickup", pu and ob and pi < oi
+      and ob.text == "Complete Outer Work (outside the dungeon)" and find(r, "handin", 72) == nil, stepKinds(r))
+    check("QN4 an outside objective without a spot: no stop, the quest is still picked up",
+      find(r, "pickup", 73) ~= nil and find(r, "objective", 73) == nil and not has(r.noPos, 73), stepKinds(r))
+    r = plan(q, st, n, { outside = { [72] = true }, active = { [72] = true }, ready = { [72] = true } })
+    check("QN5 done outside work: no objective stop", find(r, "objective", 72) == nil, stepKinds(r))
+    local DB = DQA.Database
+    check("QN6 real notes: Deviate Hides is not worth it, done inside or outside", DB:NotWorth(1486) ~= nil
+      and DB:Where(1486) == "both" and DB:Where(7068) == "out" and DB:Where(166) == "in"
+      and DB:NoteTags(1486):find("not worth it", 1, true) ~= nil
+      and DB:NoteTooltip(6921):find("Baron Aquanis", 1, true) ~= nil and DB:NoteTooltip(999999) == nil)
+    local bad = {}
+    for qid, note in pairs(DQA.QuestNotes or {}) do
+      if not DB:GetQuest(qid) and not (DQA.Data.steps or {})[qid] then bad[#bad + 1] = qid end
+      if note.w and note.w ~= "out" and note.w ~= "both" then bad[#bad + 1] = qid end
+    end
+    check("QN7 every note is for a known quest and has a valid w", #bad == 0, table.concat(bad, ","))
   end
 
   -- stop positions
@@ -857,7 +908,18 @@ do
       check("TI4 far ready quest is not added", find(r, "handin", 53) == nil, stepKinds(r))
       check("TI5 hidden dungeon's quest is never added", find(r, "handin", 54) == nil, stepKinds(r))
       check("TI6 candidate without a position is skipped", find(r, "handin", 55) == nil)
+      local listed = {}
+      for _, e in ipairs(r.elsewhere or {}) do listed[e.qid] = e end
+      check("TI4b far ready quest is listed as ready elsewhere, with its position", listed[53] ~= nil
+        and listed[53].pos ~= nil and listed[53].owner == 718 and listed[52] == nil and listed[54] == nil)
     end
+    -- a ready chain step whose objectives were inside another dungeon is turned in on the way too
+    local st = { [56] = { n = "Step In Other", g = { 302 }, e = { 302 }, ins = 718 } }
+    local act2 = { [50] = true, [56] = true }
+    local r2 = plan(q, st, n, { turnIn = true, active = act2, ready = act2 })
+    local h56 = find(r2, "handin", 56)
+    check("TI8 ready chain step of another dungeon on the way is added", h56 ~= nil and h56.owner == 718,
+      stepKinds(r2))
     local rn = plan(q, {}, n, { active = active, ready = ready })
     check("TI7 normal plan still ends at the entrance", rn.turnIn == nil and rn.steps[#rn.steps]
       and rn.steps[#rn.steps].kind == "enter", stepKinds(rn))
@@ -1020,7 +1082,7 @@ do
       table.concat(r.unreachable, ",") .. " b=" .. #r.blocked .. " w=" .. table.concat(r.warnings, "|")) or r)
   end
 
-  -- Hearthstone / mage teleports are optional hints, never route steps
+  -- the Hearthstone is an optional hint, never a route step; mage teleports are route steps
   local function kinds(r, kind)
     local n = 0
     for _, s in ipairs(r.steps) do if s.kind == kind then n = n + 1 end end
@@ -1047,26 +1109,30 @@ do
     -- a hearth next to the start saves nothing: no hint
     r = plan(q51, {}, npcs(), { hearth = P(40, 20, 11), hearthName = "Near Inn" })
     check("P15e no hint when it saves too little", hints(r) == "", hints(r))
-    -- mage teleport: may be offered on any stretch, not only the first
+    -- mage teleports are real route legs: the route is planned around them (not a hint)
     local port = { pos = P(44, 11, 20), name = "Red City", spell = 1 }
     r = plan(q51, {}, npcs(), { teleports = { port } })
-    check("P17 teleport: no teleport step, a hint instead", kinds(r, "teleport") == 0
-      and r.steps[1].hint and r.steps[1].hint.kind == "teleport"
-      and r.steps[1].hint.text:find("Teleport to Red City", 1, true) == 1, hints(r))
-    -- back to Westfall after the Redridge pickup: the teleport is offered again (start is in Westfall)
+    local t1 = r.steps[1]
+    check("P17 teleport: a teleport step, no hint", kinds(r, "teleport") >= 1 and hints(r) == ""
+      and t1.kind == "teleport" and t1.text:find("Teleport to Red City", 1, true) == 1
+      and r.seconds < base.seconds, stepKinds(r))
+    -- back to Westfall after the Redridge pickup: teleports are used on later stretches too
     local wport = { pos = P(40, 12, 12), name = "West City", spell = 2 }
     r = plan(q51, {}, npcs(), { teleports = { port, wport } })
     local later = false
     for i, s in ipairs(r.steps) do
-      if i > 1 and s.hint and s.hint.kind == "teleport" then later = true end
+      if i > 1 and s.kind == "teleport" then later = true end
     end
-    check("P17b teleports are offered after the first stretch too", later, hints(r))
-    -- the hint's icon is that teleport's own icon (Undercity, not the generic Orgrimmar one)
+    check("P17b teleports are used after the first stretch too", later, stepKinds(r))
+    -- the step's icon is that teleport's own icon (Undercity, not the generic Orgrimmar one)
     r = plan(q51, {}, npcs(), { teleports = { { pos = P(44, 11, 20), name = "Undercity", spell = 3563 } } })
-    local h = r.steps[1].hint
-    local icon = h and DQA.Route:HintIcon(h) or ""
-    check("P17c teleport hint carries its spell and city icon", h and h.spell == 3563
+    local ts = r.steps[1]
+    local icon = ts and DQA.Route:StepIconOf(ts) or ""
+    check("P17c teleport step carries its spell and city icon", ts and ts.kind == "teleport" and ts.spell == 3563
       and icon:find("Spell_Arcane_TeleportUnderCity", 1, true) ~= nil and not icon:find("Orgrimmar", 1, true), icon)
+    -- with a teleport and a Hearthstone, the Hearthstone is only offered when it beats the teleport route
+    r = plan(q51, {}, npcs(), { teleports = { port }, hearth = P(44, 10, 21), hearthName = "Lakeshire Inn" })
+    check("P17e Hearthstone not suggested when a teleport already gets there", hints(r) == "", hints(r))
     check("P17d Hearthstone hint keeps the Hearthstone icon",
       DQA.Route:HintIcon({ kind = "hearth" }):find("INV_Misc_Rune_01", 1, true) ~= nil)
   end
@@ -1086,14 +1152,19 @@ do
     check("P18b mage: the known spells of the own faction", names() == "Stormwind,Ironforge", names())
     MOCK.items = {}
     check("P18c no Rune of Teleportation: no teleports", names() == "", names())
+    check("P18f no Rune of Teleportation: the context says so", Travel:GetContext().noRune == true)
+    local rr = plan({ [51] = { n = "Red Target", d = 1581, g = { 103 } } }, {}, npcs(), { noRune = true })
+    local warned = false
+    for _, w in ipairs(rr.warnings) do if w:find("Rune of Teleportation", 1, true) then warned = true end end
+    check("P18g no Rune of Teleportation: the route warns", warned)
     MOCK.items = { [17031] = 1 }
-    local saveS = S.routeShortcuts
-    S.routeShortcuts = false
+    local saveS, saveT = S.routeShortcuts, S.routeTeleports
+    S.routeShortcuts, S.routeTeleports = false, true
     local c = Travel:GetContext()
-    check("P18d hints off: no hearth, no teleports in the context", c.hearth == nil and #c.teleports == 0)
-    S.routeShortcuts = true
-    check("P18e hints on: teleports in the context", #Travel:GetContext().teleports == 2)
-    S.routeShortcuts = saveS
+    check("P18d hints off: no hearth, teleports still in the context", c.hearth == nil and #c.teleports == 2)
+    S.routeTeleports = false
+    check("P18e teleports off: none in the context", #Travel:GetContext().teleports == 0)
+    S.routeShortcuts, S.routeTeleports = saveS, saveT
     MOCK.player.classID, MOCK.spells, MOCK.items = saveClass, nil, nil
   end
 
@@ -2777,6 +2848,17 @@ do
   QT:Changed()
   enter(); leave()
   check("X3 nothing ready: no turn-in route", UI.route == nil)
+  -- a quest without objectives (deliver / talk to) is ready as soon as it is in the log
+  local saveObjX = MOCK.objectives
+  MOCK.objectives = { [166] = {} }
+  check("X3c a quest without objectives is ready", QT:IsReadyForTurnIn(166) == true)
+  MOCK.objectives = { [166] = { { text = "x", finished = false } } }
+  check("X3d a quest with an open objective is not", QT:IsReadyForTurnIn(166) == false)
+  MOCK.onQuest[166] = nil
+  MOCK.objectives = { [166] = {} }
+  check("X3e not in the log: not ready", QT:IsReadyForTurnIn(166) == false)
+  MOCK.onQuest[166] = true
+  MOCK.objectives = saveObjX
   MOCK.questComplete[166] = true
   S.routeTurnIn = false
   QT:Changed()

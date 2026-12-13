@@ -37,7 +37,10 @@ Config.DEFAULTS = {
   entranceWarning = true,     -- near a dungeon entrance: warn about its quests not picked up yet (3.7.0)
   routeTurnIn     = true,     -- start the turn-in route when leaving a dungeon with ready quests
   routeTomTom     = true,     -- route: TomTom waypoint on the current step, if TomTom is loaded
-  routeShortcuts  = true,     -- route: optional Hearthstone / mage teleport hints on steps (never required)
+  routeShortcuts  = true,     -- route: optional Hearthstone hints on steps (never required)
+  routeTeleports  = true,
+  routeSkipNotWorth = false,
+  checklistTips   = true,     -- tracker checklist: a "what to do" tip under each open quest (QuestNotes)  -- route: leave out quests marked not worth the effort (Data/QuestNotes.lua)     -- route: mages travel by their known teleports (real route steps)
   trackerFont     = "default", -- tracker font (Tracker.FONTS key; "default" = the game's localized font)
   trackerFontSize = 13,       -- tracker body text size (Tracker.FONT_SIZES); the title is 2 points larger
   -- routeMiniPos (2.x, no default): old mini route tracker position, migrated to trackerPos

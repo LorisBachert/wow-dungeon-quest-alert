@@ -144,10 +144,16 @@ function T:Lines()
               (o.wing and K.Paint("muted", K.DOT .. o.wing) or "")
           end
         end
+        -- where (outside the instance?) and what to do (Data/QuestNotes.lua)
+        local w = DB.WHERE_TEXT[DB:Where(q.qid)]
+        local note = DB:GetNote(q.qid)
         if any then
-          lines[#lines + 1] = "    " .. K.Paint("muted", "for " .. q.title)
+          lines[#lines + 1] = "    " .. K.Paint("muted", "for " .. q.title .. (w and (K.DOT .. w) or ""))
         else
-          lines[#lines + 1] = K.Paint("accepted", q.title)
+          lines[#lines + 1] = K.Paint("accepted", q.title) .. (w and K.Paint("muted", K.DOT .. w) or "")
+        end
+        if note and note.tip and DQA.settings.checklistTips ~= false then
+          lines[#lines + 1] = "    " .. K.Paint("muted", note.tip)
         end
       end
     end
@@ -178,7 +184,7 @@ function T:Lines()
     return "Route complete",
       { K.Paint("ready", #route.steps > 0 and ("All " .. #route.steps .. " steps done") or "Nothing to do") }
   end
-  local lines = { Route:StepIcon(step.kind) .. " " .. (step.text or "") }
+  local lines = { Route:StepIconOf(step) .. " " .. (step.text or "") }
   local where = step.sub or ""
   local pos = DQA.NPCScanner:GetPlayerWorldPosition()
   if pos and step.pos and step.pos.continent == pos.continent then

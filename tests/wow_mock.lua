@@ -258,9 +258,11 @@ C_QuestLog = {
 }
 -- Legacy quest log leaderboard (fallback): the log index is the quest ID itself in the mock
 function GetQuestLogIndexByID(id) return MOCK.onQuest[id] and id or 0 end
-function GetNumQuestLeaderBoards(index) local o = MOCK.objectives and MOCK.objectives[index]; return o and #o or 0 end
+-- no mocked objectives: one unknown objective (a quest is never ready by default)
+function GetNumQuestLeaderBoards(index) local o = MOCK.objectives and MOCK.objectives[index]; return o and #o or 1 end
 function GetQuestLogLeaderBoard(i, index)
-  local o = MOCK.objectives[index][i]
+  local o = MOCK.objectives and MOCK.objectives[index] and MOCK.objectives[index][i]
+  if not o then return nil end
   return o.text, "monster", o.finished
 end
 -- Instances: MOCK.instance = { type = "party", id = 36 } or nil (outside)

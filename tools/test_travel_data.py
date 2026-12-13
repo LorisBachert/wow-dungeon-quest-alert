@@ -8,7 +8,11 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ADDON = os.path.join(os.path.dirname(HERE), 'DungeonQuestAlert', 'Data')
 if len(sys.argv) > 1:
     sys.path.insert(0, sys.argv[1])
-import lupa.lua54 as lupa_mod  # noqa: E402
+try:
+    import lupa.lua54 as lupa_mod  # noqa: E402
+except ImportError:
+    # Windows application control may block one of lupa's runtime DLLs: take the closest one that loads
+    import lupa.lua53 as lupa_mod  # noqa: E402
 
 lua = lupa_mod.LuaRuntime(unpack_returned_tuples=True)
 loader = lua.eval('function(src, name, ns) local f = assert(load(src, "@" .. name)); f("DungeonQuestAlert", ns) end')

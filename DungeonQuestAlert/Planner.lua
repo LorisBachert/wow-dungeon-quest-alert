@@ -67,7 +67,7 @@ function Planner.QuestLogMax()
   if type(max) == "number" and max >= 20 and max <= 50 then return max end
   return LOG_MAX
 end
-Planner.TURNIN_DETOUR = 60   -- seconds: max extra travel for a turn-in of another dungeon "on the way"
+Planner.TURNIN_DETOUR = 180   -- seconds: max extra travel for a turn-in of another dungeon "on the way"
 Planner.LEARNED_ZONE_RADIUS = 1500   -- yards: a learned position takes the zone of a static spawn this close
 Planner.ENTRANCE_NEAR = 250   -- yards: stops this close to the entrance come last (picked up on the way in)
 Planner.HINT_MIN = 60   -- seconds: a Hearthstone / mage teleport shortcut must save this much to be offered
@@ -104,7 +104,7 @@ function Planner:OrderStops(stops, costFn, startKey, finishKey)
     return c
   end
 
-  -- Greedy: always go to the cheapest stop whose dependencies are done.
+  -- Construction 1, greedy: always go to the cheapest stop whose dependencies are done.
   local placed, order, cur = {}, {}, startKey
   for _ = 1, n do
     local best, bestCost
@@ -132,73 +132,122 @@ function Planner:OrderStops(stops, costFn, startKey, finishKey)
     cur = best.key
   end
 
-  -- Or-opt: move segments of 1..3 stops to a cheaper position while every stop stays after its deps.
-  -- K[0] = start, K[1..n] = stops, K[n+1] = finish (nil finish costs nothing).
-  local function key(i)
-    if i == 0 then return startKey end
-    if i == n + 1 then return finishKey end
-    return order[i].key
+  local function total(o)
+    local t, prev = 0, startKey
+    for _, s in ipairs(o) do t = t + cost(prev, s.key); prev = s.key end
+    return t + cost(prev, finishKey)
   end
-  local function dependsOn(a, b)   -- does stop a depend on stop b?
-    for _, d in ipairs(deps[a]) do
-      if d == b then return true end
-    end
-    return false
-  end
-  local improved, passes = true, 0
-  while improved and passes < 50 do
-    improved, passes = false, passes + 1
-    for L = 1, 3 do
-      local i = 1
-      while i + L - 1 <= n do
-        local e = i + L - 1
-        local removeGain = cost(key(i - 1), key(i)) + cost(key(e), key(e + 1)) - cost(key(i - 1), key(e + 1))
-        local bestJ, bestDelta = nil, 1e-6
-        for j = 0, n do
-          if j < i - 1 or j > e then
-            local add = cost(key(j), key(i)) + cost(key(e), key(j + 1)) - cost(key(j), key(j + 1))
-            local delta = removeGain - add
-            if delta > bestDelta then
-              -- precedence: moving forward past K[e+1..j], or backward before K[j+1..i-1]
-              local ok = true
-              local lo, hi = (j > e) and e + 1 or j + 1, (j > e) and j or i - 1
-              for m = lo, hi do
-                local km = order[m].key
-                for s = i, e do
-                  local ks = order[s].key
-                  if (j > e and dependsOn(km, ks)) or (j < i - 1 and dependsOn(ks, km)) then ok = false break end
-                end
-                if not ok then break end
-              end
-              if ok then bestJ, bestDelta = j, delta end
+
+  -- Construction 2, cheapest insertion: of the stops whose dependencies are placed, insert the one that adds
+  -- the least, at its cheapest position after its last dependency. Avoids the greedy's long way back for a
+  -- stop it passed by early.
+  local function insertion()
+    local o, at = {}, {}
+    for _ = 1, n do
+      local bestS, bestI, bestD
+      for _, s in ipairs(stops) do
+        if not at[s.key] then
+          local lo, ok = 1, true
+          for _, d in ipairs(deps[s.key]) do
+            if not at[d] then ok = false break end
+            for i, x in ipairs(o) do
+              if x.key == d and i + 1 > lo then lo = i + 1 end
+            end
+          end
+          if ok then
+            for i = lo, #o + 1 do
+              local a = i == 1 and startKey or o[i - 1].key
+              local b = o[i] and o[i].key or finishKey
+              local delta = cost(a, s.key) + cost(s.key, b) - cost(a, b)
+              if not bestD or delta < bestD then bestS, bestI, bestD = s, i, delta end
             end
           end
         end
-        if bestJ then
-          local seg = {}
-          for s = i, e do seg[#seg + 1] = order[s] end
-          local rest = {}
-          for m = 1, n do
-            if m < i or m > e then rest[#rest + 1] = order[m] end
-            if m == bestJ then
-              for _, s in ipairs(seg) do rest[#rest + 1] = s end
+      end
+      if not bestS then return nil end   -- cyclic dependencies: keep the greedy order
+      table.insert(o, bestI, bestS)
+      at[bestS.key] = true
+    end
+    return o
+  end
+
+  -- Or-opt: move segments of 1..3 stops to a cheaper position while every stop stays after its deps.
+  -- K[0] = start, K[1..n] = stops, K[n+1] = finish (nil finish costs nothing).
+  local function improve(order)
+    local function key(i)
+      if i == 0 then return startKey end
+      if i == n + 1 then return finishKey end
+      return order[i].key
+    end
+    local function dependsOn(a, b)   -- does stop a depend on stop b?
+      for _, d in ipairs(deps[a]) do
+        if d == b then return true end
+      end
+      return false
+    end
+    local improved, passes = true, 0
+    while improved and passes < 50 do
+      improved, passes = false, passes + 1
+      for L = 1, 3 do
+        local i = 1
+        while i + L - 1 <= n do
+          local e = i + L - 1
+          local removeGain = cost(key(i - 1), key(i)) + cost(key(e), key(e + 1)) - cost(key(i - 1), key(e + 1))
+          local bestJ, bestDelta = nil, 1e-6
+          for j = 0, n do
+            if j < i - 1 or j > e then
+              local add = cost(key(j), key(i)) + cost(key(e), key(j + 1)) - cost(key(j), key(j + 1))
+              local delta = removeGain - add
+              if delta > bestDelta then
+                -- precedence: moving forward past K[e+1..j], or backward before K[j+1..i-1]
+                local ok = true
+                local lo, hi = (j > e) and e + 1 or j + 1, (j > e) and j or i - 1
+                for m = lo, hi do
+                  local km = order[m].key
+                  for s = i, e do
+                    local ks = order[s].key
+                    if (j > e and dependsOn(km, ks)) or (j < i - 1 and dependsOn(ks, km)) then ok = false break end
+                  end
+                  if not ok then break end
+                end
+                if ok then bestJ, bestDelta = j, delta end
+              end
             end
           end
-          if bestJ == 0 then
-            local front = {}
-            for _, s in ipairs(seg) do front[#front + 1] = s end
-            for _, s in ipairs(rest) do front[#front + 1] = s end
-            rest = front
+          if bestJ then
+            local seg = {}
+            for s = i, e do seg[#seg + 1] = order[s] end
+            local rest = {}
+            for m = 1, n do
+              if m < i or m > e then rest[#rest + 1] = order[m] end
+              if m == bestJ then
+                for _, s in ipairs(seg) do rest[#rest + 1] = s end
+              end
+            end
+            if bestJ == 0 then
+              local front = {}
+              for _, s in ipairs(seg) do front[#front + 1] = s end
+              for _, s in ipairs(rest) do front[#front + 1] = s end
+              rest = front
+            end
+            order = rest
+            improved = true
+          else
+            i = i + 1
           end
-          order = rest
-          improved = true
-        else
-          i = i + 1
         end
       end
     end
+    return order
   end
-  return order
+
+  local best = improve(order)
+  local alt = n > 2 and insertion()
+  if alt then
+    alt = improve(alt)
+    if total(alt) < total(best) - 1e-6 then best = alt end
+  end
+  return best
 end
 
 -- Splits stops into { stops elsewhere }, { stops near the entrance } (pure). Near: same continent and within
@@ -293,7 +342,7 @@ function Planner:Plan(area, opts)
 
   local AddBlocked   -- forward declaration (defined with the blocked list below)
   local route = { area = area, steps = {}, blocked = {}, noPos = {}, inside = {}, unreachable = {}, warnings = {},
-    seconds = 0, extra = {}, with = {}, skipped = {} }
+    seconds = 0, extra = {}, with = {}, skipped = {}, notWorth = {} }
   -- the dungeons of this route: area first, then opts.with (known, no duplicates)
   local areaSet = { [area] = true }
   for _, w in ipairs(opts.with or {}) do
@@ -410,6 +459,10 @@ function Planner:Plan(area, opts)
     isReady = ctx.isReady or function(q) return QT:IsReadyForTurnIn(q) end,
     isSkipped = function(q) return skip[q] and true or false end,
     isIgnored = ctx.isIgnored or function(q) return QT:IsIgnored(q) end,
+    isNotWorth = ctx.isNotWorth or function(q)
+      return DQA.settings and DQA.settings.routeSkipNotWorth and DB:NotWorth(q) ~= nil or false
+    end,
+    isOutside = ctx.isOutside or function(q) return DB:Where(q) == "out" end,
     dungeonName = DungeonName,
     questName = QName,
   }
@@ -439,15 +492,19 @@ function Planner:Plan(area, opts)
     return QT:IsDungeonHidden(a)
   end
 
-  -- Travel graph: built once per plan. The route itself never needs the Hearthstone or a mage teleport;
-  -- a second graph with them (only when one is usable) finds optional shortcuts, shown as step hints.
+  -- Travel graph: built once per plan. Mage teleports are real route legs (ctx.teleports: the route is ordered
+  -- around them); the Hearthstone never is: a second graph with it (only when usable) finds optional
+  -- shortcuts, shown as step hints.
   local plainCtx = {}
   for k, v in pairs(ctx) do plainCtx[k] = v end
-  plainCtx.hearth, plainCtx.teleports = nil, nil
+  plainCtx.hearth = nil
   local graph = Travel:NewGraph(travel, plainCtx)
   for _, w in ipairs(graph.warnings) do route.warnings[#route.warnings + 1] = w end
+  if ctx.noRune then
+    route.warnings[#route.warnings + 1] = "No Rune of Teleportation in your bags: planned without your teleports"
+  end
   local hintGraph
-  if ctx.hearth or (ctx.teleports and #ctx.teleports > 0) then hintGraph = Travel:NewGraph(travel, ctx) end
+  if ctx.hearth then hintGraph = Travel:NewGraph(travel, ctx) end
   local trees, hintTrees = {}, {}
   local posOf = { start = start }
   local function Tree(k)
@@ -518,7 +575,8 @@ function Planner:Plan(area, opts)
     if plan.objective then
       local t, to = Field(qid, "t"), Field(qid, "to")
       local p, kind, id, listed = Nearest(t, to, pickupPos or start)
-      if listed and not p then g.bad = "noPos" return g end
+      -- an outside objective of a dungeon quest without a known spot: no stop (done on the way in)
+      if listed and not p and not plan.outside then g.bad = "noPos" return g end
       local spot
       if not p then
         -- objective spots without an NPC or object (Forever extras: an area to explore)
@@ -538,7 +596,8 @@ function Planner:Plan(area, opts)
         local pos, who = At(p, kind, id)
         objPos = pos
         g.stops[#g.stops + 1] = { key = qid .. ":o", kind = "objective", qid = qid, owner = plan.owner, pos = pos,
-          text = "Complete " .. name, sub = who .. ", " .. ZoneName(pos.area) }
+          text = "Complete " .. name .. (plan.outside and " (outside the dungeon)" or ""),
+          sub = who .. ", " .. ZoneName(pos.area) }
       end
     end
     if plan.handin and not plan.target then
@@ -603,6 +662,7 @@ function Planner:Plan(area, opts)
   -- Adds the plans of one dungeon of this route (area or opts.with); returns the number of quests with stops.
   local function AddPlans(exp, owner)
     for _, b in ipairs(exp.blocked) do AddBlocked(b.qid or b[1], b.reason or b[2]) end
+    for _, q in ipairs(exp.notWorth or {}) do AddUnique(route.notWorth, q) end
     AddRuns(exp.runs, owner)
     local count = 0
     for _, plan in ipairs(exp.plans) do
@@ -697,7 +757,7 @@ function Planner:Plan(area, opts)
         if l.kind ~= "walk" or l.cost == nil or l.cost >= minWalk then
           out[#out + 1] = { kind = l.kind, text = LegText(l), sub = ZoneName(l.area), pos = l.pos, area = l.area,
             from = l.from, to = l.to, fromId = l.fromId, toId = l.toId, cost = l.cost, done = false,
-            hint = pendingHint }
+            spell = l.spell, hint = pendingHint }
           pendingHint = nil
         end
       end
@@ -770,18 +830,21 @@ function Planner:Plan(area, opts)
 
   if opts.turnIn then
     -- On the way: ready quests of other (not hidden) dungeons, cheapest insertion first, while <= the limit.
-    local cands = {}
-    for qid, rec in pairs(quests) do
-      if rec.d and not areaSet[rec.d] and not inRoute[qid] and not IsHidden(rec.d) and not skip[qid]
-        and cctx.isActive(qid) and cctx.isReady(qid) then
-        local g = BuildGroup({ qid = qid, owner = rec.d, handin = true })
-        if not g.bad and g.stops[1] then
-          local s = g.stops[1]
-          posOf[s.key] = s.pos
-          cands[#cands + 1] = { qid = qid, owner = rec.d, stop = s }
-        end
+    -- Candidates: dungeon quests of other dungeons and chain steps whose objectives are inside another dungeon.
+    local cands, candSeen = {}, {}
+    local function cand(qid, owner)
+      if candSeen[qid] or not owner or areaSet[owner] or inRoute[qid] or IsHidden(owner) or skip[qid]
+        or not cctx.isActive(qid) or not cctx.isReady(qid) then return end
+      candSeen[qid] = true
+      local g = BuildGroup({ qid = qid, owner = owner, handin = true })
+      if not g.bad and g.stops[1] then
+        local s = g.stops[1]
+        posOf[s.key] = s.pos
+        cands[#cands + 1] = { qid = qid, owner = owner, stop = s }
       end
     end
+    for qid, rec in pairs(quests) do cand(qid, rec.d) end
+    for qid, rec in pairs(steps) do cand(qid, rec.ins) end
     table.sort(cands, function(a, b) return a.qid < b.qid end)
     local order = lastOrder or {}
     while #cands > 0 do
@@ -801,6 +864,12 @@ function Planner:Plan(area, opts)
       table.insert(order, bestPos, c.stop)
       inRoute[c.qid] = true
       route.extra[c.owner] = (route.extra[c.owner] or 0) + 1
+    end
+    -- the rest is too far off this route: listed (Notes > Also ready elsewhere), never forgotten silently
+    table.sort(cands, function(a, b) return a.qid < b.qid end)
+    route.elsewhere = {}
+    for _, c in ipairs(cands) do
+      route.elsewhere[#route.elsewhere + 1] = { qid = c.qid, owner = c.owner, pos = c.stop.pos, sub = c.stop.sub }
     end
     route.steps, route.seconds = Build(order)
     return route

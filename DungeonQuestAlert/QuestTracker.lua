@@ -127,9 +127,24 @@ function QT:IsOnQuest(questID)
   return C_QuestLog.GetLogIndexForQuestID(questID) ~= nil
 end
 
--- Objectives done, ready to turn in.
+-- Objectives done, ready to turn in. A quest in the log without any objective (deliver a letter, talk to
+-- someone: Seed of Life) is ready as soon as it is in the log: Classic never flags such a quest complete.
 function QT:IsReadyForTurnIn(questID)
-  return C_QuestLog.IsComplete and C_QuestLog.IsComplete(questID) == true
+  if C_QuestLog.IsComplete and C_QuestLog.IsComplete(questID) == true then return true end
+  if not self:IsOnQuest(questID) then return false end
+  local index = GetQuestLogIndexByID and GetQuestLogIndexByID(questID)
+  if index and index > 0 then
+    if not C_QuestLog.IsComplete and GetQuestLogTitle then
+      local isComplete = select(7, GetQuestLogTitle(index))
+      if isComplete == 1 or isComplete == true then return true end
+    end
+    if GetNumQuestLeaderBoards then return (GetNumQuestLeaderBoards(index) or 0) == 0 end
+  end
+  if C_QuestLog.GetQuestObjectives then
+    local list = C_QuestLog.GetQuestObjectives(questID)
+    return type(list) == "table" and #list == 0
+  end
+  return false
 end
 
 local function CharDB() return DQA.charDB end

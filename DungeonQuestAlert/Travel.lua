@@ -2,8 +2,9 @@
   DungeonQuestAlert - Travel.lua
   Travel graph for the route guide: walking, flight paths the character knows, boats/zeppelins/trams,
   the hearthstone (used at most once, at the start) and mage teleports (ctx.teleports: usable from anywhere,
-  at any point of the route, as often as they pay off). The Planner routes without the last two and uses a
-  second graph with them only for optional shortcut hints (settings.routeShortcuts). The hub table (all-pairs costs between flight nodes and
+  at any point of the route, as often as they pay off). The Planner routes with teleports (route steps) but
+  without the hearthstone, and uses a second graph with it only for optional shortcut hints
+  (settings.routeShortcuts). The hub table (all-pairs costs between flight nodes and
   transport docks) is built once per graph; per query only a cheap combination step runs.
 
   The static data (Data/TravelData.lua) is ns.TravelData.
@@ -83,9 +84,24 @@ function Travel:GetTeleports(data)
   return list
 end
 
--- hearth / teleports are only for the optional shortcut hints (settings.routeShortcuts).
+-- A mage who knows a teleport of their faction but has no Rune of Teleportation in the bags.
+function Travel:MissingRune(data)
+  data = data or self.data
+  if not self:IsMage() or not GetItemCount or GetItemCount(C.RUNE_ITEM) > 0 then return false end
+  local known = IsPlayerSpell or IsSpellKnown
+  if not known then return false end
+  local faction = UnitFactionGroup("player") == "Horde" and "H" or "A"
+  for id, t in pairs(data.teleports or {}) do
+    if t.f == faction and known(id) then return true end
+  end
+  return false
+end
+
+-- hearth: only for the optional shortcut hints (settings.routeShortcuts). Mage teleports are part of the route
+-- itself (settings.routeTeleports): a mage travels by teleport whenever it is the fastest way.
 function Travel:GetContext()
-  local shortcuts = DQA.settings and DQA.settings.routeShortcuts
+  local S = DQA.settings
+  local shortcuts = S and S.routeShortcuts
   local hearth, bind
   if shortcuts then hearth, bind = self:GetHearthPos() end
   return {
@@ -93,7 +109,8 @@ function Travel:GetContext()
     known = (DQA.charDB and DQA.charDB.flights) or {},
     hearth = hearth,
     hearthName = bind,
-    teleports = shortcuts and self:GetTeleports() or {},
+    teleports = (S and S.routeTeleports ~= false) and self:GetTeleports() or {},
+    noRune = (S and S.routeTeleports ~= false) and self:MissingRune() or nil,
   }
 end
 

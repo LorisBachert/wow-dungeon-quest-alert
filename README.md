@@ -23,6 +23,9 @@ have not accepted yet, it shows a popup and plays a sound. It works in any clien
     - the detail shows the quests to pick up (giver · zone · distance, map pin button), the quests in
       your quest log (with "ready to turn in"), the quests not available yet with the reason, and the
       completed quests (collapsed; click a section header to show or hide it)
+    - quest notes: "· outside the dungeon" / "· inside or outside" when the work is done outside the
+      instance (outer cave, the zone around it), "· not worth it" for quests that cost much more than
+      they give (e.g. Deviate Hides); hover a quest for a tip on what to do and where
     - a quest behind a **quest chain** shows a **+** and "chain: N / M done": click it to see every
       quest of the chain in order, each with its state (done, in your quest log, pick up next with giver
       and map pin, requires level N, after the quest before); click again to close it
@@ -49,6 +52,9 @@ have not accepted yet, it shows a popup and plays a sound. It works in any clien
     - In Scarlet Monastery, Dire Maul, Maraudon, Blackrock Spire and Stratholme each line names its wing
       ("Kill High Inquisitor Whitemane · Cathedral").
     - Quests you hand in to someone inside the dungeon: "Turn in ... to ... - in here".
+    - A short tip under each quest says what to do ("Click the underwater stone to summon Baron
+      Aquanis") and where; work done outside the instance is marked "outside the dungeon". Turn the tips
+      off with "Show quest tips in the checklist".
     - In a group, the addon asks the other players with the addon which of the dungeon's quests they have
       when you enter, and shows "Party: Mara can pick up X - you have it: share it".
     - The skull button next to the close button puts raid target icons (skull first) over the bosses your
@@ -72,9 +78,16 @@ have not accepted yet, it shows a popup and plays a sound. It works in any clien
   ready to turn in, red = not available yet / blocked, grey = completed.
 - **Route Guide** (`/dqa route <dungeon>`, or **Plan route** in the Dungeons tab, on the Now tab or in the
   popup): plans an ordered route through every quest stop for a dungeon (pick-ups, objectives, hand-ins,
-  full quest chains) and the travel between them (walking, flights, boats, zeppelins, trams, a hearthstone
-  at the start if it is off cooldown), ending at the dungeon entrance. Quests you can pick up right at the
+  full quest chains) and the travel between them (walking, flights, boats, zeppelins, trams and, for
+  mages, their teleports), ending at the dungeon entrance. Quests you can pick up right at the
   entrance come last, just before you go in.
+  - Mages with a Rune of Teleportation travel by their known teleports whenever that is fastest: the
+    route is planned around them and they are route steps ("Teleport to Orgrimmar"). Without a rune the
+    route says so. The Hearthstone stays an optional hint ("Optional: Use your Hearthstone to ...").
+  - Dungeon quests whose work is done outside the instance (e.g. Shadowshard Fragments in the outer
+    caves of Maraudon) get a "Complete <quest> (outside the dungeon)" stop before the entrance.
+  - "Leave out quests not worth the effort" (Options > Route, off by default) drops quests marked
+    "not worth it"; the route lists them under Notes.
   - Names are matched in your client language or English, case-insensitive; unique partial names work.
   - Checkbox "Include quests for other dungeons on the way" (on by default): adds quests of in-range
     dungeons whose stops (the whole quest chain) lie in zones the route visits anyway.
@@ -122,11 +135,13 @@ have not accepted yet, it shows a popup and plays a sound. It works in any clien
   unless you ask.
 - **Turn-in route**: when you leave a dungeon with quests ready to turn in, a route to their quest givers
   starts in the tracker (a chat line tells you; open it in the Route tab), ordered by travel time and
-  ending at the last turn-in. Ready quests of other dungeons are added when they cost at most 1 minute
-  extra. Also from the **Turn in** button in the Dungeons tab or on the Now tab and `/dqa turnin <dungeon>`;
+  ending at the last turn-in. Ready quests of other dungeons (and chain steps done in them) are added when
+  they cost at most 3 minutes extra; the others are listed under "Also ready to turn in", with a map pin,
+  so none is forgotten. Quests without objectives (deliver a letter, talk to someone) count as ready.
+  Also from the **Turn in** button in the Dungeons tab or on the Now tab and `/dqa turnin <dungeon>`;
   turn the automatic route off in the options. Follow-up quests are not included (the quest data has no
   "next quest").
-- 283 dungeon quests across 28 dungeons: Ragefire Chasm, Wailing Caverns, The Deadmines,
+- 286 dungeon quests across 28 dungeons: Ragefire Chasm, Wailing Caverns, The Deadmines,
   Shadowfang Keep, Blackfathom Deeps, The Stockade, Gnomeregan, Razorfen Kraul,
   Scarlet Monastery, Razorfen Downs, Uldaman, Zul'Farrak, Maraudon, Sunken Temple,
   Blackrock Depths, Blackrock Spire (Lower and Upper), Dire Maul, Stratholme and Scholomance,
@@ -216,8 +231,9 @@ The Options tab is grouped:
 - **Quests:** Faction filter · Hide quests missing prerequisites · Hide quests above my level · Alert for
   quests already accepted
 - **Route:** Auto-pin next step · Use TomTom arrow (greyed out when TomTom is not loaded) · Plan turn-in
-  route after a dungeon · Add other dungeons to new routes
-- **Tracker:** Show quest checklist in dungeons · Remind me to loot quest items · Tracker font · Tracker text size · Reset tracker position
+  route after a dungeon · Add other dungeons to new routes · Suggest the Hearthstone · Mages: travel by
+  teleport · Leave out quests not worth the effort
+- **Tracker:** Show quest checklist in dungeons · Show quest tips in the checklist · Remind me to loot quest items · Tracker font · Tracker text size · Reset tracker position
 - **Advanced:** Debug mode · Test Alert · Reset popup position
 
 Value buttons (radius, interval, ...): left-click for the next value, right-click for the previous

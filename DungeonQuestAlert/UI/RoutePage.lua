@@ -38,7 +38,7 @@ local QUEST_STOP = { pickup = true, objective = true, handin = true, run = true 
 local OTHERS_TIP = "Adds the quests of other dungeons in your level range, but only when every stop of their " ..
   "quest chains lies in a zone this route visits anyway (zones you only fly over do not count). Re-plans the route."
 local TURNIN_OTHERS_TIP = "Turn-in routes add ready quests of other dungeons automatically when they cost at " ..
-  "most 1 minute extra."
+  "most 3 minutes extra."
 
 local function StepZone(s)
   return s.area or (s.pos and s.pos.area)
@@ -258,9 +258,9 @@ local function StepLine(list, route, i, current)
   if s.done then
     mark, color = Route.CHECK, K.Hex("completed")
   elseif i == current then
-    mark, color = Route.CURRENT .. Route:StepIcon(s.kind), "|cffffffff"
+    mark, color = Route.CURRENT .. Route:StepIconOf(s), "|cffffffff"
   else
-    mark, color = Route:StepIcon(s.kind), "|cffe6e6e6"
+    mark, color = Route:StepIconOf(s), "|cffe6e6e6"
   end
   local tag = ""
   if s.owner and s.owner ~= route.area then tag = "  " .. K.Paint("muted", "[" .. DB:GetDungeonName(s.owner) .. "]") end
@@ -388,7 +388,20 @@ function RP:Refresh()
   -- Notes: skipped / picked up inside / blocked / no position / unreachable (collapsed by default)
   local skipped = route.skipped or {}
   local inside = route.inside or {}
-  local notes = #skipped + #inside + #route.blocked + #route.noPos + #route.unreachable
+  local elsewhere = route.elsewhere or {}
+  local notWorth = route.notWorth or {}
+  local notes = #skipped + #inside + #route.blocked + #route.noPos + #route.unreachable + #notWorth
+  -- ready quests too far off a turn-in route: always visible, never folded away (they were being forgotten)
+  if #elsewhere > 0 then
+    list:Space(6)
+    list:Header("Also ready to turn in (" .. #elsewhere .. ", off this route)", { color = "ready" })
+    for _, e in ipairs(elsewhere) do
+      list:Add(34, DB:GetQuestName(e.qid), { sub = e.sub, indent = 12, pin = e.pos, pinLabel = DB:GetQuestName(e.qid),
+        tooltipTitle = DB:GetQuestName(e.qid),
+        tooltipText = "Ready to turn in, but more than 3 minutes off this route. Pin it, or plan its own turn-in " ..
+          "route from the Dungeons tab." })
+    end
+  end
   if notes > 0 then
     list:Space(6)
     list:Header("Notes (" .. notes .. ")", { collapsed = not self.notesOpen, onToggle = function()
@@ -403,6 +416,14 @@ function RP:Refresh()
           list:Add(22, DB:GetQuestName(qid), { indent = 20,
             onClick = function() Route:Skip(qid, false) end,
             tooltipTitle = DB:GetQuestName(qid), tooltipText = "Click to add this quest back to the route." })
+        end
+      end
+      if #notWorth > 0 then
+        list:Header("Left out: not worth the effort", { color = "muted", indent = 12, height = 22 })
+        for _, q in ipairs(notWorth) do
+          list:Add(34, DB:GetQuestName(q), { sub = DB:NotWorth(q), indent = 20, tooltipTitle = DB:GetQuestName(q),
+            tooltipText = "Not worth it: " .. (DB:NotWorth(q) or "") .. "\nTurn off Options > Route > " ..
+              "\"Leave out quests not worth the effort\" to route it anyway." })
         end
       end
       if #inside > 0 then

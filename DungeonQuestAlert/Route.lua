@@ -64,6 +64,12 @@ function Route:HintIcon(hint)
   return self:StepIcon(hint and hint.kind)
 end
 
+-- Icon of a route step: a teleport step shows its own city's teleport icon.
+function Route:StepIconOf(step)
+  if step and step.kind == "teleport" and step.spell then return self:HintIcon(step) end
+  return self:StepIcon(step and step.kind)
+end
+
 function Route:StepIcon(kind)
   local K, t = DQA.UIKit, self.STEP_ICON[kind]
   if not t then return "" end

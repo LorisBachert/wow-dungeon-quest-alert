@@ -121,6 +121,8 @@ UNITS = {
     236876: {'coords': [[62.6, 17.9, AZSHARA, 0]]},                   # Legashi Blackguard
     # The Shaper's Terrace (Un'Goro Crater)
     263445: {'coords': [[34.9, 22.0, MULGORE, 0]], 'fac': 'H'},       # Mayena Earthseeker, Skywatcher Plateau
+    # Maraudon (Horde): An'she's Radiance
+    268557: {'coords': [[32.7, 24.2, MULGORE, 0]], 'fac': 'H'},       # Olana Brighthoof, Skywatcher Plateau
 }
 UNIT_NAMES = {
     253471: "Mordent Evenshade",
@@ -132,6 +134,7 @@ UNIT_NAMES = {
     253092: "Alba Fairmoon",
     253279: "Alba Fairmoon",
     264265: "Magus Olvek",
+    268557: "Olana Brighthoof",
     265002: "Ghostly Attendant",
     265003: "Thom Filch",
     264943: "Afadra Dunwall",
@@ -230,6 +233,10 @@ QUESTS = {
 
     # --- Past Due (Scarlet Monastery), Alliance; "The Lost Magic of the Runemasters". No prerequisite listed.
     96800: {'lvl': 38, 'min': 30, 'start': {'U': [264265]}, 'end': {'U': [264265]}},
+
+    # --- An'she's Radiance (Maraudon), Horde; recover the crystal from the Shard of Pure Light behind
+    # Landslide (Warcraft Tavern). foreverdb.net 96776 / npc 268557, checked 2026-12-13; objective not recorded.
+    96776: {'lvl': 51, 'min': 43, 'start': {'U': [268557]}, 'end': {'U': [268557]}},
 
     # --- The Hall of Thanes (beneath Ironforge), Alliance ---
     # Underground Map: pick-up not recorded (the Dark Iron Map), handed in to Earthseer Farsen.
@@ -470,6 +477,7 @@ QUEST_NAMES = {
     92752: "Explosive Consultation",
     92753: "Destruction in Deadmines",
     96800: "Past Due",
+    96776: "An'she's Radiance",
     96391: "Underground Map",
     96393: "Old Ironforge Incursion",
     96394: "The Restless Dead",
@@ -564,6 +572,7 @@ INS = {
     93404: "Maraudon",
     92753: "The Deadmines",
     96800: "Scarlet Monastery",
+    96776: "Maraudon",
 }
 INS.update(DUNGEON)   # every objective of these dungeon quests is inside (drops, kills, people to find)
 

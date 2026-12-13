@@ -162,6 +162,10 @@ local function AddPlan(out, seen, ctx, qid, isTarget, after, breadcrumbFor)
     target = isTarget and true or false, after = after, breadcrumbFor = breadcrumbFor }
   if isTarget then
     plan.handin = ready
+    -- a dungeon quest done outside the instance (Data/QuestNotes.lua): its objective is a route stop
+    if ctx.isOutside and ctx.isOutside(qid) and not ready then
+      plan.objective, plan.outside = true, true
+    end
   elseif ins then
     plan.handin = ready
   else
@@ -234,7 +238,7 @@ function Chains:Lineage(qid, ctx)
 end
 
 function Chains:Expand(area, ctx)
-  local out = { plans = {}, blocked = {}, runs = {}, area = area }
+  local out = { plans = {}, blocked = {}, runs = {}, notWorth = {}, area = area }
   local seen, blockedSeen, runSeen, chosen = {}, {}, {}, {}
 
   local function Block(qid, reason)
@@ -247,10 +251,16 @@ function Chains:Expand(area, ctx)
   for qid, q in pairs(ctx.quests or {}) do
     -- ignored dungeon quests (Dungeons tab) are left out silently, unless already in the quest log
     if q.d == area and not (ctx.isIgnored and ctx.isIgnored(qid) and not ctx.isActive(qid)) then
-      targets[#targets + 1] = qid
+      -- quests not worth the effort (Data/QuestNotes.lua, option) are left out unless already in the log
+      if ctx.isNotWorth and ctx.isNotWorth(qid) and not ctx.isActive(qid) then
+        if not ctx.isDone(qid) then out.notWorth[#out.notWorth + 1] = qid end
+      else
+        targets[#targets + 1] = qid
+      end
     end
   end
   table.sort(targets)
+  table.sort(out.notWorth)
 
   for _, target in ipairs(targets) do
     if not ctx.isDone(target) then

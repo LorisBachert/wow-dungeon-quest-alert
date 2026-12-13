@@ -90,6 +90,38 @@ function DB:GetQuestsForGiver(kind, id) return self.byGiver[GiverKey(kind, id)] 
 function DB:IsGiver(kind, id) return kind ~= nil and self.byGiver[GiverKey(kind, id)] ~= nil end
 function DB:GetDungeonQuests(area) return self.byDungeon[area] or {} end
 
+-- Hand-maintained notes (Data/QuestNotes.lua): { w = "out"|"both"|nil, tip, skip }.
+function DB:GetNote(questID) return questID and ns.QuestNotes and ns.QuestNotes[questID] end
+-- Where the quest's objectives are done: "in" (default), "out" (outside the instance) or "both".
+function DB:Where(questID)
+  local n = self:GetNote(questID)
+  return (n and n.w) or "in"
+end
+-- Why the quest is not worth the effort (nil: it is).
+function DB:NotWorth(questID)
+  local n = self:GetNote(questID)
+  return n and n.skip
+end
+DB.WHERE_TEXT = { out = "outside the dungeon", both = "inside or outside" }
+-- Short tags after a quest title: "· outside the dungeon", "· not worth it".
+function DB:NoteTags(questID)
+  local K, out = DQA.UIKit, ""
+  local w = self.WHERE_TEXT[self:Where(questID)]
+  if w then out = out .. K.Paint("muted", K.DOT .. w) end
+  if self:NotWorth(questID) then out = out .. K.Paint("blocked", K.DOT .. "not worth it") end
+  return out
+end
+-- Tooltip text: the tip, where, and why it is not worth it (nil when there is no note).
+function DB:NoteTooltip(questID)
+  local n = self:GetNote(questID)
+  if not n then return nil end
+  local t = {}
+  if n.tip then t[#t + 1] = n.tip end
+  if self.WHERE_TEXT[n.w or ""] then t[#t + 1] = "Done " .. self.WHERE_TEXT[n.w] .. "." end
+  if n.skip then t[#t + 1] = "Not worth it: " .. n.skip end
+  return #t > 0 and table.concat(t, "\n") or nil
+end
+
 ------------------------------------------------------------------------
 -- Localized names (client language), with English fallbacks
 ------------------------------------------------------------------------

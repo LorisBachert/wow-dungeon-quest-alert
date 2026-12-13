@@ -136,16 +136,16 @@ CURATED = [
     ("Crime and Punishment", "Councilman Millstipe", "The Stockade"),
     ("Quell The Uprising", "Warden Thelwater", "The Stockade"),
     ("The Color of Blood", "Nikova Raskol", "The Stockade"),
-    ("Save Techbot!", "Brother Sarno", "Gnomeregan"),
+    ("Save Techbot's Brain!", "Tinkmaster Overspark", "Gnomeregan"),
     ("Gnogaine", "Ozzie Togglevolt", "Gnomeregan"),
     ("The Only Cure is More Green Glow", "Ozzie Togglevolt", "Gnomeregan"),
     ("Essential Artificials", "Klockmort Spannerspan", "Gnomeregan"),
     ("Data Rescue", "Master Mechanic Castpipe", "Gnomeregan"),
-    ("Rig Wars", "Tinkmaster Overspark", "Gnomeregan"),
+    ("Rig Wars", "Nogg", "Gnomeregan"),
     ("Gyrodrillmatic Excavationators", "Shoni the Shilent", "Gnomeregan"),
     ("Gnomer-gooooone!", "Scooty", "Gnomeregan"),
     ("Blueleaf Tubers", "Mebok Mizzyrix", "Razorfen Kraul"),
-    ("Mortality Wanes", "Treshala Fallowbrook", "Razorfen Kraul"),
+    ("Mortality Wanes", "Heralath Fallowbrook", "Razorfen Kraul"),   # giver inside, turned in to Treshala
     ("The Crone of the Kraul", "Falfindel Waywarder", "Razorfen Kraul"),
     ("A Vengeful Fate", "Auld Stonespire", "Razorfen Kraul"),
     ("Going, Going, Guano!", "Master Apothecary Faranell", "Razorfen Kraul"),
@@ -166,7 +166,7 @@ CURATED = [
     ("Uldaman Reagent Run", "Ghak Healtouch", "Uldaman"),
     ("Uldaman Reagent Run", "Jarkal Mossmeld", "Uldaman"),
     ("Reclaimed Treasures", "Krom Stoutarm", "Uldaman"),
-    ("Necklace Recovery", "Talvash del Kissel", "Uldaman"),
+    ("Necklace Recovery", "Dran Droffers", "Uldaman"),
     ("The Lost Tablets of Will", "Advisor Belgrum", "Uldaman"),
     ("Divino-matic Rod", "Chief Engineer Bilgewhizzle", "Zul'Farrak"),
     ("Scarab Shells", "Tran'rek", "Zul'Farrak"),
@@ -189,6 +189,7 @@ CURATED = [
     ("Rot and Regret", "Woodwyrd", "Maraudon"),          # Forever-only, forever_extras.py
     ("Destruction in Deadmines", "Alba Fairmoon", "The Deadmines"),   # Forever-only
     ("Past Due", "Magus Olvek", "Scarlet Monastery"),    # Forever-only
+    ("An'she's Radiance", "Olana Brighthoof", "Maraudon"),   # Forever-only
     ("Dark Iron Legacy", "Franclorn Forgewright", "Blackrock Depths"),
     ("Ribbly Screwspigot", "Yuka Screwspigot", "Blackrock Depths"),
     ("Hurley Blackbreath", "Ragnar Thunderbrew", "Blackrock Depths"),

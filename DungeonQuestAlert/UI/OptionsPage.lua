@@ -182,9 +182,20 @@ function OP:Build(parent)
   Check(right, "Add other dungeons to new routes", "routeOthers",
     "New routes also collect the quests of other dungeons in your level range whose stops lie on the way. " ..
     "The same as the checkbox on the Route tab.")
-  Check(right, "Suggest Hearthstone and mage teleports", "routeShortcuts",
-    "Routes use walking, flight paths and boats only. When your Hearthstone (first step only) or, for mages, " ..
-    "a known teleport with a Rune of Teleportation would be clearly faster, the step shows an optional hint.")
+  Check(right, "Suggest the Hearthstone", "routeShortcuts",
+    "When your Hearthstone (first step only) would be clearly faster than the route, the step shows an " ..
+    "optional hint.")
+  local ports = Check(right, "Mages: travel by teleport", "routeTeleports",
+    "Mages with a Rune of Teleportation in the bags travel by their known teleports whenever that is the " ..
+    "fastest way: the route is planned around them and they show as route steps.")
+  ports.enabled = function() return DQA.Travel:IsMage() end
+  ports.disabledTip = "Only for mages."
+  Check(right, "Leave out quests not worth the effort", "routeSkipNotWorth",
+    "Routes leave out dungeon quests marked \"not worth it\" in the Dungeons tab (long, tedious, small " ..
+    "reward, e.g. Deviate Hides). Quests already in your log stay.", nil, function(v)
+      S().routeSkipNotWorth = v
+      if DQA.Route.route then DQA.Route:Recalculate() end
+    end)
   Check(right, "Group route steps by region", "routeGrouped",
     "On the Route tab, group the steps into foldable regions (stages). Off: one flat list of all steps. " ..
     "The same as the checkbox on the Route tab.", nil, function(v)
@@ -197,6 +208,12 @@ function OP:Build(parent)
     "Inside a dungeon, the tracker lists the quests you carry for it with their objectives. " ..
     "Also: /dqa checklist.", nil, function(v)
       S().checklist = v
+      DQA.DungeonChecklist:Update()
+    end)
+  Check(right, "Show quest tips in the checklist", "checklistTips",
+    "Under each open quest, a short tip on what to do and where (for example \"Click the underwater stone " ..
+    "to summon Baron Aquanis\").", nil, function(v)
+      S().checklistTips = v
       DQA.DungeonChecklist:Update()
     end)
   Check(right, "Remind me to loot quest items", "lootReminder",
