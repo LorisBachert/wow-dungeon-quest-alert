@@ -179,6 +179,9 @@ function OP:Build(parent)
   Check(right, "Plan turn-in route after a dungeon", "routeTurnIn",
     "When you leave a dungeon with quests ready to turn in, start a route to their quest givers (shown in " ..
     "the tracker). Also: the Turn in button in the Dungeons tab and /dqa turnin <dungeon>.")
+  Check(right, "Popup when a dungeon is done", "donePopup",
+    "When the last quest of a dungeon is ready, show where the turn-in route starts and whether walking out " ..
+    "or leaving the group (ported to the graveyard) is faster.")
   Check(right, "Add other dungeons to new routes", "routeOthers",
     "New routes also collect the quests of other dungeons in your level range whose stops lie on the way. " ..
     "The same as the checkbox on the Route tab.")
@@ -218,7 +221,7 @@ function OP:Build(parent)
     end)
   Check(right, "Remind me to loot quest items", "lootReminder",
     "Inside a dungeon, when a boss dies that drops an item for one of your open quest objectives, play the " ..
-    "alert sound and show \"Loot <boss> - <item>\" at the top of the tracker. Bosses only, not items that " ..
+    "alert sound and show \"Loot <boss> - <item>\" in a popup. Bosses only, not items that " ..
     "many monsters drop.", nil, function(v)
       S().lootReminder = v
       if not v then DQA.LootReminder:Clear() end
@@ -249,8 +252,11 @@ function OP:Build(parent)
     "Test Alert", "Show a test popup and play the alert sound.")
   local resetPopup = K.Button(parent, "Reset popup position", 168, 22, function()
     DQA.AlertManager:ResetPosition()
-    DQA:Print("Popup position reset.")
-  end, "Reset popup position", "Move the popup back to its default place at the top of the screen.")
+    if DQA.LootPopup then DQA.LootPopup:ResetPosition() end
+    if DQA.DonePopup then DQA.DonePopup:ResetPosition() end
+    DQA:Print("Popup positions reset.")
+  end, "Reset popup position", "Move the quest alert, loot reminder and dungeon done popups back to their default places " ..
+    "at the top of the screen.")
   Buttons(right, test, resetPopup)
   parent.testAlert, parent.resetPopup = test, resetPopup
 

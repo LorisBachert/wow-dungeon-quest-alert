@@ -1001,6 +1001,56 @@ do
       and find(rt, "enter") == nil, stepKinds(rt))
   end
 
+  -- exit advice (3.12.0): walk out (walk-out time + travel from the entrance) vs. leave the group
+  -- (LEAVE_DELAY + travel from the graveyard)
+  do
+    local DC = DQA.DungeonChecklist
+    local xn = npcs({ [321] = { n = "Exit Ender", s = { { 40, 30, 30 } } }, [322] = { n = "Inner Ender" } })
+    local xq = { [80] = { n = "Exit Ready", d = 1581, g = { 321 }, e = { 321 } } }
+    local act = { [80] = true }
+    local function advice(exits, q, n)
+      local travel = TD()
+      for k, v in pairs(exits) do travel[k] = v end
+      return DC:ExitAdvice(1581, { data = { quests = q or xq, steps = {}, travel = travel, npcs = n or xn, objects = {} },
+        ctx = pctx({ active = act, ready = act }) })
+    end
+    local saveParty = MOCK.party
+    MOCK.party = { "Mate" }
+    local a = advice({ entrances = { [1581] = { 40, 90, 90 } }, graveyards = { [1581] = { 40, 28, 28 } },
+      walkOut = { [1581] = 300 }, LEAVE_DELAY = 60 })
+    check("EX1 leave faster", a and a.best == "leave" and a.leave < a.walk and a.first.kind == "handin"
+      and a.first.qid == 80, a and (tostring(a.walk) .. "/" .. tostring(a.leave)))
+    a = advice({ entrances = { [1581] = { 40, 31, 31 } }, graveyards = { [1581] = { 40, 90, 90 } },
+      walkOut = { [1581] = 60 }, LEAVE_DELAY = 60 })
+    check("EX2 walk faster", a and a.best == "walk" and a.walk < a.leave, a and (tostring(a.walk) .. "/" .. tostring(a.leave)))
+    a = advice({ entrances = { [1581] = { 40, 30, 30 } }, graveyards = { [1581] = { 40, 30, 30 } },
+      walkOut = { [1581] = 80 }, LEAVE_DELAY = 60 })
+    check("EX3 tie counts as walk", a and a.best == "walk" and a.walk - a.leave == 20,
+      a and (tostring(a.walk) .. "/" .. tostring(a.leave)))
+    MOCK.party = {}
+    a = advice({ entrances = { [1581] = { 40, 90, 90 } }, graveyards = { [1581] = { 40, 28, 28 } },
+      walkOut = { [1581] = 300 }, LEAVE_DELAY = 60 })
+    check("EX4 not in a group: no leave", a and a.leave == nil and a.best == nil and a.walk ~= nil)
+    MOCK.party = { "Mate" }
+    local ok
+    ok, a = pcall(advice, { entrances = { [1581] = { 40, 90, 90 } } })
+    check("EX5 no graveyard / walk-out: no comparison, no error", ok and a and a.first and a.best == nil
+      and a.walk == nil and a.leave == nil, tostring(a))
+    a = advice({ entrances = { [1581] = { 40, 90, 90 } }, graveyards = { [1581] = { 40, 28, 28 } },
+      walkOut = { [1581] = 300 }, LEAVE_DELAY = 60 }, { [80] = { n = "Exit Ready", d = 1581, g = { 322 }, e = { 322 } } })
+    check("EX6 nothing to turn in outside: nil", a == nil, a and #a)
+    -- leave faster: the first stop is the graveyard route's, not the entrance route's
+    local xn2 = npcs({ [321] = { n = "Exit Ender", s = { { 40, 30, 30 } } }, [323] = { n = "Near Gate", s = { { 40, 88, 88 } } } })
+    local xq2 = { [80] = { n = "Exit Ready", d = 1581, g = { 321 }, e = { 321 } }, [81] = { n = "Gate Ready", d = 1581, g = { 323 }, e = { 323 } } }
+    act[81] = true
+    a = advice({ entrances = { [1581] = { 40, 90, 90 } }, graveyards = { [1581] = { 40, 28, 28 } },
+      walkOut = { [1581] = 900 }, LEAVE_DELAY = 60 }, xq2, xn2)
+    check("EX7 leave faster: first stop from the graveyard route", a and a.best == "leave" and a.first.qid == 80,
+      a and a.first and a.first.qid)
+    act[81] = nil
+    MOCK.party = saveParty
+  end
+
   -- learned giver positions replace the static spawns
   do
     local r = plan(CHAIN_Q, CHAIN_S, npcs(), { learned = { ["npc:101"] = {} } })
@@ -2056,10 +2106,14 @@ do
     enter()
     MOCK.sounds = {}
     died(BOSS, "Gem Keeper")
+    local LP = DQA.LootPopup
     local title, lines = T:Lines()
-    check("M1 boss with an open quest item dies: reminder, sound, first tracker line",
-      #LR.active == 1 and #MOCK.sounds == 1 and lines and lines[1]:find("Loot Gem Keeper", 1, true) ~= nil
-      and lines[1]:find("Alpha Gem", 1, true) ~= nil, lines and lines[1])
+    local pl = LP:Lines()
+    check("M1 boss with an open quest item dies: reminder, sound, popup line",
+      #LR.active == 1 and #MOCK.sounds == 1 and LP:IsShown() and pl[1]:find("Loot Gem Keeper", 1, true) ~= nil
+      and pl[1]:find("Alpha Gem", 1, true) ~= nil and (pl[2] or ""):find("for Boss Loot", 1, true) ~= nil,
+      pl[1])
+    check("M1b the tracker no longer shows the reminder", not hasLine(lines, "Loot Gem Keeper"))
     MOCK.units.target = { guid = BOSS, name = "Gem Keeper", dead = true }
     MOCK.Fire("PLAYER_TARGET_CHANGED")
     check("M2 same corpse seen again: one reminder, one sound", #LR.active == 1 and #MOCK.sounds == 1)
@@ -2085,7 +2139,7 @@ do
     died(BOSS, "Gem Keeper")
     open(1, 0)
     MOCK.Fire("QUEST_LOG_UPDATE")
-    check("M6 objective counted up: reminder gone", #LR.active == 0)
+    check("M6 objective counted up: reminder gone, popup closed", #LR.active == 0 and not LP:IsShown())
     LR:Clear()
     open(0, 0)
     died(BOSS, "Gem Keeper")
@@ -2095,7 +2149,8 @@ do
     LR:Clear()
     died(BOSS, "Gem Keeper")
     leave()
-    check("M8 leaving the instance clears reminders", #LR.active == 0 and T:Mode() ~= "checklist")
+    check("M8 leaving the instance clears reminders and closes the popup", #LR.active == 0 and not LP:IsShown()
+      and T:Mode() ~= "checklist")
     enter()
     S.lootReminder = false
     died(BOSS, "Gem Keeper")
@@ -2109,8 +2164,7 @@ do
     enter()
     DQA.DungeonChecklist.closed = true
     died(BOSS, "Gem Keeper")
-    title, lines = T:Lines()
-    check("M11 closed checklist: the reminder still shows", T:Mode() == "checklist" and hasLine(lines, "Loot Gem Keeper"))
+    check("M11 closed checklist: the popup still shows", LP:IsShown() and #LR.active == 1)
     -- an unreadable GUID: matched by the dropper's name
     LR:Clear()
     DQA.DungeonChecklist.closed = nil
@@ -2148,9 +2202,13 @@ do
     died(BOSS, "Gem Keeper")
     local before = #LR.active
     DQA.Tracker:Close()
-    check("F3 tracker close with a reminder: reminders cleared, checklist closed",
-      before == 1 and #LR.active == 0 and T:Mode() ~= "checklist", tostring(before))
+    check("F3 tracker close leaves the loot popup alone", before == 1 and #LR.active == 1 and LP:IsShown()
+      and T:Mode() ~= "checklist", tostring(before))
     DQA.DungeonChecklist.closed = nil
+    LP.frame.close:GetScript("OnClick")(LP.frame.close, "LeftButton")
+    check("F3b popup close button dismisses the reminders", #LR.active == 0 and not LP:IsShown())
+    died(BOSS, "Gem Keeper")
+    check("F3c the same corpse does not remind again after closing", #LR.active == 0)
     LR:Clear()
     MOCK.itemRequests = 0
     DQA.DungeonChecklist.requested = {}
@@ -2258,8 +2316,8 @@ do
   MOCK.cleu = { 1, "UNIT_DIED", false, "", "", 0, 0, "Creature-0-1-0-1-639-0000A", "Edwin VanCleef", 0, 0 }
   MOCK.Fire("COMBAT_LOG_EVENT_UNFILTERED")
   MOCK.cleu = nil
-  _, lines = DQA.Tracker:Lines()
-  check("AF11 the dropper of a quest-starting item dies: reminder", #LR.active == 1
+  lines = DQA.LootPopup:Lines()
+  check("AF11 the dropper of a quest-starting item dies: reminder", #LR.active == 1 and #lines == 1
     and lines[1]:find("Loot Edwin VanCleef - it starts The Unsent Letter", 1, true) ~= nil, lines[1])
   MOCK.onQuest[373] = true
   MOCK.Fire("QUEST_LOG_UPDATE")
@@ -3679,6 +3737,82 @@ do
   end
   R:End()
   check("AR10 without a route OffRoute keeps every quest", #Sc:OffRoute({ 1, 2 }) == 2)
+end
+
+-- "Dungeon done" popup (3.12.0): once per visit when the last checklist quest turns ready ---------------
+do
+  local DC, QT, S, DP, R = DQA.DungeonChecklist, DQA.QuestTracker, DQA.settings, DQA.DonePopup, DQA.Route
+  local savePlayer, saveParty, saveSound, saveDone = MOCK.player, MOCK.party, S.sound, S.donePopup
+  MOCK.player = { faction = "Alliance", classID = 1, level = 20, mapID = 1436, x = 0.55, y = 0.45 }
+  MOCK.party = { "Mate" }
+  S.sound = true
+  MOCK.onQuest, MOCK.questComplete, MOCK.objectives, MOCK.completed = {}, {}, {}, { [155] = true }
+  local function enter() MOCK.instance = { type = "party", id = 36 }; MOCK.Fire("ZONE_CHANGED_NEW_AREA") end
+  local function leave() MOCK.instance = nil; MOCK.Fire("ZONE_CHANGED_NEW_AREA"); if R.route then R:End() end end
+  check("DD0 option defaults to on", DQA.Config.DEFAULTS.donePopup == true and S.donePopup == true)
+
+  MOCK.onQuest[166] = true
+  QT:Changed()
+  enter()
+  MOCK.sounds = {}
+  check("DD0b not ready yet: no popup", not (DP and DP:IsShown()))
+  MOCK.questComplete[166] = true
+  MOCK.Fire("QUEST_LOG_UPDATE")
+  check("DD1 last quest turns ready inside: popup + sound", DP and DP:IsShown() and #MOCK.sounds == 1, #MOCK.sounds)
+  local lines = DP and DP:Lines() or {}
+  check("DD2 title and first stop", (lines[1] or ""):find("Dungeon done - The Deadmines", 1, true) ~= nil
+    and (lines[2] or ""):find("Turn-in starts: Turn in", 1, true) ~= nil, table.concat(lines, " | "))
+  check("DD3 comparison marks the faster option", (lines[4] or ""):find("Walk out: ~", 1, true) ~= nil
+    and (lines[4] or ""):find("Leave group: ~", 1, true) ~= nil and (lines[4] or ""):find("(faster)", 1, true) ~= nil,
+    lines[4])
+  local function trackerHas(text)
+    local _, tl = DQA.Tracker:Lines()
+    for _, l in ipairs(tl or {}) do if l:find(text, 1, true) then return true end end
+    return false
+  end
+  local saveAdvice = DC.advice
+  check("DD9 tracker: the advice says which way out", DC.advice and (DC.advice.best ~= "leave"
+    or trackerHas("All done - leaving the group is ~")) and (DC.advice.best == "leave" or trackerHas("All done - walk out to turn in")))
+  DC.advice = { first = saveAdvice.first, walk = 600, leave = 300, best = "leave" }
+  check("DD9b tracker: leaving faster by 5 min", trackerHas("All done - leaving the group is ~5 min faster"))
+  DC.advice = { first = saveAdvice.first, walk = 300 }
+  check("DD9c tracker: only walk out known", trackerHas("All done - walk out to turn in"))
+  DC.advice = nil
+  check("DD9d tracker: no advice keeps the old line", trackerHas("All done - leave the dungeon to turn in"))
+  DC.advice = saveAdvice
+  MOCK.Fire("QUEST_LOG_UPDATE")
+  check("DD4 another quest log update: no second sound", #MOCK.sounds == 1)
+  leave()
+  check("DD7 leaving the instance hides it", not DP:IsShown())
+
+  MOCK.sounds = {}
+  enter()
+  check("DD5 entering with every quest ready: shown once on entry", DP:IsShown() and #MOCK.sounds == 1, #MOCK.sounds)
+  DP:Hide()
+  MOCK.Fire("QUEST_LOG_UPDATE")
+  check("DD5b closed: not shown again on this visit", not DP:IsShown())
+  leave()
+
+  S.donePopup = false
+  enter()
+  check("DD8 option off: no popup", not DP:IsShown())
+  leave()
+  S.donePopup = true
+
+  -- every ready quest is turned in to an NPC inside: nothing to plan, no popup
+  MOCK.onQuest, MOCK.questComplete = {}, {}
+  DQA.Data.steps[990300] = { n = "Inside Turn In", ins = 1581, e = { 990301 } }
+  DQA.Data.npcs[990301] = { n = "Inner Keeper" }
+  MOCK.onQuest[990300], MOCK.questComplete[990300] = true, true
+  QT:Changed()
+  enter()
+  check("DD6 all ready quests turned in inside: no popup", not DP:IsShown())
+  leave()
+  DQA.Data.steps[990300], DQA.Data.npcs[990301] = nil, nil
+
+  MOCK.player, MOCK.party, S.sound, S.donePopup = savePlayer, saveParty, saveSound, saveDone
+  MOCK.onQuest, MOCK.questComplete, MOCK.objectives, MOCK.completed = {}, {}, {}, {}
+  QT:Changed()
 end
 
 print(string.format("\nroute: %d passed, %d failed", results.pass, results.fail))

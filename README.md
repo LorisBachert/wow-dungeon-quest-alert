@@ -64,8 +64,8 @@ have not accepted yet, it shows a popup and plays a sound. It works in any clien
   - **At a dungeon entrance:** if you have not picked up some of its quests yet, the chat lists them with
     their givers and how far away they are, before you go in.
   - **Loot reminder:** when a boss dies that drops an item for one of your open quest objectives, or an
-    item that starts a quest, you hear the alert sound and "Loot <boss> - <item>" appears at the top of
-    the tracker (and in the chat) until the objective counts up, for at most 2 minutes. The addon notices
+    item that starts a quest, you hear the alert sound and a popup says "Loot <boss> - <item>" (also in
+    the chat) until the objective counts up, for at most 2 minutes, or until you close it. The addon notices
     the death in the combat log, when the boss fight is won, or when you target or mouse over the corpse.
     Items that many monsters drop get no reminder. Turn it off in the options. If it stays silent, type
     `/dqa debug`, kill the boss, then `/dqa loot` and report what it prints.
@@ -133,6 +133,12 @@ have not accepted yet, it shows a popup and plays a sound. It works in any clien
   ("(no addon)") the game only tells whether they have the quests that are in *your* log (has it /
   missing). Hints below the grid show who can still pick up a quest you could share. Nothing is sent
   unless you ask.
+- **Dungeon done**: when the last quest of a dungeon is ready, a popup (with the alert sound) shows where
+  the turn-in route will start and which way out is faster: **walk out** (a fixed time from the end boss
+  to the door, plus travel from the entrance) or **leave the group** (about a minute until you are
+  ported to the nearest graveyard, plus travel from there). Leaving the group is only compared in a
+  group, and suggested when it saves at least 30 seconds. The tracker's "All done" line says the same.
+  Both are estimates (travel time only); turn the popup off in the options (Route).
 - **Turn-in route**: when you leave a dungeon with quests ready to turn in, a route to their quest givers
   starts in the tracker (a chat line tells you; open it in the Route tab), ordered by travel time and
   ending at the last turn-in. Ready quests of other dungeons (and chain steps done in them) are added when
@@ -231,7 +237,7 @@ The Options tab is grouped:
 - **Quests:** Faction filter · Hide quests missing prerequisites · Hide quests above my level · Alert for
   quests already accepted
 - **Route:** Auto-pin next step · Use TomTom arrow (greyed out when TomTom is not loaded) · Plan turn-in
-  route after a dungeon · Add other dungeons to new routes · Suggest the Hearthstone · Mages: travel by
+  route after a dungeon · Popup when a dungeon is done · Add other dungeons to new routes · Suggest the Hearthstone · Mages: travel by
   teleport · Leave out quests not worth the effort
 - **Tracker:** Show quest checklist in dungeons · Show quest tips in the checklist · Remind me to loot quest items · Tracker font · Tracker text size · Reset tracker position
 - **Advanced:** Debug mode · Test Alert · Reset popup position

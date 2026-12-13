@@ -331,6 +331,9 @@ function DC:Update()
   if area ~= self.area then
     -- left a dungeon: offer its turn-in route (once there is a map position); entering one cancels that
     self.leftArea = (area == nil) and self.area or nil
+    -- a new visit: the "Dungeon done" popup may show again
+    self.advice, self.doneShown = nil, nil
+    if DQA.DonePopup then DQA.DonePopup:Hide() end
     -- entering a dungeon (e.g. the next wing) ends a turn-in route that was opened automatically
     local R = DQA.Route
     if area and R and R.route and R.route.auto then R:End() end
@@ -340,6 +343,7 @@ function DC:Update()
     if DQA.LootReminder then DQA.LootReminder:OnArea(area) end
     if area and DQA.PartyCheck then DQA.PartyCheck:AutoCheck(area) end
   end
+  if area then self:CheckDone(area) end
   if self.leftArea then self:TryTurnIn() end
   if DQA.Tracker then DQA.Tracker:Refresh() end
 end
@@ -406,6 +410,70 @@ function DC:TryTurnIn()
     DQA.Route:Save()
     DQA:Print("Turn-in route for " .. DQA.Database:GetDungeonName(area) .. " started - see the tracker.")
   end
+end
+
+DC.EXIT_TIE = 30   -- seconds: leaving the group must save at least this much to be advised
+
+-- How to get out of a finished dungeon (3.12.0, "Dungeon done" popup). Plans the turn-in route from the
+-- entrance and from the dungeon's graveyard (where a player removed from the instance lands) and compares:
+-- walk = walk-out time (end boss to the door) + travel, leave = removal delay + travel. leave only in a
+-- group. opts (tests) is merged into the Planner options; the exit tables come from opts.data.travel, else
+-- TravelData. Returns nil when nothing is turned in outside, else
+-- { first = RouteStep, walk = s?, leave = s?, best = "walk"|"leave"|nil, graveyardZone = name? }.
+function DC:ExitAdvice(area, opts)
+  opts = opts or {}
+  local DB, R = DQA.Database, DQA.Route
+  local T = (opts.data and opts.data.travel) or DQA.TravelData or {}
+  local function FirstStop(route)
+    for _, s in ipairs(route.steps) do
+      if s.kind == "pickup" or s.kind == "objective" or s.kind == "handin" then return s end
+    end
+  end
+  local function Plan(p)
+    if not p then return nil end
+    local o = { turnIn = true, start = DB:ResolvePoint(p[1], p[2], p[3]) }
+    if not o.start then return nil end
+    for k, v in pairs(opts) do o[k] = v end
+    local route = DQA.Planner:Plan(area, o)
+    return FirstStop(route) and route or nil
+  end
+  local e, g = T.entrances and T.entrances[area], T.graveyards and T.graveyards[area]
+  local fromEntrance = Plan(e)
+  local fromGraveyard = IsInGroup and IsInGroup() and Plan(g) or nil
+  local first = (fromEntrance and FirstStop(fromEntrance)) or (fromGraveyard and FirstStop(fromGraveyard))
+  if not first then return nil end
+  local walkOut = T.walkOut and T.walkOut[area]
+  local advice = { first = first }
+  if fromEntrance and walkOut then advice.walk = walkOut + R:RemainingSeconds(fromEntrance) end
+  if fromGraveyard then
+    advice.leave = (T.LEAVE_DELAY or 60) + R:RemainingSeconds(fromGraveyard)
+    advice.graveyardZone = DB:GetZoneName(g[1])
+  end
+  if advice.walk and advice.leave then
+    advice.best = (advice.walk - advice.leave >= self.EXIT_TIE) and "leave" or "walk"
+  end
+  -- the route the player will take after leaving the group starts elsewhere: name its first stop
+  if advice.best == "leave" then advice.first = FirstStop(fromGraveyard) end
+  return advice
+end
+
+-- Inside a dungeon: once per visit (doneShown), when every checklist quest is ready and at least one is
+-- turned in outside, work out the exit advice and show the "Dungeon done" popup (settings.donePopup).
+-- self.advice is kept for the tracker's "All done" line.
+function DC:CheckDone(area)
+  if self.doneShown == area or not DQA.settings.donePopup then return end
+  local c = self:Collect(area)
+  if not c.allReady then return end
+  local outside = false
+  for _, q in ipairs(c.quests) do
+    if not q.turnInHere then outside = true end
+  end
+  self.doneShown = area   -- tried once per visit, also when there is nothing to plan
+  if not outside then return end
+  self.advice = self:ExitAdvice(area)
+  if not self.advice then return end
+  if DQA.settings.sound then DQA.SoundManager:Play(true) end
+  if DQA.DonePopup then DQA.DonePopup:Show(area, self.advice) end
 end
 
 -- /dqa checklist: show it again after closing it.

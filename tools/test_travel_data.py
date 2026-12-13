@@ -193,6 +193,21 @@ for z in adj:
 check(len(comps) == 2 and {141, 1657} in comps, 'crossing zones should form the mainland and Teldrassil: %s'
       % [sorted(c) for c in comps])
 
+# Dungeon exits (3.12.0): walk-out time per dungeon, graveyard spots, leave-group delay.
+walk_out = {int(k): v for k, v in items(T.walkOut)} if T.walkOut else {}
+graveyards = {int(k): v for k, v in items(T.graveyards)} if T.graveyards else {}
+check(set(walk_out) == dungeons, 'walkOut must be exactly the dungeon areas')
+for k, s in walk_out.items():
+    check(0 < s <= 900, 'walkOut %s seconds' % k)
+check(len(graveyards) > 0 and set(graveyards) <= dungeons, 'graveyards missing or for an unknown dungeon')
+for k, g in graveyards.items():
+    check(int(g[1]) in zones, 'graveyard %s area %s unknown' % (k, g[1]))
+    check(0 < g[2] <= 100 and 0 < g[3] <= 100, 'graveyard %s coords' % k)
+    mg, me = zone_map.get(int(g[1])), zone_map.get(int(entrances[k][1])) if k in entrances else None
+    if mg in MAP_BOUNDS and me in MAP_BOUNDS:
+        check(MAP_BOUNDS[mg][0] == MAP_BOUNDS[me][0], 'graveyard %s on another continent than its entrance' % k)
+check(T.LEAVE_DELAY == 60, 'LEAVE_DELAY must be 60')
+
 if fails:
     for f in fails:
         print('FAIL:', f)

@@ -32,9 +32,10 @@ Config.DEFAULTS = {
   routeGrouped    = true,     -- Route tab: steps grouped by region (stages), else one flat list
   routeAutoPin    = true,     -- route: move the map pin to the current step
   checklist       = true,     -- tracker: quest checklist inside dungeons (DungeonChecklist)
-  lootReminder    = true,     -- sound + tracker line when a boss dies that drops an open quest item (LootReminder)
+  lootReminder    = true,     -- sound + popup (LootPopup) when a boss dies that drops an open quest item (LootReminder)
   autoPartyCheck  = true,     -- party quest check on entering a dungeon in a group, hints in the tracker (3.7.0)
   entranceWarning = true,     -- near a dungeon entrance: warn about its quests not picked up yet (3.7.0)
+  donePopup       = true,     -- "Dungeon done" popup: where the turn-in route starts, walk out or leave the group (3.12.0)
   routeTurnIn     = true,     -- start the turn-in route when leaving a dungeon with ready quests
   routeTomTom     = true,     -- route: TomTom waypoint on the current step, if TomTom is loaded
   routeShortcuts  = true,     -- route: optional Hearthstone hints on steps (never required)
@@ -44,7 +45,7 @@ Config.DEFAULTS = {
   trackerFont     = "default", -- tracker font (Tracker.FONTS key; "default" = the game's localized font)
   trackerFontSize = 13,       -- tracker body text size (Tracker.FONT_SIZES); the title is 2 points larger
   -- routeMiniPos (2.x, no default): old mini route tracker position, migrated to trackerPos
-  -- trackerPos / mainPos (no default): saved positions { point, relPoint, x, y }
+  -- trackerPos / mainPos / lootPopupPos / donePopupPos (no default): saved positions { point, relPoint, x, y }
   mainTab         = "now",    -- main window: tab shown when it opens (the last one used)
   introSeen       = false,    -- main window: first-run intro shown and dismissed
   minimap         = { hide = false, angle = 215 },   -- minimap button (angle in degrees)

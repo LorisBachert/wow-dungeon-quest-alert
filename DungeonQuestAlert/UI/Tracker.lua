@@ -90,15 +90,11 @@ function T:Checklist()
   local DC, S = DQA.DungeonChecklist, DQA.settings
   local area = DC.area
   if not area then return nil end
-  -- loot reminders (own option) show even when the checklist is off, closed or empty
-  local reminders = DQA.LootReminder and DQA.LootReminder:Lines() or {}
-  local list = S.checklist and not DC.closed
-  if not list and #reminders == 0 then return nil end
-  local c = list and DC:Collect(area) or { quests = {} }
-  if #c.quests == 0 and #(c.starters or {}) == 0 and #reminders == 0 and #self:PartyHints(area) == 0 then
-    return nil
-  end
-  return area, c, reminders
+  -- loot reminders have their own popup (UI/LootPopup.lua)
+  if not S.checklist or DC.closed then return nil end
+  local c = DC:Collect(area)
+  if #c.quests == 0 and #(c.starters or {}) == 0 and #self:PartyHints(area) == 0 then return nil end
+  return area, c
 end
 
 function T:Mode()
@@ -126,12 +122,11 @@ end
 -- title, { body lines } for the current mode (nil when hidden).
 function T:Lines()
   local K, DB, Route = DQA.UIKit, DQA.Database, DQA.Route
-  local area, c, reminders = self:Checklist()
+  local area, c = self:Checklist()
   if area then
     local ready = 0
     for _, q in ipairs(c.quests) do if q.ready then ready = ready + 1 end end
     local lines = {}
-    for _, r in ipairs(reminders) do lines[#lines + 1] = r end   -- loot reminders first
     -- action first: one imperative line per open objective (done ones leave), the quest it is for below in
     -- grey; completed quests (ready to turn in) leave the list, the title still counts them
     for _, q in ipairs(c.quests) do
@@ -171,7 +166,15 @@ function T:Lines()
     for _, h in ipairs(self:PartyHints(area)) do lines[#lines + 1] = K.Paint("muted", "Party: ") .. h end
     -- no cap: the tracker grows to fit every open quest and objective
     if c.allReady and here < #c.quests then
-      lines[#lines + 1] = K.Paint("ready", "All done - leave the dungeon to turn in")
+      -- the "Dungeon done" advice (DungeonChecklist:CheckDone), no re-planning here
+      local a = DQA.DungeonChecklist.advice
+      local text = "All done - leave the dungeon to turn in"
+      if a and a.best == "leave" then
+        text = "All done - leaving the group is " .. DQA.DonePopup.Format(a.walk - a.leave) .. " faster"
+      elseif a and a.walk then
+        text = "All done - walk out to turn in"
+      end
+      lines[#lines + 1] = K.Paint("ready", text)
     end
     if #c.quests == 0 then return DB:GetDungeonName(area), lines end
     return DB:GetDungeonName(area) .. " - " .. ready .. " of " .. #c.quests .. " ready", lines
@@ -361,7 +364,6 @@ function T:Close()
   local mode = self:Mode()
   if mode == "checklist" then
     DQA.DungeonChecklist.closed = true
-    if DQA.LootReminder then DQA.LootReminder:Clear() end   -- else reminder lines keep the tracker open
     self:Refresh()
   elseif mode == "route" then
     DQA.Route:End()

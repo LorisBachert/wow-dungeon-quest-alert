@@ -385,6 +385,70 @@ T.entrances = {
   [16667] = { 490, 48.1, 6.1 },  -- The Shaper's Terrace (titan door, northern Un'Goro) -- verify
 }
 
+-- Dungeon exits (3.12.0, "Dungeon done" popup): seconds to walk from the end boss to the instance exit.
+-- Estimates (wing dungeons: the usual quest end boss); Forever-only dungeons a generic 240 s. All -- verify.
+T.walkOut = {
+  [209] = 240,    -- Shadowfang Keep (Arugal)
+  [491] = 240,    -- Razorfen Kraul (Charlga Razorflank)
+  [717] = 120,    -- The Stockade (Bazil Thredd)
+  [718] = 180,    -- Wailing Caverns (Mutanus)
+  [719] = 300,    -- Blackfathom Deeps (Aku'mai)
+  [721] = 240,    -- Gnomeregan (Thermaplugg)
+  [722] = 240,    -- Razorfen Downs (Amnennar)
+  [796] = 150,    -- Scarlet Monastery (Cathedral, Whitemane)
+  [1176] = 240,   -- Zul'Farrak (Chief Ukorz Sandscalp)
+  [1337] = 120,   -- Uldaman (Archaedas, back exit)
+  [1477] = 300,   -- Sunken Temple (Eranikus)
+  [1581] = 300,   -- The Deadmines (Edwin VanCleef)
+  [1583] = 420,   -- Blackrock Spire (General Drakkisath)
+  [1584] = 480,   -- Blackrock Depths (Emperor Dagran Thaurissan)
+  [2017] = 180,   -- Stratholme (Baron Rivendare)
+  [2057] = 300,   -- Scholomance (Darkmaster Gandling)
+  [2100] = 360,   -- Maraudon (Princess Theradras)
+  [2437] = 150,   -- Ragefire Chasm (Taragaman)
+  [2557] = 240,   -- Dire Maul (wing end boss)
+  [16544] = 240,  -- City of Dalaran
+  [16550] = 240,  -- The Drowned City
+  [16554] = 240,  -- Blackmaw Hold
+  [16611] = 240,  -- Ruins of Lordaeron
+  [16620] = 240,  -- Alcaz Prison
+  [16667] = 240,  -- The Shaper's Terrace
+  [16732] = 240,  -- Excavation Site: Wetlands
+  [16842] = 240,  -- Krol'dok Stronghold
+  [16919] = 240,  -- The Hall of Thanes
+}
+
+-- Where a player removed from the instance (left the group) lands: the nearest graveyard. Taken as the
+-- pfQuest Spirit Healer (6491) spawn nearest the entrance (2026-12-13); the server's graveyard assignment
+-- may differ. Left out when that healer is over 1000 yd away on a Forever map. All -- verify.
+T.graveyards = {
+  [209] = { 130, 44.3, 41.5 },    -- Shadowfang Keep: Silverpine Forest
+  [491] = { 400, 30.5, 23.5 },    -- Razorfen Kraul: Thousand Needles
+  [717] = { 12, 39.5, 60.5 },     -- The Stockade: Elwynn Forest
+  [718] = { 17, 50.7, 32.6 },     -- Wailing Caverns: The Barrens
+  [719] = { 148, 43.5, 92.3 },    -- Blackfathom Deeps: Darkshore
+  [721] = { 1, 29.5, 69.8 },      -- Gnomeregan: Dun Morogh
+  [722] = { 400, 30.5, 23.5 },    -- Razorfen Downs: Thousand Needles
+  [796] = { 85, 79.0, 40.7 },     -- Scarlet Monastery: Tirisfal Glades
+  [1176] = { 440, 32.0, 28.6 },   -- Zul'Farrak: Tanaris
+  [1337] = { 3, 57.0, 24.7 },     -- Uldaman: Badlands
+  [1477] = { 8, 50.3, 62.4 },     -- Sunken Temple: Swamp of Sorrows
+  [1581] = { 40, 51.7, 49.7 },    -- The Deadmines: Westfall
+  [1583] = { 46, 63.1, 23.7 },    -- Blackrock Spire: Burning Steppes
+  [1584] = { 46, 63.1, 23.7 },    -- Blackrock Depths: Burning Steppes
+  [2017] = { 139, 47.3, 44.2 },   -- Stratholme: Eastern Plaguelands
+  [2057] = { 28, 65.6, 74.6 },    -- Scholomance: Western Plaguelands
+  [2100] = { 405, 50.3, 62.9 },   -- Maraudon: Desolace
+  [2437] = { 14, 47.0, 17.6 },    -- Ragefire Chasm: Durotar
+  [2557] = { 357, 54.8, 47.7 },   -- Dire Maul: Feralas
+  [16611] = { 1497, 67.9, 14.0 }, -- Ruins of Lordaeron: Undercity
+  [16732] = { 11, 11.7, 43.3 },   -- Excavation Site: Wetlands: Wetlands
+  [16919] = { 1, 54.2, 39.0 },    -- The Hall of Thanes: Dun Morogh
+}
+
+-- Seconds until a player who left the group is removed from the instance (Classic: about a minute) -- verify
+T.LEAVE_DELAY = 60
+
 -- Instance map ID (8th return of GetInstanceInfo) -> dungeon areaID (Classic instance IDs; verify in game)
 T.instances = {
   [389] = 2437,  -- Ragefire Chasm -- verify

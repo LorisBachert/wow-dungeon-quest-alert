@@ -1,7 +1,7 @@
 --[[
   DungeonQuestAlert - LootReminder.lua
   Inside a dungeon: when an NPC dies that drops an item for an open objective of a quest in the log,
-  play the alert sound and show "Loot <npc> - <item>" at the top of the tracker's checklist.
+  play the alert sound and show "Loot <npc> - <item>" in the loot popup (UI/LootPopup.lua, 3.11.0) and the chat.
 
   Only items with at most MAX_DROPPERS droppers in total (boss loot, not trash collection quests); the
   data is Data.steps[qid].lt = { { itemID, { npcID... }, total } }, matched to objectives by
@@ -10,7 +10,8 @@
   may be blocked by the client's addon restrictions: the combat log (UNIT_DIED, registered only inside a
   dungeon), a won boss encounter (ENCOUNTER_END, matched by name) and dead units seen as target, mouseover
   or nameplate. Each corpse fires once.
-  A reminder ends when its objective counts up or is done, after TIMEOUT seconds, or on leaving.
+  A reminder ends when its objective counts up or is done, after TIMEOUT seconds, on leaving, or when the
+  popup is closed (Dismiss).
 ]]
 
 local _, ns = ...
@@ -27,10 +28,21 @@ LR.killed = {}        -- [npcID or lower-case name] = true: NPCs seen dying in t
 
 local function Now() return GetTime and GetTime() or 0 end
 
+local function Changed()
+  if DQA.LootPopup then DQA.LootPopup:Refresh() end
+end
+
 function LR:Clear()
   local had = #self.active > 0
   self.active, self.seen = {}, {}
-  if had and DQA.Tracker then DQA.Tracker:Refresh() end
+  if had then Changed() end
+end
+
+-- The popup was closed: its reminders end; corpses already seen stay seen.
+function LR:Dismiss()
+  if #self.active == 0 then return end
+  self.active = {}
+  Changed()
 end
 
 -- Open objectives of the current dungeon's quests that have a loot table entry, plus quest-starting items
@@ -115,7 +127,7 @@ function LR:OnDeath(guid, name, source)
   -- own switch (lootReminder): heard even when proximity alerts are off, but not with the addon's sound off
   if DQA.settings.sound then DQA.SoundManager:Play(true) end
   for _, a in ipairs(added) do DQA:Print(self:Text(a)) end
-  if DQA.Tracker then DQA.Tracker:Refresh() end
+  Changed()
 end
 
 -- Drops reminders whose objective counted up or is done, or that are older than TIMEOUT.
@@ -132,7 +144,7 @@ function LR:Prune()
   end
   if #keep ~= #self.active then
     self.active = keep
-    if DQA.Tracker then DQA.Tracker:Refresh() end
+    Changed()
   end
 end
 
@@ -140,13 +152,6 @@ end
 function LR:Text(a)
   if a.start then return "Loot " .. a.npcName .. " - it starts " .. a.start end
   return "Loot " .. a.npcName .. " - " .. (DQA.DungeonChecklist:ItemName(a.itemID) or "the quest item")
-end
-
--- Tracker lines, newest last.
-function LR:Lines()
-  local K, out = DQA.UIKit, {}
-  for _, a in ipairs(self.active) do out[#out + 1] = K.Paint("warning", self:Text(a)) end
-  return out
 end
 
 -- Did this NPC die while the player was in this dungeon (as far as the addon could see)?
