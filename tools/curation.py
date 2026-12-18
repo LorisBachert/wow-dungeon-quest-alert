@@ -190,6 +190,12 @@ CURATED = [
     ("Destruction in Deadmines", "Alba Fairmoon", "The Deadmines"),   # Forever-only
     ("Past Due", "Magus Olvek", "Scarlet Monastery"),    # Forever-only
     ("An'she's Radiance", "Olana Brighthoof", "Maraudon"),   # Forever-only
+    # Sunken Temple: the classifier misses these (tablets / fetishes also have outside spawns in pfQuest,
+    # Marvon's two quests have no objectives and end at an object inside)
+    ("The Temple of Atal'Hakkar", "Fel'zerul", "Sunken Temple"),
+    ("Into The Temple of Atal'Hakkar", "Brohann Caskbelly", "Sunken Temple"),
+    ("Into the Depths", "Marvon Rivetseeker", "Sunken Temple"),
+    ("Secret of the Circle", "Marvon Rivetseeker", "Sunken Temple"),
     ("Dark Iron Legacy", "Franclorn Forgewright", "Blackrock Depths"),
     ("Ribbly Screwspigot", "Yuka Screwspigot", "Blackrock Depths"),
     ("Hurley Blackbreath", "Ragnar Thunderbrew", "Blackrock Depths"),
@@ -238,3 +244,16 @@ CURATED = [
     ("Barov Family Fortune", "Weldon Barov", "Scholomance"),
     ("Barov Family Fortune", "Alexi Barov", "Scholomance"),
 ]
+
+# Hand-picked dungeon quests without a start NPC (started by an item dropped inside), by quest id.
+CURATED_IDS = {
+    3373: "Sunken Temple",   # The Essence of Eranikus: Shade of Eranikus drops the item, turned in at the Essence Font
+}
+
+# Quests whose objectives are inside the dungeon although pfQuest gives their sources outside spawns, by quest
+# id: pfQuest puts Sunken Temple's inside units and tablets (Veyzhak, Zekkis, Atal'ai Tablet) on the Swamp of
+# Sorrows map. The build sets `ins` and drops `t` / `to`.
+INS = {
+    1445: "Sunken Temple",   # The Temple of Atal'Hakkar: Fetishes of Hakkar
+    1475: "Sunken Temple",   # Into The Temple of Atal'Hakkar: Atal'ai Tablets
+}

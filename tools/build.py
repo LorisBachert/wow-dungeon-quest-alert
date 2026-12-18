@@ -7,7 +7,8 @@ import sys, os, pickle
 from collections import Counter, defaultdict
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from classify import classify, lst
-from curation import CURATED, EXCLUDE, ZONE_MAPS, UNIT_DUNGEON, SPAWN_ZONE
+from curation import INS as CURATION_INS
+from curation import CURATED, CURATED_IDS, EXCLUDE, ZONE_MAPS, UNIT_DUNGEON, SPAWN_ZONE
 from spawns import merge_projections
 from chains import collect_steps, quest_faction, effective_faction_fn, race_mask
 import forever_extras
@@ -65,6 +66,10 @@ def main():
         found = bool(matches)
         if not found:
             misses.append((title, giver, [(q, [UN.get(u) for u in lst((Q.get(q, {}).get('start') or {}).get('U'))]) for q in by_title.get(title, [])]))
+    for qid, dn in CURATED_IDS.items():
+        if qid not in Q:
+            raise SystemExit('CURATED_IDS: quest %d is not in the data' % qid)
+        chosen[qid] = dn; origin[qid] = 'curated' if qid not in origin else 'both'
     # Forever extras whose giver is unknown (or inside) can't be matched by title + giver: listed by ID.
     for qid, dn in forever_extras.DUNGEON.items():
         chosen[qid] = dn; origin[qid] = 'forever'
@@ -109,6 +114,12 @@ def main():
         if dn:
             st['ins'] = DUNGEON_AREA[dn]
             st.pop('t', None); st.pop('to', None)
+    for qid, dn in CURATION_INS.items():
+        st = steps.get(qid)
+        if st is None:
+            raise SystemExit('curation.INS: quest %d is not a step' % qid)
+        st['ins'] = DUNGEON_AREA[dn]
+        st.pop('t', None); st.pop('to', None)
     for st in steps.values():
         for key in ('g', 'gi', 'e', 't'):
             for u in st.get(key, []):

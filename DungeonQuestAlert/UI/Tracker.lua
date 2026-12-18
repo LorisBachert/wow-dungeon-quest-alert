@@ -158,8 +158,11 @@ function T:Lines()
       if q.ready and q.turnInHere then
         here = here + 1
         local names = {}
-        for i = 1, math.min(#q.turnInHere, 2) do names[i] = DB:GetGiverName("npc", q.turnInHere[i]) end
-        lines[#lines + 1] = K.Paint("ready", "Turn in " .. q.title .. " to " .. table.concat(names, " or ") .. " - in here")
+        for i = 1, math.min(#q.turnInHere, 2) do
+          names[i] = DB:GetGiverName(q.turnInHere[i].kind, q.turnInHere[i].id)
+        end
+        local prep = q.turnInHere[1].kind == "object" and " at " or " to "
+        lines[#lines + 1] = K.Paint("ready", "Turn in " .. q.title .. prep .. table.concat(names, " or ") .. " - in here")
       end
     end
     for _, st in ipairs(c.starters or {}) do lines[#lines + 1] = self:StarterLine(st) end

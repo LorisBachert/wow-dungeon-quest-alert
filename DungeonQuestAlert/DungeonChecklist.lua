@@ -23,9 +23,12 @@ function DC:CurrentArea()
   if not (IsInInstance and GetInstanceInfo) then return nil end
   local inside, kind = IsInInstance()
   if not inside or (kind ~= "party" and kind ~= "raid") then return nil end
-  local id = select(8, GetInstanceInfo())
+  local name, _, _, _, _, _, _, id = GetInstanceInfo()
   local map = DQA.TravelData and DQA.TravelData.instances
-  return id and map and map[id] or nil
+  local area = id and map and map[id] or nil
+  -- the instance's own name, for dungeons whose area name is a sub-zone (Sunken Temple)
+  if area and DQA.Database.INSTANCE_NAMED[area] then DQA.Database:RememberDungeonName(area, name) end
+  return area
 end
 
 -- Objective text for matching: nil when unreadable (secret value); the display keeps the original.
@@ -201,6 +204,10 @@ local function CanTake(qid)
   for _, x in ipairs(q.x or {}) do
     if QT:IsCompleted(x) or QT:IsOnQuest(x) then return false end
   end
+  -- a quest-starting item that drops only while another quest is in the log (QuestNotes `log`)
+  for _, need in ipairs(DQA.Database:NeedsInLog(qid) or {}) do
+    if not QT:IsOnQuest(need) then return false end
+  end
   if q.p and #q.p > 0 then
     for _, pre in ipairs(q.p) do if QT:IsCompleted(pre) then return true end end
     return false
@@ -267,12 +274,17 @@ end
 function DC:TurnInHere(qid)
   local D = DQA.Data
   local q = D.steps[qid] or D.quests[qid]
-  if not (q and q.e and #q.e > 0) or (q.eo and #q.eo > 0) then return nil end
-  for _, id in ipairs(q.e) do
-    local n = D.npcs and D.npcs[id]
-    if not n or (n.s and #n.s > 0) then return nil end
+  if not q then return nil end
+  -- turned in to NPCs or objects (Altar of Hakkar, Essence Font) that all have no spawn: inside
+  local out = {}
+  for _, pair in ipairs({ { "npc", q.e, D.npcs }, { "object", q.eo, D.objects } }) do
+    for _, id in ipairs(pair[2] or {}) do
+      local n = pair[3] and pair[3][id]
+      if not n or (n.s and #n.s > 0) then return nil end
+      out[#out + 1] = { kind = pair[1], id = id }
+    end
   end
-  return q.e
+  return #out > 0 and out or nil
 end
 
 -- Quests in the log that belong to a dungeon: its own quests (d) and quests / chain steps whose

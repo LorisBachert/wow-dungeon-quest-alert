@@ -102,6 +102,11 @@ function DB:NotWorth(questID)
   local n = self:GetNote(questID)
   return n and n.skip
 end
+-- Quests that must be in the quest log for this quest to start (QuestNotes `log`), or nil.
+function DB:NeedsInLog(questID)
+  local n = self:GetNote(questID)
+  return n and n.log
+end
 DB.WHERE_TEXT = { out = "outside the dungeon", both = "inside or outside" }
 -- Short tags after a quest title: "· outside the dungeon", "· not worth it".
 function DB:NoteTags(questID)
@@ -126,7 +131,8 @@ end
 -- Localized names (client language), with English fallbacks
 ------------------------------------------------------------------------
 
-local requested = {}
+DB.requested = {}   -- quest IDs whose title was requested (tests reset entries)
+local requested = DB.requested
 
 -- Client-localized quest title, or nil. Unknown titles are requested once (answered by QUEST_DATA_LOAD_RESULT).
 function DB:GetCachedQuestTitle(questID)
@@ -155,7 +161,25 @@ local function MapInfo(mapID)
   return C_Map and C_Map.GetMapInfo and C_Map.GetMapInfo(mapID)
 end
 
+-- Dungeons whose client area name is the zone's sub-zone, not the dungeon: area 1477 is "The Temple of
+-- Atal'Hakkar", the instance is "Sunken Temple". For these: the instance name seen inside (GetInstanceInfo, in the
+-- client's locale), else the data name on English clients, else the area name.
+DB.INSTANCE_NAMED = { [1477] = true }
+
+function DB:RememberDungeonName(area, name)
+  if area and self.INSTANCE_NAMED[area] and name and name ~= "" then
+    self:RememberGiverName("dungeon", area, name)
+  end
+end
+
 function DB:GetDungeonName(area)
+  if self.INSTANCE_NAMED[area] then
+    local loc = GetLocale()
+    local names = DQA.savedDB and DQA.savedDB.names
+    local seen = names and names[loc] and names[loc][GiverKey("dungeon", area)]
+    if seen then return seen end
+    if (loc == "enUS" or loc == "enGB") and Data.dungeons[area] then return Data.dungeons[area] end
+  end
   local name = AreaInfo(area)
   if name and name ~= "" then return name end
   return Data.dungeons[area] or ("Area " .. tostring(area))

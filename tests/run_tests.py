@@ -14,7 +14,10 @@ try:
     import lupa.lua54 as lupa_mod  # noqa: E402
 except ImportError:
     # Windows application control may block one of lupa's runtime DLLs: take the closest one that loads
-    import lupa.lua53 as lupa_mod  # noqa: E402
+    try:
+        import lupa.lua53 as lupa_mod  # noqa: E402
+    except ImportError:
+        import lupa.lua51 as lupa_mod  # noqa: E402  (WoW's own Lua version)
 
 
 def toc_files():
@@ -28,6 +31,7 @@ def toc_files():
 
 def main():
     lua = lupa_mod.LuaRuntime(unpack_returned_tuples=True)
+    lua.execute('if _VERSION == "Lua 5.1" then load = loadstring; table.unpack = table.unpack or unpack end')
     files = toc_files()
 
     # 1. Syntax check (compile only)

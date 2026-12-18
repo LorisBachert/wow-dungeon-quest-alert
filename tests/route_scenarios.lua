@@ -714,6 +714,57 @@ do
       if note.w and note.w ~= "out" and note.w ~= "both" then bad[#bad + 1] = qid end
     end
     check("QN7 every note is for a known quest and has a valid w", #bad == 0, table.concat(bad, ","))
+    local need = DB:NeedsInLog(6564)
+    check("QN8 real notes: the Damp Note needs The Essence of Aku'Mai in the log", need and need[1] == 6563)
+  end
+
+  -- a quest that starts only while another quest is in the log (QuestNotes `log`, e.g. the Damp Note in BFD)
+  do
+    local n = npcs({ [204] = { n = "Dropper", s = { { 40, 19, 10 } } } })
+    local q = { [80] = { n = "Essence", d = 1581, g = { 101 } },
+                [82] = { n = "Allegiance Two", d = 1581, g = { 103 }, p = { 81 } } }
+    local st = { [80] = { n = "Essence", g = { 101 }, e = { 101 } },
+                 [81] = { n = "Allegiance", gi = { 204 }, it = 5555, e = { 103 } },
+                 [82] = { n = "Allegiance Two", g = { 103 }, e = { 103 }, p = { 81 } } }
+    local needs = { [81] = { 80 } }
+    local function nplan(t)
+      t = t or {}
+      local c = pctx(t)
+      c.needsInLog = function(id) return needs[id] end
+      return Planner:Plan(1581, { start = P(40, 20, 10), skip = t.skip,
+        data = { quests = q, steps = st, travel = TD(), npcs = n, objects = {} }, ctx = c })
+    end
+    local r = nplan()
+    local _, pe = find(r, "pickup", 80)
+    local _, pl = find(r, "pickup", 81)
+    local _, h1 = find(r, "handin", 81)
+    local _, p2 = find(r, "pickup", 82)
+    check("NL1 the needed quest is picked up before the drop, though the dropper is nearer",
+      pe and pl and pe < pl and h1 and p2 and h1 < p2, stepKinds(r))
+    r = nplan({ done = { [80] = true } })
+    check("NL2 needed quest already turned in: the drop and what follows are blocked",
+      find(r, "pickup", 81) == nil and find(r, "pickup", 82) == nil and has(r.blocked, 81) and has(r.blocked, 82),
+      stepKinds(r))
+    local reason
+    for _, b in ipairs(r.blocked) do if b.qid == 81 then reason = b.reason end end
+    check("NL2 reason", reason == "needs Essence in your quest log (already turned in)", reason)
+    r = nplan({ active = { [80] = true } })
+    check("NL3 needed quest in the log: the drop is routed", find(r, "pickup", 80) == nil
+      and find(r, "pickup", 81) ~= nil and not has(r.blocked, 81), stepKinds(r))
+    r = nplan({ skip = { [80] = true } })
+    check("NL4 needed quest skipped: the drop is blocked", find(r, "pickup", 81) == nil and has(r.blocked, 81),
+      stepKinds(r))
+    -- a needed chain step with a hand-in: the drop comes before that hand-in
+    n = npcs({ [102] = { n = "Ender One", s = { { 44, 15, 10 } } }, [204] = { n = "Dropper", s = { { 44, 80, 80 } } } })
+    st[90] = { n = "Carrier", g = { 101 }, e = { 102 } }
+    q[80] = nil
+    needs = { [81] = { 90 } }
+    r = nplan()
+    local _, cp = find(r, "pickup", 90)
+    local _, ch = find(r, "handin", 90)
+    _, pl = find(r, "pickup", 81)
+    check("NL5 the drop comes after the needed quest's pickup and before its hand-in",
+      cp and pl and ch and cp < pl and pl < ch, stepKinds(r))
   end
 
   -- stop positions
@@ -1620,6 +1671,7 @@ do
     local requestedIds = {}
     local savedReq = C_QuestLog.RequestLoadQuestByID
     C_QuestLog.RequestLoadQuestByID = function(id) requestedIds[#requestedIds + 1] = id end
+    if sid then DQA.Database.requested[sid] = nil end   -- pairs order differs per Lua version: may be requested already
     UI.route.blocked = { { qid = sid, reason = "needs a Dungeon run" } }
     UI:Refresh()
     check("U14d blocked chain step shows its data name", sid and anyLine(DQA.Data.steps[sid].n) and not anyLine("Quest " .. sid),
@@ -2369,6 +2421,38 @@ do
     and all:find("in here", 1, true) ~= nil and all:find("leave the dungeon", 1, true) == nil, all)
   MOCK.onQuest[1098], MOCK.questComplete[1098] = nil, nil
   leave()
+
+  -- Sunken Temple: turned in at an object inside (Into the Depths: Altar of Hakkar)
+  MOCK.onQuest[3446], MOCK.questComplete[3446] = true, true
+  enter(109)
+  _, lines = T:Lines()
+  all = table.concat(lines or {}, " | ")
+  check("TH2 turn in at an object inside: a line, no 'leave the dungeon'", all:find("Turn in", 1, true) ~= nil
+    and all:find("at Altar of Hakkar - in here", 1, true) ~= nil and all:find("leave the dungeon", 1, true) == nil, all)
+  MOCK.onQuest[3446], MOCK.questComplete[3446] = nil, nil
+  leave()
+
+  -- Sunken Temple: the client's area name is the sub-zone "The Temple of Atal'Hakkar"
+  local DBn = DQA.Database
+  local saveLocale, saveNames = MOCK.locale, DQA.savedDB.names
+  DQA.savedDB.names = {}
+  MOCK.locale = "enUS"
+  check("ST1 English client: Sunken Temple, not the area name", DBn:GetDungeonName(1477) == "Sunken Temple",
+    DBn:GetDungeonName(1477))
+  check("ST2 other dungeons keep the client name", DBn:GetDungeonName(1581) == "The Deadmines")
+  MOCK.locale = "deDE"
+  check("ST3 other locale, not seen yet: the client area name",
+    DBn:GetDungeonName(1477) == "The Temple of Atal'Hakkar", DBn:GetDungeonName(1477))
+  MOCK.instance = { type = "party", id = 109, name = "Versunkener Tempel" }
+  DC:CurrentArea()
+  check("ST4 other locale: the instance name seen inside", DBn:GetDungeonName(1477) == "Versunkener Tempel",
+    DBn:GetDungeonName(1477))
+  MOCK.instance = nil
+  MOCK.locale, DQA.savedDB.names = saveLocale, saveNames
+  local st = {}
+  for qid, q in pairs(DQA.Data.quests) do if q.d == 1477 then st[qid] = true end end
+  check("ST5 Sunken Temple quests incl. both temple quests, Marvon's and the Essence of Eranikus",
+    st[1445] and st[1475] and st[3446] and st[3447] and st[3373] and st[1446] and st[3528] and st[4143] and st[4146])
 
   -- entrance warning
   local saveWarn = S.entranceWarning

@@ -11,6 +11,9 @@
   everything that needs it with "needs <quest> (skipped)"; an "any one of" prerequisite takes another branch.
   isIgnored(qid): dungeon quests the player ignores (per character, Dungeons tab); left out of the route
   silently (not blocked, no chain) unless already in the quest log.
+  needsInLog(qid) -> { qid... } | nil: quests that must be in the quest log for qid to start (QuestNotes `log`,
+  e.g. the Damp Note drops only while The Essence of Aku'Mai is active). Their chains are routed first and the
+  plan gets `needs` (the routed ones); one that can't be in the log blocks qid with "needs <quest> in your quest log".
 ]]
 
 local _, ns = ...
@@ -139,10 +142,28 @@ local function Resolve(ctx, qid, chosen, visiting)
       -- an earlier step needs a dungeon run: this quest cannot be picked up yet
       local blocked = { qid }
       for _, q in ipairs(sub.blocked) do blocked[#blocked + 1] = q end
-      return { chain = sub.chain, run = sub.run, blocked = blocked }
+      return { chain = sub.chain, run = sub.run, blocked = blocked, needs = sub.needs, pre = sub.pre }
     end
     result = { chain = {}, blocked = {} }
     for i, q in ipairs(sub.chain) do result.chain[i] = q end
+    -- quests that must be in the log when qid starts: picked up first (their chains in front of qid)
+    for _, need in ipairs(ctx.needsInLog and ctx.needsInLog(qid) or {}) do
+      if not ctx.isActive(need) then
+        local reason = "needs " .. Name(ctx, need) .. " in your quest log"
+        if ctx.isDone(need) then return { fail = reason .. " (already turned in)", failed = { qid } } end
+        if ctx.isIgnored and ctx.isIgnored(need) then return { fail = reason .. " (ignored)", failed = { qid } } end
+        local nrec = Rec(ctx, need)
+        local r = nrec and not Filtered(ctx, nrec) and not visiting[need] and Resolve(ctx, need, chosen, visiting)
+        if not r or r.fail or (r.run and r.run[1] ~= need) then return { fail = reason, failed = { qid } } end
+        result.needs = result.needs or {}
+        result.needs[qid] = result.needs[qid] or {}
+        table.insert(result.needs[qid], need)
+        result.pre = result.pre or {}
+        result.pre[#result.pre + 1] = r.chain
+      end
+    end
+    for k, v in pairs(sub.needs or {}) do result.needs = result.needs or {}; result.needs[k] = v end
+    for _, c in ipairs(sub.pre or {}) do result.pre = result.pre or {}; result.pre[#result.pre + 1] = c end
     result.chain[#result.chain + 1] = qid
   end
 
@@ -152,14 +173,20 @@ local function Resolve(ctx, qid, chosen, visiting)
   return result
 end
 
-local function AddPlan(out, seen, ctx, qid, isTarget, after, breadcrumbFor)
-  if seen[qid] then return end
+local function AddPlan(out, seen, ctx, qid, isTarget, after, breadcrumbFor, needs)
+  if seen[qid] then
+    -- planned already (e.g. as a quest another one needs in the log): only add what it needs
+    if needs then
+      for _, p in ipairs(out.plans) do if p.qid == qid then p.needs = needs end end
+    end
+    return
+  end
   seen[qid] = true
   local active = ctx.isActive(qid) and true or false
   local ready = active and ctx.isReady(qid) and true or false
   local ins = InsArea(ctx, qid)
   local plan = { qid = qid, owner = out.area, pickup = not active, objective = false, handin = false,
-    target = isTarget and true or false, after = after, breadcrumbFor = breadcrumbFor }
+    target = isTarget and true or false, after = after, breadcrumbFor = breadcrumbFor, needs = needs }
   if isTarget then
     plan.handin = ready
     -- a dungeon quest done outside the instance (Data/QuestNotes.lua): its objective is a route stop
@@ -231,6 +258,9 @@ function Chains:Lineage(qid, ctx)
     else
       local rec = Rec(ctx, q)
       state = (rec and rec.m and (ctx.level or 0) < rec.m) and "level" or "next"
+      for _, need in ipairs(state == "next" and ctx.needsInLog and ctx.needsInLog(q) or {}) do
+        if not ctx.isActive(need) then state = "later" end
+      end
     end
     result[i] = { qid = q, state = state, unknown = e.unknown }
   end
@@ -268,6 +298,14 @@ function Chains:Expand(area, ctx)
       if res and res.fail then
         for _, q in ipairs(res.failed) do Block(q, q == res.skipQ and "skipped" or res.fail) end
       elseif res then
+        -- chains of quests needed in the log come first (pickup only when it is a dungeon quest)
+        for _, pre in ipairs(res.pre or {}) do
+          for i, qid in ipairs(pre) do
+            AddPlan(out, seen, ctx, qid, ctx.quests and ctx.quests[qid] ~= nil and i == #pre, pre[i - 1], nil,
+              res.needs and res.needs[qid])
+            chosen[qid] = true
+          end
+        end
         for i, qid in ipairs(res.chain) do
           -- breadcrumbs for this step come right before it
           for bq, b in pairs(ctx.steps or {}) do
@@ -277,7 +315,7 @@ function Chains:Expand(area, ctx)
               AddPlan(out, seen, ctx, bq, false, nil, qid)
             end
           end
-          AddPlan(out, seen, ctx, qid, qid == target, res.chain[i - 1], nil)
+          AddPlan(out, seen, ctx, qid, qid == target, res.chain[i - 1], nil, res.needs and res.needs[qid])
           chosen[qid] = true
         end
         if res.run and not runSeen[res.run[1]] then

@@ -6,6 +6,9 @@
 --   tip  = what to do, shown in the Dungeons tab, the dungeon checklist and its tooltip.
 --   skip = why the quest is not worth the effort: shown as "Not worth it", and routes leave it out when the
 --          option "Leave out quests not worth the effort" is on.
+--   log  = { quest IDs } that must be in the quest log (picked up, not turned in) for this quest to start,
+--          e.g. a quest-starting item that only drops while another quest is active. Routes pick those up
+--          first and keep them in the log.
 -- Sources (checked 2026-12-13): the Warcraft Tavern WoW Forever dungeon quest guides
 -- (warcrafttavern.com/forever/guides/<dungeon>-quests, Zul'Farrak, Dire Maul, Scholomance and Stratholme
 -- pages are based on Classic), foreverdb.net. No guide rates quests: every `skip` is a judgement from the
@@ -51,6 +54,8 @@ ns.QuestNotes = {
   [6561] = { tip = "Kill Twilight Lord Kelris and loot his head." },
   [1275] = { w = "both", tip = "Corrupted Brain Stems drop from satyrs and naga inside and in the outer ruins." },
   [6563] = { w = "out", tip = "The 20 Sapphires of Aku'Mai are crystals on the cave walls leading to the instance portal." },
+  [6564] = { log = { 6563 },
+    tip = "The Damp Note drops from Blackfathom Tide Priestesses only while The Essence of Aku'Mai is in your quest log." },
   [6565] = { tip = "Kill Lorgus Jett inside." },
   [6921] = { tip = "Click the underwater stone to summon Baron Aquanis; after the fight each player clicks it for a Fathom Core." },
 

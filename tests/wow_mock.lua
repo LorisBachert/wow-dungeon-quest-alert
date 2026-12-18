@@ -31,7 +31,10 @@ local function ParentMap(m) return m.continent == 1 and 1414 or 1415 end
 
 -- Lua 5.1 compatibility helpers used by WoW code
 math.atan2 = math.atan2 or math.atan
-bit = { band = function(a, b) return a & b end, lshift = function(a, n) return a << n end }
+bit = {   -- arithmetic, so the mock runs on Lua 5.1 too (non-negative integers)
+  band = function(a, b) local r, p = 0, 1; while a > 0 and b > 0 do if a % 2 == 1 and b % 2 == 1 then r = r + p end; a, b, p = math.floor(a / 2), math.floor(b / 2), p * 2 end; return r end,
+  lshift = function(a, n) return a * 2 ^ n end,
+}
 function wipe(t) for k in pairs(t) do t[k] = nil end return t end
 tinsert = table.insert
 function tContains(t, v) for _, x in ipairs(t) do if x == v then return true end end return false end
@@ -202,7 +205,8 @@ C_Map = {
   GetAreaInfo = function(area)
     local names = { [40] = "Westfall", [1519] = "Stormwind City", [1637] = "Orgrimmar", [1581] = "The Deadmines",
       [12] = "Elwynn Forest", [87] = "Goldshire", [131] = "Kharanos", [44] = "Redridge Mountains",
-      [11] = "Wetlands", [1537] = "Ironforge", [148] = "Darkshore" }
+      [11] = "Wetlands", [1537] = "Ironforge", [148] = "Darkshore",
+      [1477] = "The Temple of Atal'Hakkar" }
     return names[area]
   end,
   CanSetUserWaypointOnMap = function() return true end,
@@ -273,7 +277,7 @@ end
 function GetInstanceInfo()
   local i = MOCK.instance
   if not i then return "World", "none", 0, "", 0, 0, false, 0 end
-  return "Instance", i.type, 1, "Normal", 5, 0, false, i.id
+  return i.name or "Instance", i.type, 1, "Normal", 5, 0, false, i.id
 end
 C_GossipInfo = { GetAvailableQuests = function() return MOCK.gossipQuests or {} end }
 function GetNumAvailableQuests() return 0 end

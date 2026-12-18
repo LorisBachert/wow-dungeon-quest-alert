@@ -463,6 +463,7 @@ function Planner:Plan(area, opts)
       return DQA.settings and DQA.settings.routeSkipNotWorth and DB:NotWorth(q) ~= nil or false
     end,
     isOutside = ctx.isOutside or function(q) return DB:Where(q) == "out" end,
+    needsInLog = ctx.needsInLog or function(q) return DB:NeedsInLog(q) end,
     dungeonName = DungeonName,
     questName = QName,
   }
@@ -563,7 +564,8 @@ function Planner:Plan(area, opts)
         -- so is one without any known giver whose objectives are all inside (Forever dungeons: drops)
         local st = steps[qid]
         local none = #(gn or {}) == 0 and #(go or {}) == 0 and st and st.ins ~= nil
-        g.bad = (plan.target and ((not item and Inside(gn, go)) or none)) and "inside" or "noPos"
+        -- (an item-started one too when every dropper is known and spawnless: The Essence of Eranikus)
+        g.bad = (plan.target and (Inside(gn, go) or none)) and "inside" or "noPos"
         return g
       end
       local pos, who = At(p, kind, id)
@@ -659,6 +661,27 @@ function Planner:Plan(area, opts)
     return nil
   end
 
+  -- Quests that must be in the log when plan.qid starts (QuestNotes `log`): each needs a routed pickup stop
+  -- (groupOf(need)); plan.qid's pickup then comes after it and before the needed quest's hand-in, if any.
+  -- Returns the first quest that is not routed (nothing is changed then), else nil.
+  local function LinkNeeds(plan, g, groupOf)
+    local pick = g.stops[1] and g.stops[1].kind == "pickup" and g.stops[1]
+    if not plan.needs or not pick then return nil end
+    for _, need in ipairs(plan.needs) do
+      local ng = groupOf(need)
+      if not (ng and ng.stops and ng.stops[1] and ng.stops[1].key == need .. ":p") then return need end
+    end
+    for _, need in ipairs(plan.needs) do
+      local ng = groupOf(need)
+      pick.deps[#pick.deps + 1] = need .. ":p"
+      for _, s in ipairs(ng.stops) do
+        if s.key == need .. ":h" then s.deps[#s.deps + 1] = pick.key end
+      end
+    end
+    return nil
+  end
+  local function NeedsText(need) return "needs " .. QName(need) .. " in your quest log" end
+
   -- Adds the plans of one dungeon of this route (area or opts.with); returns the number of quests with stops.
   local function AddPlans(exp, owner)
     for _, b in ipairs(exp.blocked) do AddBlocked(b.qid or b[1], b.reason or b[2]) end
@@ -669,12 +692,15 @@ function Planner:Plan(area, opts)
       if not inRoute[plan.qid] then
         local g = BuildGroup(plan)
         local x = owner ~= area and Excludes(plan.qid)
+        local missing = not g.bad and not x and LinkNeeds(plan, g, function(q) return inRoute[q] end)
         if plan.breadcrumbFor then
           if not g.bad and not x then crumbs[#crumbs + 1] = g end
-        elseif g.bad or badQ[plan.after or false] or x then
+        elseif g.bad or badQ[plan.after or false] or x or missing then
           badQ[plan.qid] = true
           if x then
             Block(plan.qid, "excludes " .. QName(x))
+          elseif missing then
+            Block(plan.qid, NeedsText(missing))
           elseif g.bad == "inside" then
             route.inside[#route.inside + 1] = plan.qid
           elseif g.bad == "noPos" then
@@ -919,7 +945,8 @@ function Planner:Plan(area, opts)
             local g = BuildGroup(plan)
             if plan.breadcrumbFor then
               if not g.bad and not Excludes(plan.qid) then ocrumbs[#ocrumbs + 1] = g end
-            elseif not g.bad and AllIn(g) and not Excludes(plan.qid) and (not plan.after or ok[plan.after]) then
+            elseif not g.bad and AllIn(g) and not Excludes(plan.qid) and (not plan.after or ok[plan.after])
+                and not LinkNeeds(plan, g, function(q) return inRoute[q] or gOf[q] end) then
               ok[plan.qid], gOf[plan.qid] = true, g
             else
               failed[#failed + 1] = plan

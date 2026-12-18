@@ -474,7 +474,8 @@ function Overview:RenderDetail(area, s)
     faction = QT.faction == "Horde" and "H" or "A", classID = QT.classID, raceID = QT.raceID,
     hasSkill = function(sk) return QT:HasSkill(sk) end, level = QT.level or 0,
     isDone = function(q) return QT:IsCompleted(q) end, isActive = function(q) return QT:IsOnQuest(q) end,
-    isReady = function(q) return QT:IsReadyForTurnIn(q) end }
+    isReady = function(q) return QT:IsReadyForTurnIn(q) end,
+    needsInLog = function(q) return DB:NeedsInLog(q) end }
   local function addChainSteps(chain)
     for i = 1, #chain - 1 do
       local e = chain[i]
