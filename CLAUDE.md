@@ -234,7 +234,7 @@ Rules:
 
 ## Conventions
 
-- **Version:** lives in the TOC (`## Version:`), currently 3.13.0. Bump it for releases.
+- **Version:** lives in the TOC (`## Version:`), currently 3.13.1. Bump it for releases.
 - **Git:**
   - Remote `origin` = GitHub `LorisBachert/wow-dungeon-quest-alert`, branch `main`.
   - Git converts line endings to CRLF; the warnings about it are harmless.

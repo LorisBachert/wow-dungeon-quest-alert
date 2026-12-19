@@ -396,9 +396,10 @@ do
     r = Chains:Expand(rol, realCtx({ level = 22, faction = "A" }))
     check("FV3 Ruins Alliance: none of the Horde quests", not idx(r, 92421) and not idx(r, 92422)
       and not idx(r, 99156) and not idx(r, 95216) and not idx(r, 97288), order(r))
-    r = Chains:Expand(exc, realCtx({ level = 31, faction = "H" }))
-    check("FV4 Excavation Horde: Dragonmaw Rumors before Open the Maw; Changing Tastes",
-      before(r, 95663, 95682) and idx(r, 95697) and not idx(r, 98815), order(r))
+    r = Chains:Expand(exc, realCtx({ level = 24, faction = "H" }))
+    check("FV4 Excavation Horde at 24: Dragonmaw Rumors before Open the Maw; Changing Tastes; no Myzrael chain",
+      before(r, 95663, 95682) and idx(r, 95697) and not idx(r, 98815) and not idx(r, 688) and not idx(r, 642)
+      and #r.blocked == 0, order(r))
     r = Chains:Expand(exc, realCtx({ level = 31, faction = "A" }))
     check("FV5 Excavation Alliance: Seeking Caitlin > Alchemical Hazards > Lost in the Thicket Things",
       before(r, 95737, 98282) and before(r, 98282, 95647) and before(r, 275, 95646) and idx(r, 98815)

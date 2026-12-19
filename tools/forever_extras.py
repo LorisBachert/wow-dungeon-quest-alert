@@ -268,8 +268,9 @@ QUESTS = {
     98815: {'lvl': 28, 'min': 24, 'start': {'U': [2094]}, 'end': {'U': [2094]},           # Highland Hides
             'pre': [484]},
     95697: {'lvl': 31, 'min': 24, 'start': {'U': [3368]}, 'end': {'U': [3368]}},           # Changing Tastes
-    95663: {'lvl': 31, 'min': 24, 'start': {'U': [2787]}, 'end': {'U': [13155]},          # Dragonmaw Rumors
-            'pre': [688]},
+    # Dragonmaw Rumors: no prerequisite. foreverdb lists Myzrael's Allies 688 only as "offered after" (QuestieDB);
+    # as a prerequisite it put a min-30 chain (642 > 651 > 652 > 688) in front of these min-24 quests.
+    95663: {'lvl': 31, 'min': 24, 'start': {'U': [2787]}, 'end': {'U': [13155]}},          # Dragonmaw Rumors
     95682: {'lvl': 31, 'min': 24, 'start': {'U': [13155]}, 'end': {'U': [13155]},         # Open the Maw
             'pre': [95663]},
     95646: {'lvl': 31, 'min': 24, 'start': {'U': [1244]}, 'end': {'U': [1244]},           # Horrors in the Highland
