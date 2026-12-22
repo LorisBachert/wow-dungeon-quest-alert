@@ -1822,16 +1822,16 @@ do
   for q in pairs(qa) do if questF(q) == "H" then badA = q end end
   for q in pairs(qh) do if questF(q) == "A" then badH = q end end
   check("F5 Zul'Farrak Alliance: has quests, no Horde quest, includes 2770", next(qa) ~= nil and badA == nil and qa[2770] == true, tostring(badA))
-  check("F6 Zul'Farrak Horde: has quests, no Alliance quest, never 2770", next(qh) ~= nil and badH == nil and not qh[2770], tostring(badH))
+  check("F6 Zul'Farrak Horde: has quests, no Alliance quest, includes Gahz'rilla (both factions)", next(qh) ~= nil and badH == nil and qh[2770] == true, tostring(badH))
 
   -- faction of the formerly mis-flagged quests, and what the tracker says
-  local want = { [4342] = "A", [4143] = "A", [7485] = "A", [7484] = "A", [2770] = "A",
+  local want = { [4362] = "A", [4143] = "A", [7485] = "N", [7484] = "N", [2770] = "N", [1198] = "A", [4081] = "H",
     [2843] = "H", [4146] = "H", [6569] = "H", [4063] = "H", [3982] = "H" }
   local wrong
   for q, f in pairs(want) do if D.quests[q].f ~= f or D.steps[q].f ~= f then wrong = q end end
   check("F8 chain-bound neutral quests carry their effective faction", wrong == nil, tostring(wrong))
   setFaction("Horde")
-  check("F9 Horde QT:GetStatus(4342) is FACTION", QT:GetStatus(4342) == QT.STATUS.FACTION, tostring(QT:GetStatus(4342)))
+  check("F9 Horde QT:GetStatus(4362) is FACTION", QT:GetStatus(4362) == QT.STATUS.FACTION, tostring(QT:GetStatus(4362)))
   setFaction("Alliance")
   check("F10 Alliance QT:GetStatus(2843) is FACTION", QT:GetStatus(2843) == QT.STATUS.FACTION, tostring(QT:GetStatus(2843)))
 
@@ -2396,22 +2396,61 @@ do
   local function leave() MOCK.instance = nil; MOCK.Fire("ZONE_CHANGED_NEW_AREA") end
   MOCK.onQuest, MOCK.questComplete, MOCK.objectives, MOCK.itemNames = {}, {}, {}, {}
 
-  -- wings
-  check("WG1 kill objective placed by the boss name", DC:WingFor(796, 1053,
-    { plain = "High Inquisitor Whitemane slain: 0/1" }) == "Cathedral")
-  check("WG2 item placed by its dropper", DC:WingFor(2557, 7441,
+  -- wings (3.14.0: one dungeon per wing; an objective in another wing is named)
+  local SMC, SML, DME, DMN = 907964, 907962, 925571, 925573
+  check("WG1 an objective in another wing names that wing, one in this wing nothing",
+    DC:WingFor(SMC, 1053, { plain = "Arcanist Doan slain: 0/1" }) == "Library"
+    and DC:WingFor(SMC, 1053, { plain = "High Inquisitor Whitemane slain: 0/1" }) == nil)
+  check("WG2 item placed by its dropper", DC:WingFor(DMN, 7441,
     { plain = "x: 0/1", loot = { 1, { 14354 }, 1 } }) == "East")
-  check("WG3 placed by the quest when nothing matches", DC:WingFor(796, 1049, { plain = "Book: 0/1" }) == "Library")
+  check("WG3 Maraudon parts: placed by the quest when nothing matches",
+    DC:WingFor(2100, 7046, { plain = "Scepter: 0/1" }) == "Inner")
   check("WG4 no wings: nil", DC:WingFor(1581, 166, { plain = "Edwin VanCleef slain: 0/1" }) == nil)
+  local DBw = DQA.Database
+  check("WG4a wing helpers", DBw:BaseArea(DME) == 2557 and DBw:BaseArea(1581) == 1581
+    and #DBw:WingsOf(2557) == 3 and DBw:WingsOf(1581) == nil and DBw:WingName(DMN) == "North"
+    and DQA.Data.quests[7441].d == DME and DBw:QuestWings(1053)[1] == SMC)
   MOCK.onQuest[1053] = true
-  MOCK.objectives[1053] = { { text = "High Inquisitor Whitemane slain: 0/1", type = "monster", finished = false } }
+  MOCK.objectives[1053] = { { text = "High Inquisitor Whitemane slain: 0/1", type = "monster", finished = false },
+    { text = "Arcanist Doan slain: 0/1", type = "monster", finished = false } }
   enter(189)
   local _, lines = T:Lines()
   local all = table.concat(lines or {}, " | ")
-  check("WG5 the tracker names the wing after the action",
-    all:find("Kill High Inquisitor Whitemane", 1, true) ~= nil and all:find("Cathedral", 1, true) ~= nil, all)
+  check("WG5 the wing comes from the quests in the log; another wing's objective is named",
+    DC.area == SMC and all:find("Kill High Inquisitor Whitemane", 1, true) ~= nil
+    and all:find("Kill Arcanist Doan", 1, true) ~= nil and all:find("Library", 1, true) ~= nil, all)
+  -- the uiMap of a wing wins
+  local saveMap = MOCK.player.mapID
+  MOCK.player.mapID = 303
+  DC:Update()
+  check("WG6 uiMap 303: Library; In the Name of the Light is listed there too", DC.area == SML
+    and DC:QuestIds(SML)[1] == 1053 and #DC:QuestIds(SML, true) == 0)
+  -- the Library's objective is done: the Library is all done, the quest (Cathedral's) is not ready
+  MOCK.objectives[1053][2].finished = true
+  check("WG7 a quest of another wing does not hold 'all done' once this wing's objective is done",
+    DC:Collect(SML).allReady == true and DC:Collect(SMC).allReady == false)
+  MOCK.player.mapID = saveMap
   MOCK.onQuest[1053], MOCK.objectives[1053] = nil, nil
   leave()
+  -- Dire Maul: no quest, no map: the first wing until an NPC tells
+  enter(429)
+  check("WG8 no hint: the first wing", DC.area == DME, tostring(DC.area))
+  MOCK.units.target = { guid = "Creature-0-1-429-1-11501-1", name = "King Gordok" }
+  MOCK.Fire("PLAYER_TARGET_CHANGED")
+  check("WG9 a targeted NPC of a wing tells the wing", DC.area == DMN, tostring(DC.area))
+  MOCK.units.target = nil
+  DC:Update()
+  check("WG10 the wing stays for the visit", DC.area == DMN, tostring(DC.area))
+  leave()
+  enter(429)
+  check("WG11 a new visit forgets it", DC.area == DME, tostring(DC.area))
+  leave()
+  local saveLoc = MOCK.locale
+  MOCK.locale = "deDE"
+  check("WG12 wing names: client dungeon name + wing", DBw:GetDungeonName(DME) == "Dire Maul: East")
+  MOCK.locale = "enUS"
+  check("WG13 enUS: the data name", DBw:GetDungeonName(915831) == "Lower Blackrock Spire")
+  MOCK.locale = saveLoc
 
   -- a ready quest handed in inside (Deathstalkers in Shadowfang: Deathstalker Vincent)
   MOCK.onQuest[1098], MOCK.questComplete[1098] = true, true

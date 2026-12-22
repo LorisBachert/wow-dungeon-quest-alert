@@ -100,6 +100,11 @@ function Config:InitSavedVariables()
   local c = DungeonQuestAlertCharDB
   EnsureTable(c, "ignored")
   EnsureTable(c, "hiddenDungeons")   -- dungeon area -> true: no alerts, not listed, not added to routes
+  -- 3.14.0: dungeons with wings became one dungeon per wing: a hidden dungeon hides all its wings
+  for wing, w in pairs(DQA.Data and DQA.Data.wings or {}) do
+    if c.hiddenDungeons[w[1]] then c.hiddenDungeons[wing] = true end
+  end
+  for _, w in pairs(DQA.Data and DQA.Data.wings or {}) do c.hiddenDungeons[w[1]] = nil end
   EnsureTable(c, "notOffered")
   EnsureTable(c, "flights")   -- [continent] = { [taxiNodeID] = true }
   c.completed = nil   -- v1 data; completion now comes from the server

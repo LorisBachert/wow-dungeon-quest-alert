@@ -200,19 +200,14 @@ CURATED = [
     ("Ribbly Screwspigot", "Yuka Screwspigot", "Blackrock Depths"),
     ("Hurley Blackbreath", "Ragnar Thunderbrew", "Blackrock Depths"),
     ("Lost Thunderbrew Recipe", "Shadowmage Vivian Lagrave", "Blackrock Depths"),
-    ("Overmaster Pyron", "Jalinda Sprig", "Blackrock Depths"),
     ("Incendius!", "Jalinda Sprig", "Blackrock Depths"),
     ("The Heart of the Mountain", "Maxwort Uberglint", "Blackrock Depths"),
-    ("Marshal Windsor", "Marshal Maxwell", "Blackrock Depths"),
     ("The Rise of the Machines", "Lotwil Veriatus", "Blackrock Depths"),
-    ("Disharmony of Flame", "Thunderheart", "Blackrock Depths"),
     ("Disharmony of Fire", "Thunderheart", "Blackrock Depths"),
-    ("Commander Gor'shak", "Galamav the Marksman", "Blackrock Depths"),
     ("The Royal Rescue", "Thrall", "Blackrock Depths"),
     ("The Fate of the Kingdom", "King Magni Bronzebeard", "Blackrock Depths"),
     ("A Taste of Flame", "Cyrus Therepentous", "Blackrock Depths"),
     ("Attunement to the Core", "Lothos Riftwaker", "Blackrock Depths"),
-    ("Warlord's Command", "Warlord Goretooth", "Blackrock Spire"),
     ("The Darkstone Tablet", "Shadowmage Vivian Lagrave", "Blackrock Spire"),
     ("Mother's Milk", "Ragged John", "Blackrock Spire"),
     ("En-Ay-Es-Tee-Why", "Kibler", "Blackrock Spire"),
@@ -246,8 +241,164 @@ CURATED = [
 ]
 
 # Hand-picked dungeon quests without a start NPC (started by an item dropped inside), by quest id.
+# 3.14.0: also the quests ForeverDungeonJournal lists that the classifier misses (item-started, or a title used by
+# several steps of one chain).
 CURATED_IDS = {
     3373: "Sunken Temple",   # The Essence of Eranikus: Shade of Eranikus drops the item, turned in at the Essence Font
+    # 3.14.0, second round (the rest of ForeverDungeonJournal's lists, all dungeons)
+    6981: "Wailing Caverns",      # The Glowing Shard (item-started)
+    6922: "Blackfathom Deeps",    # Baron Aquanis (item-started, Horde)
+    1806: "Shadowfang Keep",      # The Test of Righteousness (Paladin; parts also from the Deadmines and BFD)
+    2904: "Gnomeregan",           # A Fine Mess (escort Kernobee)
+    2948: "Gnomeregan",           # Gnome Improvement (Alliance)
+    2950: "Gnomeregan",           # Nogg's Ring Redo (Horde)
+    2951: "Gnomeregan",           # The Sparklematic 5200! (object inside)
+    6522: "Razorfen Kraul",       # An Unholy Alliance (item-started)
+    6521: "Razorfen Downs",       # An Unholy Alliance (after the Razorfen Kraul part)
+    1051: "Scarlet Monastery",    # Vorrel's Revenge (Graveyard, Horde)
+    2240: "Uldaman",              # The Hidden Chamber (Baelog, inside)
+    2278: "Uldaman",              # The Platinum Discs (the Discs of Norgannon, inside)
+    2279: "Uldaman",              # The Platinum Discs (Alliance part)
+    2280: "Uldaman",              # The Platinum Discs (Horde part)
+    2418: "Uldaman",              # Power Stones
+    # Blackrock Depths
+    4083: "Blackrock Depths",   # The Spectral Chalice (Mining; the chalice is an object inside)
+    4201: "Blackrock Depths",   # The Love Potion (Mistress Nagmara, inside)
+    4322: "Blackrock Depths",   # Jail Break! (Marshal Windsor, inside)
+    7201: "Blackrock Depths",   # The Last Element (Horde)
+    # Blackrock Spire
+    4735: "Blackrock Spire",    # Egg Collection
+    4743: "Blackrock Spire",    # Seal of Ascension (the Upper part)
+    4903: "Blackrock Spire",    # Warlord's Command (item-started, Horde)
+    4982: "Blackrock Spire",    # Bijou's Belongings (Horde)
+    5001: "Blackrock Spire",    # Bijou's Belongings (Alliance)
+    5047: "Blackrock Spire",    # Finkle Einhorn, At Your Service! (inside, after skinning The Beast)
+    5089: "Blackrock Spire",    # General Drakkisath's Command (item from Overlord Wyrmthalak, Alliance)
+    5160: "Blackrock Spire",    # The Matron Protectorate (Awbee, inside)
+    6502: "Blackrock Spire",    # Drakefire Amulet (Onyxia attunement, Alliance)
+    6602: "Blackrock Spire",    # Blood of the Black Dragon Champion (Onyxia attunement, Horde)
+    # Dire Maul
+    5247: "Dire Maul",          # Fragments of the Past (Alliance)
+    7483: "Dire Maul",          # Libram of Rapidity (Alliance)
+    7498: "Dire Maul", 7499: "Dire Maul", 7500: "Dire Maul", 7501: "Dire Maul", 7502: "Dire Maul",
+    7503: "Dire Maul", 7504: "Dire Maul", 7505: "Dire Maul", 7506: "Dire Maul",   # class books (CLASS)
+    7507: "Dire Maul",          # Foror's Compendium (item-started)
+    7631: "Dire Maul",          # Dreadsteed of Xoroth (Warlock)
+    # Stratholme
+    5122: "Stratholme",         # The Medallion of Faith (Aurius, inside)
+    5262: "Stratholme",         # The Truth Comes Crashing Down (Head of Balnazzar)
+    5463: "Stratholme",         # Menethil's Gift
+    # Scholomance
+    5505: "Scholomance",        # The Key to Scholomance (Alliance)
+    5511: "Scholomance",        # The Key to Scholomance (Horde)
+    5582: "Scholomance",        # Healthy Dragon Scale (item-started, repeatable)
+}
+
+# Class masks pfQuest lacks (item-started class books of Dire Maul North; the item drops for any class).
+# Factions pfQuest has as neutral, by ForeverDungeonJournal (3.14.0): the giver serves one faction only.
+FACTION = {
+    1198: "A",   # In Search of Thaelrid (Dawnwatcher Shaedlass, Darnassus)
+    4081: "H",   # KILL ON SIGHT: Dark Iron Dwarves (Kargath bounty board)
+    4082: "H",   # KILL ON SIGHT: High Ranking Dark Iron Officials (Kargath bounty board)
+    4903: "H",   # Warlord's Command (turned in to Warlord Goretooth, Kargath)
+    6522: "H",   # An Unholy Alliance (turned in to Varimathras, Undercity)
+    # checked on Wowhead Forever / Warcraft Wiki (2026-12-22): both factions
+    2770: "N",   # Gahz'rilla (Wizzle Brassbolts, Shimmering Flats; The Brassbolts Brothers is an optional lead-in)
+    7483: "N", 7484: "N", 7485: "N",   # Librams (Lorekeeper Lydros; the Horde IDs 7478-7480 don't exist on Forever)
+    96395: "N",  # An Ancient Grudge (Ghostly Attendant, inside)
+    96403: "N",  # Important Heirlooms (Thom Filch, Gadgetzan reputation)
+}
+
+# Prerequisites pfQuest gives that the quest doesn't need (3.14.0, checked 2026-12-22).
+PRE = {
+    2770: [],                                # Gahz'rilla: no prerequisite but level 40
+    7483: [], 7484: [], 7485: [],            # Librams: turned in by anyone with the libram
+}
+
+# Profession skill lines pfQuest lacks: The Spectral Chalice needs Mining (186).
+SKILL = {4083: 186}
+
+CLASS = {7498: 8, 7499: 1, 7500: 128, 7501: 2, 7502: 256, 7503: 4, 7504: 16, 7505: 64, 7506: 1024}
+
+# 3.14.0: quests that are no dungeon quests of their own, checked against ForeverDungeonJournal's main lists
+# (2026-12-22) for the level 50+ dungeons. A quest here that another dungeon quest needs stays in the data as a chain
+# step (e.g. Marshal Windsor before Jail Break!).
+NOT_DUNGEON = {
+    # Dire Maul
+    1193, 7429,                 # A Broken Trap, Free Knot! (repeatable)
+    5528,                       # The Gordok Taste Test
+    7508,                       # The Forging of Quel'Serrar (Onyxia)
+    8948, 8950, 8967, 8990,     # Tier 0.5 (Anthion, Valthalak)
+    # Blackrock Spire
+    4981,                       # Operative Bijou (breadcrumb to Bijou's Belongings)
+    5306,                       # Snakestone of the Shadow Huntress (Blacksmithing)
+    6821,                       # Eye of the Emberseer (Hydraxian Waterlords)
+    8966, 8989, 8995,           # Tier 0.5 (Valthalak)
+    # Blackrock Depths
+    3906, 3981,                 # Disharmony of Flame, Commander Gor'shak (steps before Disharmony of Fire / What Is Going On?)
+    4241, 4282,                 # Marshal Windsor, A Shred of Hope (steps before Jail Break!)
+    4262,                       # Overmaster Pyron (step before Incendius!)
+    4295,                       # Rocknot's Ale
+    4341, 4342,                 # Kharan Mighthammer, Kharan's Tale (steps before The Fate of the Kingdom)
+    8961, 9015,                 # Tier 0.5 (Three Kings of Flame, The Challenge)
+    # Stratholme
+    5305, 5307,                 # Sweet Serenity, Corruption (Blacksmithing)
+    6148,                       # The Scarlet Oracle, Demetria
+    # Scholomance
+    5803, 5804,                 # Araj's Scarab (steps before The Key to Scholomance)
+    7668,                       # The Darkreaver Menace (duplicate of 8258)
+    7478, 7479, 7480,           # Horde Libram IDs: not on Wowhead Forever (404); 7483-7485 are for both factions
+    8969, 8992,                 # Tier 0.5 (Valthalak)
+}
+
+# 3.14.0: dungeons with wings are split into one dungeon per wing (ForeverDungeonJournal's split). A wing gets an
+# area ID of its own outside the client's range: 900000 + base area * 10 + wing number.
+WINGS = {
+    "Scarlet Monastery": ["Graveyard", "Library", "Armory", "Cathedral"],
+    "Dire Maul": ["East", "West", "North"],
+    "Stratholme": ["Living", "Undead"],
+    "Blackrock Spire": ["Lower", "Upper"],
+}
+# enUS display names of the wings (default "<dungeon>: <wing>")
+WING_NAMES = {("Blackrock Spire", "Lower"): "Lower Blackrock Spire",
+              ("Blackrock Spire", "Upper"): "Upper Blackrock Spire"}
+
+# Quest -> its wings, the first is where it is listed (dungeon quests: `d`; steps with objectives inside: `ins`).
+# Every quest of a split dungeon needs an entry (the build fails otherwise). From ForeverDungeonJournal's wing lists.
+WING_OF = {
+    # Scarlet Monastery
+    1048: ["Cathedral", "Library", "Armory"],   # Into The Scarlet Monastery: Doan, Herod, Mograine, Whitemane
+    1053: ["Cathedral", "Library", "Armory"],   # In the Name of the Light: the same bosses
+    1113: ["Graveyard", "Library", "Armory", "Cathedral"],   # Hearts of Zeal: any Scarlet
+    1049: ["Library"], 1050: ["Library"], 1160: ["Library"], 1951: ["Library"], 96800: ["Library"],
+    1150: ["Graveyard"],
+    1051: ["Graveyard"],                        # Test of Endurance (step): Azshir the Sleepless
+    # Dire Maul
+    7441: ["East"], 7488: ["East"], 7489: ["East"], 5526: ["East"], 7463: ["East"], 7581: ["East"],
+    5247: ["East", "West", "North"],            # Fragments of the Past
+    7461: ["West"], 7643: ["West"], 7631: ["West"],
+    7481: ["West", "North"], 7482: ["West", "North"],   # Elven Legends
+    7703: ["North", "West"],                    # Unfinished Gordok Business
+    5518: ["North"], 5525: ["North"], 7507: ["North"],
+    7483: ["North"], 7484: ["North"], 7485: ["North"],
+    7498: ["North"], 7499: ["North"], 7500: ["North"], 7501: ["North"], 7502: ["North"], 7503: ["North"],
+    7504: ["North"], 7505: ["North"], 7506: ["North"],
+    # Stratholme
+    5251: ["Living"], 5262: ["Living"], 5212: ["Living"], 5214: ["Living"], 5848: ["Living"], 5122: ["Living"],
+    5282: ["Living"],
+    5263: ["Undead"], 5213: ["Undead"], 5243: ["Undead"], 6163: ["Undead"], 5125: ["Undead"], 8945: ["Undead"],
+    5463: ["Undead"],
+    # Just Compensation (steps before Dead Man's Plea, set exchange)
+    8926: ["Undead"], 8927: ["Undead"], 8931: ["Undead"], 8932: ["Undead"], 8933: ["Undead"], 8934: ["Undead"],
+    8936: ["Undead"], 8937: ["Undead"], 8938: ["Undead"], 8939: ["Undead"], 8940: ["Undead"], 8943: ["Undead"],
+    8944: ["Undead"],
+    # Blackrock Spire
+    4742: ["Lower"], 5001: ["Lower"], 4982: ["Lower"], 5081: ["Lower"], 4903: ["Lower"], 4701: ["Lower"],
+    4724: ["Lower"], 4729: ["Lower"], 4862: ["Lower"], 4866: ["Lower"], 4867: ["Lower"], 5089: ["Lower"],
+    4788: ["Lower"],
+    4743: ["Upper"], 4735: ["Upper"], 5102: ["Upper"], 4974: ["Upper"], 6569: ["Upper"], 6502: ["Upper"],
+    6602: ["Upper"], 5127: ["Upper"], 4726: ["Upper"],   # Broodling Essence: step before Egg Collection
+    4764: ["Upper"], 4768: ["Upper"], 5047: ["Upper"], 5160: ["Upper"],
 }
 
 # Quests whose objectives are inside the dungeon although pfQuest gives their sources outside spawns, by quest
@@ -256,4 +407,6 @@ CURATED_IDS = {
 INS = {
     1445: "Sunken Temple",   # The Temple of Atal'Hakkar: Fetishes of Hakkar
     1475: "Sunken Temple",   # Into The Temple of Atal'Hakkar: Atal'ai Tablets
+    5463: "Stratholme",      # Menethil's Gift: the keepsake is used inside (no objective in the data)
+    7631: "Dire Maul",       # Dreadsteed of Xoroth: the summoning is inside Dire Maul West
 }

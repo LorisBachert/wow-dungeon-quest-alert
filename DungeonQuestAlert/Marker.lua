@@ -135,6 +135,11 @@ function Marker:BossTargets()
             name = name:lower()
             local cands = {}
             for _, w in ipairs(wings or {}) do for id in pairs(w.npcs) do cands[#cands + 1] = id end end
+            -- wings (3.14.0): the bosses of every wing of the dungeon (a quest of another wing may need one here)
+            for _, wa in ipairs(DB:WingsOf(DB:BaseArea(area)) or {}) do
+              local W = DQA.WingAreas and DQA.WingAreas[wa]
+              for id in pairs(W and W.npcs or {}) do cands[#cands + 1] = id end
+            end
             local step = D.steps[q.qid] or D.quests[q.qid]
             for _, id in ipairs(step and step.t or {}) do cands[#cands + 1] = id end
             for _, id in ipairs(cands) do

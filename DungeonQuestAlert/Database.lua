@@ -11,13 +11,17 @@ local _, ns = ...
 local DQA = ns
 local DB = DQA:RegisterModule("Database", {})
 
--- Recommended level range per dungeon (area ID).
+-- Recommended level range per dungeon (area ID; a dungeon with wings per wing area, Data.wings).
 DB.LEVEL_RANGES = {
   [2437] = { 13, 18 }, [718] = { 17, 24 }, [1581] = { 17, 26 }, [209] = { 22, 30 },
   [719] = { 24, 32 }, [717] = { 24, 32 }, [721] = { 29, 38 }, [491] = { 29, 38 },
-  [796] = { 30, 45 }, [722] = { 37, 46 }, [1337] = { 41, 51 }, [1176] = { 44, 54 },
-  [2100] = { 46, 55 }, [1477] = { 50, 56 }, [1584] = { 52, 60 }, [1583] = { 55, 60 },
-  [2557] = { 55, 60 }, [2017] = { 58, 60 }, [2057] = { 58, 60 },
+  [722] = { 37, 46 }, [1337] = { 41, 51 }, [1176] = { 44, 54 },
+  [2100] = { 46, 55 }, [1477] = { 50, 56 }, [1584] = { 52, 60 }, [2057] = { 58, 60 },
+  -- wings (3.14.0, ForeverDungeonJournal's ranges)
+  [907961] = { 30, 38 }, [907962] = { 33, 41 }, [907963] = { 36, 44 }, [907964] = { 38, 46 },   -- Scarlet Monastery
+  [915831] = { 55, 60 }, [915832] = { 58, 60 },                                                 -- Blackrock Spire
+  [925571] = { 54, 60 }, [925572] = { 56, 60 }, [925573] = { 56, 60 },                          -- Dire Maul
+  [920171] = { 58, 60 }, [920172] = { 58, 60 },                                                 -- Stratholme
   -- Forever-only dungeons (Forever group finder ranges)
   [16919] = { 13, 20 }, [16611] = { 15, 22 }, [16732] = { 26, 33 }, [16544] = { 28, 35 },
   [16550] = { 35, 40 }, [16842] = { 40, 45 }, [16620] = { 48, 53 }, [16554] = { 55, 60 }, [16667] = { 58, 60 },
@@ -172,7 +176,52 @@ function DB:RememberDungeonName(area, name)
   end
 end
 
+------------------------------------------------------------------------
+-- Wings (3.14.0): a dungeon with wings is one dungeon per wing (Data.wings: wing area -> { base, wing })
+------------------------------------------------------------------------
+
+-- The dungeon area of a wing (Scarlet Monastery 796 for 907962), else the area itself.
+function DB:BaseArea(area)
+  local w = Data.wings and Data.wings[area]
+  return w and w[1] or area
+end
+
+-- Wing areas of a dungeon area, sorted (nil when it has none).
+DB.wingCache = {}
+function DB:WingsOf(base)
+  local list = self.wingCache[base]
+  if list == nil then
+    list = {}
+    for area, w in pairs(Data.wings or {}) do
+      if w[1] == base then list[#list + 1] = area end
+    end
+    table.sort(list)
+    if #list == 0 then list = false end
+    self.wingCache[base] = list
+  end
+  return list or nil
+end
+
+-- English wing name ("East") of a wing area, else nil.
+function DB:WingName(area)
+  local w = Data.wings and Data.wings[area]
+  return w and w[2] or nil
+end
+
+-- Wing areas a quest has objectives in when there are several (the first is its own), else nil.
+function DB:QuestWings(qid)
+  return Data.questWings and Data.questWings[qid] or nil
+end
+
 function DB:GetDungeonName(area)
+  local wing = Data.wings and Data.wings[area]
+  if wing then
+    local loc = GetLocale()
+    if (loc == "enUS" or loc == "enGB") and Data.dungeons[area] then return Data.dungeons[area] end
+    local base = AreaInfo(wing[1])
+    if not base or base == "" then base = wing[3] end
+    return base .. ": " .. wing[2]
+  end
   if self.INSTANCE_NAMED[area] then
     local loc = GetLocale()
     local names = DQA.savedDB and DQA.savedDB.names

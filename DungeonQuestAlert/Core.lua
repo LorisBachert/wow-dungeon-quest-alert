@@ -160,12 +160,14 @@ local function ShowStatus()
 end
 
 -- Finds a dungeon by localized or English name: exact match first, then a unique partial match.
+-- Punctuation is ignored ("dire maul east" finds "Dire Maul: East").
+local function Plain(s) return (s:lower():gsub("[%p]", ""):gsub("%s+", " ")) end
 local function FindDungeon(name)
-  name = (name or ""):lower()
+  name = Plain(name or "")
   if name == "" then return nil end
   local partial, count, names = nil, 0, {}
   for _, area in ipairs(DQA.Database.dungeonOrder) do
-    local a, b = DQA.Database:GetDungeonName(area):lower(), (DQA.Data.dungeons[area] or ""):lower()
+    local a, b = Plain(DQA.Database:GetDungeonName(area)), Plain(DQA.Data.dungeons[area] or "")
     if a == name or b == name then return area end
     if a:find(name, 1, true) or b:find(name, 1, true) then
       partial, count = area, count + 1

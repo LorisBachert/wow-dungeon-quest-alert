@@ -18,7 +18,8 @@ local _, ns = ...
 local DQA = ns
 local DC = DQA:RegisterModule("DungeonChecklist", {})
 
--- Dungeon area of the instance the player is in, or nil (outside, unknown instance, API missing).
+-- Dungeon area of the instance the player is in, or nil (outside, unknown instance, API missing). For a
+-- dungeon with wings (3.14.0) the wing area (DC:CurrentWing).
 function DC:CurrentArea()
   if not (IsInInstance and GetInstanceInfo) then return nil end
   local inside, kind = IsInInstance()
@@ -28,7 +29,96 @@ function DC:CurrentArea()
   local area = id and map and map[id] or nil
   -- the instance's own name, for dungeons whose area name is a sub-zone (Sunken Temple)
   if area and DQA.Database.INSTANCE_NAMED[area] then DQA.Database:RememberDungeonName(area, name) end
+  if area and DQA.Database:WingsOf(area) then return self:CurrentWing(area) end
   return area
+end
+
+------------------------------------------------------------------------
+-- Wings (3.14.0): all wings of a dungeon share one instance map ID. The wing is told by, in this order: the
+-- uiMap (WingAreas maps), an NPC of the wing seen this visit (target, mouseover, nameplate: DC:SeeUnit), the
+-- entrance nearest to where the player last stood outside (wings with their own door), the wing with the most
+-- open quests in the log, else the first wing.
+------------------------------------------------------------------------
+
+DC.DOOR_RADIUS = 300   -- yards: the last outside position counts for a door only this close to it
+
+-- The wing area of a dungeon with wings (base area) the player is in.
+function DC:CurrentWing(base)
+  local DB, W = DQA.Database, DQA.WingAreas or {}
+  local wings = DB:WingsOf(base)
+  if self.wing and self.wing.base ~= base then self.wing = nil end
+  if C_Map and C_Map.GetBestMapForUnit then
+    local ok, map = pcall(C_Map.GetBestMapForUnit, "player")
+    map = ok and DQA.Utils.Readable(map) or nil
+    for _, w in ipairs(wings) do
+      for _, m in ipairs(W[w] and W[w].maps or {}) do
+        if m == map then self.wing = { base = base, area = w, how = "map" } return w end
+      end
+    end
+  end
+  if self.wing then return self.wing.area end
+  local door = self:DoorWing(base)
+  if door then self.wing = { base = base, area = door, how = "door" } return door end
+  return self:QuestWing(wings)
+end
+
+-- The wing whose entrance (TravelData.entrances) is nearest the last position outside (NPCScanner), when it
+-- is within DOOR_RADIUS and no other wing's entrance is as near (wings sharing one door tell nothing).
+function DC:DoorWing(base)
+  local pos = self.lastOutside
+  if not pos then return nil end
+  local DB, E = DQA.Database, DQA.TravelData.entrances or {}
+  local best, bestD, second = nil, nil, nil
+  for _, w in ipairs(DB:WingsOf(base) or {}) do
+    local e = E[w]
+    local p = e and DB:ResolvePoint(e[1], e[2], e[3])
+    if p and p.continent == pos.continent then
+      local d = DQA.Utils.Distance(pos.x, pos.y, p.x, p.y)
+      if not bestD or d < bestD then second, best, bestD = bestD, w, d
+      elseif not second or d < second then second = d end
+    end
+  end
+  if not best or bestD > self.DOOR_RADIUS then return nil end
+  if second and second - bestD < 30 then return nil end
+  return best
+end
+
+-- The wing with the most open (not ready) quests in the log, ties the first; the first wing when none.
+function DC:QuestWing(wings)
+  local QT, bestN, best = DQA.QuestTracker, 0, wings[1]
+  for _, w in ipairs(wings) do
+    local n = 0
+    for _, qid in ipairs(self:QuestIds(w, true)) do
+      if not QT:IsReadyForTurnIn(qid) then n = n + 1 end
+    end
+    if n > bestN then best, bestN = w, n end
+  end
+  return best
+end
+
+-- The wing area an NPC belongs to among the wings of base (WingAreas npcs / trash), or nil.
+function DC:WingOfNpc(base, npcID)
+  local W = DQA.WingAreas or {}
+  for _, w in ipairs(DQA.Database:WingsOf(base) or {}) do
+    local a = W[w]
+    if a and ((a.npcs and a.npcs[npcID]) or (a.trash and a.trash[npcID])) then return w end
+  end
+  return nil
+end
+
+-- An NPC seen inside a dungeon with wings (target, mouseover, nameplate): remembers its wing for this visit.
+function DC:SeeUnit(unit)
+  local base = self.area and DQA.Database:BaseArea(self.area)
+  if not base or base == self.area then return end
+  if self.wing and self.wing.how == "map" then return end
+  local kind, id = DQA.Utils.UnitID(unit)
+  if kind ~= "npc" then return end
+  local w = self:WingOfNpc(base, id)
+  if w and not (self.wing and self.wing.area == w) then
+    self.wing = { base = base, area = w, how = "npc" }
+    DQA:Debug("Wing: " .. DQA.Database:GetDungeonName(w) .. " (NPC " .. id .. ")")
+    self:Update()
+  end
 end
 
 -- Objective text for matching: nil when unreadable (secret value); the display keeps the original.
@@ -250,6 +340,13 @@ end
 -- The wing of an objective in a dungeon with wings (Data/WingData.lua), or nil: by its item's droppers, else
 -- by the NPC name in its text (enUS or the localized name seen), else by the quest.
 function DC:WingFor(area, qid, o)
+  local base = DQA.Database:BaseArea(area)
+  if base ~= area then
+    -- a wing (3.14.0): which wing the objective is in; named only when it is another wing
+    o.wingArea = self:ObjectiveWing(base, o)
+    if o.wingArea and o.wingArea ~= area then return DQA.Database:WingName(o.wingArea) end
+    return nil
+  end
   local wings = DQA.WingData and DQA.WingData[area]
   if not wings then return nil end
   local DB = DQA.Database
@@ -267,6 +364,26 @@ function DC:WingFor(area, qid, o)
   end
   local i = wings.quests and wings.quests[qid]
   return i and wings[i] and wings[i].name or nil
+end
+
+-- The wing area of an objective among the wings of base (WingAreas npcs): by its item's droppers, else by
+-- the NPC name in its text (enUS or the localized name seen); nil when unknown.
+function DC:ObjectiveWing(base, o)
+  local DB, W = DQA.Database, DQA.WingAreas or {}
+  local wings = DB:WingsOf(base) or {}
+  for _, id in ipairs(o.loot and o.loot[2] or {}) do
+    for _, w in ipairs(wings) do if W[w] and W[w].npcs[id] then return w end end
+  end
+  local name = DC.ParseObjective(o.plain)
+  if name then
+    name = name:lower()
+    for _, w in ipairs(wings) do
+      for id, en in pairs(W[w] and W[w].npcs or {}) do
+        if en:lower() == name or DB:GetGiverName("npc", id):lower() == name then return w end
+      end
+    end
+  end
+  return nil
 end
 
 -- A ready quest handed in inside this dungeon: its turn-in NPCs when all of them have no spawn in the world
@@ -288,8 +405,9 @@ function DC:TurnInHere(qid)
 end
 
 -- Quests in the log that belong to a dungeon: its own quests (d) and quests / chain steps whose
--- objectives are inside it (ins). Sorted quest IDs.
-function DC:QuestIds(area)
+-- objectives are inside it (ins), and (3.14.0, unless own) quests of other wings with objectives in this wing
+-- too (Data.questWings). Sorted quest IDs.
+function DC:QuestIds(area, own)
   local QT, D = DQA.QuestTracker, DQA.Data
   local seen, ids = {}, {}
   local function add(qid)
@@ -301,8 +419,22 @@ function DC:QuestIds(area)
   for qid, q in pairs(D.steps or {}) do
     if q.ins == area then add(qid) end
   end
+  if not own then
+    for qid, wings in pairs(D.questWings or {}) do
+      for i = 2, #wings do
+        if wings[i] == area then add(qid) end
+      end
+    end
+  end
   table.sort(ids)
   return ids
+end
+
+-- Is this quest one of the dungeon's own (d / ins), not only listed for another wing's objectives?
+local function OwnQuest(qid, area)
+  local D = DQA.Data
+  local q, st = D.quests[qid], D.steps[qid]
+  return (q and (q.d == area or q.ins == area)) or (st and st.ins == area) or false
 end
 
 -- Number of those quests that are ready to turn in.
@@ -322,13 +454,16 @@ function DC:Collect(area)
   local result, allReady = { quests = {} }, #ids > 0
   for _, qid in ipairs(ids) do
     local ready = QT:IsReadyForTurnIn(qid)
-    if not ready then allReady = false end
     local objectives = Objectives(qid)
     AddLoot(qid, objectives)
+    local own, here = OwnQuest(qid, area), false
     for _, o in ipairs(objectives) do
       o.action, o.boss = self:Action(o)
       o.wing = self:WingFor(area, qid, o)
+      if not o.done and o.wingArea == area then here = true end
     end
+    -- a quest of another wing holds "all done" only while one of its open objectives is in this wing
+    if not ready and (own or here) then allReady = false end
     result.quests[#result.quests + 1] = { qid = qid, title = DB:GetQuestName(qid), ready = ready,
       objectives = objectives, turnInHere = ready and self:TurnInHere(qid) or nil }
   end
@@ -340,7 +475,14 @@ end
 -- Tracks the current instance (leave detection) and refreshes the tracker's checklist.
 function DC:Update()
   local area = self:CurrentArea()
-  if area ~= self.area then
+  if area and self.area and area ~= self.area
+    and DQA.Database:BaseArea(area) == DQA.Database:BaseArea(self.area) then
+    -- another wing of the same dungeon (3.14.0: found by an NPC, or another wing after a correction): the
+    -- visit goes on (loot reminders, done popup state), only the checklist changes
+    self.area = area
+    if DQA.PartyCheck then DQA.PartyCheck:AutoCheck(area) end
+  elseif area ~= self.area then
+    if not area then self.wing = nil end
     -- left a dungeon: offer its turn-in route (once there is a map position); entering one cancels that
     self.leftArea = (area == nil) and self.area or nil
     -- a new visit: the "Dungeon done" popup may show again
@@ -488,6 +630,15 @@ function DC:CheckDone(area)
   if DQA.DonePopup then DQA.DonePopup:Show(area, self.advice) end
 end
 
+function DC:OnTarget() self:SeeUnit("target") end
+function DC:OnMouseover() self:SeeUnit("mouseover") end
+function DC:OnNameplate(_, unit) if unit then self:SeeUnit(unit) end end
+
+-- Where the player last stood outside an instance (NPCScanner:Tick), for the wing door (DC:DoorWing).
+function DC:NoteOutside(pos)
+  if pos then self.lastOutside = pos end
+end
+
 -- /dqa checklist: show it again after closing it.
 function DC:Reopen()
   if not self:CurrentArea() then
@@ -504,5 +655,9 @@ function DC:OnInitialize()
   DQA:RegisterEvent("QUEST_LOG_UPDATE", self, "Update")
   -- quest item names arrive later on a cold cache: refresh the "drops from" lines (inside a dungeon only)
   DQA:RegisterEvent("GET_ITEM_INFO_RECEIVED", self, "OnItemInfo")
+  -- wings (3.14.0): NPCs seen tell the wing
+  DQA:RegisterEvent("PLAYER_TARGET_CHANGED", self, "OnTarget")
+  DQA:RegisterEvent("UPDATE_MOUSEOVER_UNIT", self, "OnMouseover")
+  DQA:RegisterEvent("NAME_PLATE_UNIT_ADDED", self, "OnNameplate")
   DQA.QuestTracker:OnChange(function() DC:Update() end)
 end

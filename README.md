@@ -18,6 +18,14 @@ have not accepted yet, it shows a popup and plays a sound. It works in any clien
     route, the best dungeon for your level (most quests to pick up, nearer entrance first) and your group.
     Each card has one button (Show quests, Turn in, Continue, Plan route, Check party).
   - **Dungeons**: every Vanilla dungeon on the left, the selected dungeon on the right.
+    - dungeons with wings are listed once per wing: Scarlet Monastery (Graveyard, Library, Armory,
+      Cathedral), Dire Maul (East, West, North), Stratholme (Living, Undead) and Lower / Upper Blackrock
+      Spire, each with its own quests, level range, route and checklist. A quest with objectives in
+      several wings (In the Name of the Light) is listed once and shows up in the checklist of each of
+      those wings
+    - only real dungeon quests are listed: Tier 0.5 steps, repeatable turn-ins, raid quests and the steps
+      before a quest (Kharan Mighthammer before The Fate of the Kingdom) are left out; the route still
+      leads you through those steps
     - green highlight for **Ready** dungeons: in your level range, not completed, and every obtainable
       quest already in your log; **Open** and **Completed** states, a progress bar and the level range
     - the detail shows the quests to pick up (giver · zone · distance, map pin button), the quests in
@@ -49,8 +57,10 @@ have not accepted yet, it shows a popup and plays a sound. It works in any clien
     drop) or "Talk to ... - starts ..." (a quest giver inside). Title: "<dungeon> - 1 of 3 ready"; "All
     done - leave the dungeon to turn in" when everything is ready. Its **x** hides it until your next
     dungeon (or `/dqa checklist`); turn it off in the options. Click it to open the dungeon.
-    - In Scarlet Monastery, Dire Maul, Maraudon, Blackrock Spire and Stratholme each line names its wing
-      ("Kill High Inquisitor Whitemane · Cathedral").
+    - In a dungeon with wings the tracker shows the wing you are in. It knows the wing from the map, from
+      the NPCs you target or see (nameplates), from the door you came through, else from your quests. An
+      objective in another wing is named: "Kill Arcanist Doan · Library". In Maraudon each line names its
+      part ("Kill Celebras the Cursed · Inner").
     - Quests you hand in to someone inside the dungeon: "Turn in ... to ... - in here".
     - A short tip under each quest says what to do ("Click the underwater stone to summon Baron
       Aquanis") and where; work done outside the instance is marked "outside the dungeon". Turn the tips

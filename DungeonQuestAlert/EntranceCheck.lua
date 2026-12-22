@@ -48,7 +48,7 @@ local function Describe(m, pos)
   return m.title .. " (" .. table.concat(parts, ", ") .. ")"
 end
 
-function EC:Warn(area, missing, pos)
+function EC:Warn(area, missing, pos, quiet)
   local name = DQA.Database:GetDungeonName(area)
   local listed = {}
   for i = 1, math.min(#missing, self.MAX_LISTED) do listed[i] = Describe(missing[i], pos) end
@@ -59,13 +59,14 @@ function EC:Warn(area, missing, pos)
   if UIErrorsFrame and UIErrorsFrame.AddMessage then
     pcall(UIErrorsFrame.AddMessage, UIErrorsFrame, name .. ": " .. count .. " not picked up yet", 1, 0.82, 0)
   end
-  if DQA.settings.sound then DQA.SoundManager:Play(true) end
+  if DQA.settings.sound and not quiet then DQA.SoundManager:Play(true) end
 end
 
 -- pos: the player's world position (nil inside instances and restricted areas).
 function EC:Check(pos)
   if not (pos and DQA.settings.entranceWarning) then return end
   local T, DB, QT, U = DQA.TravelData, DQA.Database, DQA.QuestTracker, DQA.Utils
+  local warned = false   -- wings sharing a door (3.14.0): one line each, one sound
   for area, e in pairs(T.entrances or {}) do
     local ep = DB:ResolvePoint(e[1], e[2], e[3])
     if ep and ep.continent == pos.continent then
@@ -76,7 +77,7 @@ function EC:Check(pos)
         self.warned[area] = true
         if not QT:IsDungeonHidden(area) then
           local missing = self:Missing(area, pos)
-          if #missing > 0 then self:Warn(area, missing, pos) end
+          if #missing > 0 then self:Warn(area, missing, pos, warned); warned = true end
         end
       end
     end

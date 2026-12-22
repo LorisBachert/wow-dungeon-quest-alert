@@ -9,6 +9,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from classify import classify, lst
 from curation import INS as CURATION_INS
 from curation import CURATED, CURATED_IDS, EXCLUDE, ZONE_MAPS, UNIT_DUNGEON, SPAWN_ZONE
+from curation import NOT_DUNGEON, CLASS, SKILL, FACTION, PRE, WINGS, WING_NAMES, WING_OF
 from spawns import merge_projections
 from chains import collect_steps, quest_faction, effective_faction_fn, race_mask
 import forever_extras
@@ -24,6 +25,17 @@ DUNGEON_AREA = {
     "City of Dalaran": 16544, "Krol'dok Stronghold": 16842, "The Drowned City": 16550, "Alcaz Prison": 16620,
     "Blackmaw Hold": 16554, "The Shaper's Terrace": 16667,
 }
+
+# 3.14.0: one dungeon per wing (curation.WINGS): area 900000 + base area * 10 + wing number.
+WING_AREA = {}   # (dungeon, wing) -> wing area
+WING_BASE = {}   # wing area -> (base area, wing, enUS name)
+for _dn, _wings in WINGS.items():
+    for _i, _w in enumerate(_wings, 1):
+        _a = 900000 + DUNGEON_AREA[_dn] * 10 + _i
+        WING_AREA[(_dn, _w)] = _a
+        WING_BASE[_a] = (DUNGEON_AREA[_dn], _w, WING_NAMES.get((_dn, _w), '%s: %s' % (_dn, _w)))
+SPLIT = {DUNGEON_AREA[dn]: dn for dn in WINGS}
+
 
 def lua_str(s):
     return '"' + s.replace('\\', '\\\\').replace('"', '\\"') + '"'
@@ -73,7 +85,7 @@ def main():
     # Forever extras whose giver is unknown (or inside) can't be matched by title + giver: listed by ID.
     for qid, dn in forever_extras.DUNGEON.items():
         chosen[qid] = dn; origin[qid] = 'forever'
-    for qid in EXCLUDE:
+    for qid in EXCLUDE | NOT_DUNGEON:
         chosen.pop(qid, None)
 
     npcs, objs, quests = {}, {}, {}
@@ -93,7 +105,7 @@ def main():
             changed.append((qid, QN[qid]['T'], quest_faction(q, U), fac))
         quests[qid] = dict(
             name=QN[qid]['T'], dungeon=DUNGEON_AREA[dn], lvl=q.get('lvl'), min=q.get('min'),
-            fac=fac, cls=q.get('class') or 0, race=race_mask(q.get('race')), skill=q.get('skill'),
+            fac=fac, cls=CLASS.get(qid) or q.get('class') or 0, race=race_mask(q.get('race')), skill=SKILL.get(qid) or q.get('skill'),
             g=givers, o=gobjs,
             pre=lst(q.get('pre')), close=lst(q.get('close')))
 
@@ -120,6 +132,50 @@ def main():
             raise SystemExit('curation.INS: quest %d is not a step' % qid)
         st['ins'] = DUNGEON_AREA[dn]
         st.pop('t', None); st.pop('to', None)
+    for qid, cls in CLASS.items():
+        if qid in steps:
+            steps[qid]['c'] = cls
+    for qid, pre in PRE.items():
+        if qid in quests:
+            quests[qid]['pre'] = list(pre)
+        if qid in steps:
+            if pre:
+                steps[qid]['p'] = list(pre)
+            else:
+                steps[qid].pop('p', None)
+    for qid, f in FACTION.items():
+        if qid in quests:
+            quests[qid]['fac'] = f
+        if qid in steps:
+            steps[qid]['f'] = f
+    for qid, sk in SKILL.items():
+        if qid in steps:
+            steps[qid]['sk'] = sk
+    # wings: a split dungeon's quests and inside steps move to their wing (WING_OF; first wing = where listed)
+    quest_wings, used_wing_of, no_wing = {}, set(), []
+    def to_wing(qid, area):
+        dn = SPLIT.get(area)
+        if not dn:
+            return area
+        ws = WING_OF.get(qid)
+        if not ws:
+            no_wing.append((qid, Q[qid] and QN[qid]['T'], dn))
+            return area
+        used_wing_of.add(qid)
+        areas = [WING_AREA[(dn, w)] for w in ws]
+        if len(areas) > 1:
+            quest_wings[qid] = areas
+        return areas[0]
+    for qid, q in quests.items():
+        q['dungeon'] = to_wing(qid, q['dungeon'])
+    for qid, st in steps.items():
+        if 'ins' in st:
+            st['ins'] = to_wing(qid, st['ins'])
+    if no_wing:
+        raise SystemExit('WING_OF: no wing for ' + '; '.join('%d %s (%s)' % x for x in sorted(no_wing)))
+    stale = sorted(set(WING_OF) - used_wing_of)
+    if stale:
+        print('WARNING: WING_OF entries for quests that are neither dungeon quests nor inside steps:', stale)
     for st in steps.values():
         for key in ('g', 'gi', 'e', 't'):
             for u in st.get(key, []):
@@ -169,9 +225,26 @@ def main():
     L.append('ns.Data = D')
     L.append('')
     L.append('-- dungeon areaID -> enUS fallback name (localized at runtime via C_Map.GetAreaInfo)')
+    L.append('--   (a dungeon with wings is listed once per wing, see D.wings)')
     L.append('D.dungeons = {')
-    for dn, a in sorted(DUNGEON_AREA.items(), key=lambda x: x[1]):
+    names = [(a, dn) for dn, a in DUNGEON_AREA.items() if a not in SPLIT] + \
+            [(a, w[2]) for a, w in WING_BASE.items()]
+    for a, dn in sorted(names):
         L.append('  [%d] = %s,' % (a, lua_str(dn)))
+    L.append('}')
+    L.append('')
+    L.append('-- wing area -> { base dungeon areaID, enUS wing name, enUS dungeon name } (900000 + base * 10 + wing number)')
+    L.append('D.wings = {')
+    base_names = {a: dn for dn, a in DUNGEON_AREA.items()}
+    for a in sorted(WING_BASE):
+        b = WING_BASE[a][0]
+        L.append('  [%d] = { %d, %s, %s },' % (a, b, lua_str(WING_BASE[a][1]), lua_str(base_names[b])))
+    L.append('}')
+    L.append('')
+    L.append('-- quest id -> { wing areas } for quests with objectives in several wings (the first is its `d` / `ins`)')
+    L.append('D.questWings = {')
+    for qid in sorted(quest_wings):
+        L.append('  [%d] = { %s },' % (qid, ', '.join(map(str, quest_wings[qid]))))
     L.append('}')
     L.append('')
     L.append('-- zone areaID -> { enUS fallback name, Classic-era uiMapID, modern uiMapID (0 = none) }')

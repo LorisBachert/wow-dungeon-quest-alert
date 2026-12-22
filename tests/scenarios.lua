@@ -170,15 +170,15 @@ MOCK.player.raceID = 2; DQA.QuestTracker:RefreshPlayer(); DQA.QuestTracker:Chang
 check("10 Orc: Compendium of the Fallen is not race-filtered", DQA.QuestTracker:GetStatus(1049) ~= "RACE")
 MOCK.player.raceID = nil
 MOCK.player.faction = "Alliance"; DQA.QuestTracker:RefreshPlayer()
--- profession: Sweet Serenity (5305) needs Blacksmithing
+-- profession: The Spectral Chalice (4083) needs Mining
 MOCK.player.level = 60
 MOCK.skills = { "Alchemy" }; DQA.QuestTracker:RefreshPlayer(); DQA.QuestTracker:Changed()
-check("10 no Blacksmithing: profession-filtered", DQA.QuestTracker:GetStatus(5305) == "PROFESSION")
+check("10 no Mining: profession-filtered", DQA.QuestTracker:GetStatus(4083) == "PROFESSION")
 check("10 unavailable helper covers profession", DQA.QuestTracker:IsUnavailable("PROFESSION"))
-MOCK.skills = { "Alchemy", "Blacksmithing" }; DQA.QuestTracker:OnSkillsChanged()
-check("10 Blacksmith: available", DQA.QuestTracker:GetStatus(5305) == "AVAILABLE")
+MOCK.skills = { "Alchemy", "Mining" }; DQA.QuestTracker:OnSkillsChanged()
+check("10 Miner: available", DQA.QuestTracker:GetStatus(4083) == "AVAILABLE")
 MOCK.skills = nil; DQA.QuestTracker:OnSkillsChanged()
-check("10 skills not loaded: not filtered", DQA.QuestTracker:GetStatus(5305) ~= "PROFESSION")
+check("10 skills not loaded: not filtered", DQA.QuestTracker:GetStatus(4083) ~= "PROFESSION")
 MOCK.player.level = 20; DQA.QuestTracker:RefreshPlayer(); DQA.QuestTracker:Changed()
 
 -- 11. Target by NPC ID with a non-English name ----------------------------------
@@ -474,7 +474,7 @@ do
   check("21 Seed of Life: giver inside Maraudon, turned in to Remulos", D.quests[7066] and D.quests[7066].d == 2100
     and #D.npcs[12238].s == 0 and D.steps[7066].e[1] == 11832)
   check("21 Destruction in Deadmines and Past Due", D.quests[92753] and D.quests[92753].d == 1581
-    and D.steps[92753].ins == 1581 and D.quests[96800] and D.quests[96800].d == 796 and D.steps[96800].ins == 796)
+    and D.steps[92753].ins == 1581 and D.quests[96800] and D.quests[96800].d == 907962 and D.steps[96800].ins == 907962)
   MOCK.completed[93594] = nil
   check("21 Rot and Regret needs its prerequisite", DQA.QuestTracker:GetStatus(93404) == "PREREQ",
     DQA.QuestTracker:GetStatus(93404))

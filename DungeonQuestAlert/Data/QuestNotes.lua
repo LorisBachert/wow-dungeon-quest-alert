@@ -181,25 +181,28 @@ ns.QuestNotes = {
   [4974] = { tip = "Kill Warchief Rend Blackhand and loot his head." },
   [4981] = { tip = "Bijou is on a ledge above Hordemar City, up a ramp from Tazz'Alaor." },
   [5081] = { tip = "Kill War Master Voone, Highlord Omokk and Overlord Wyrmthalak." },
-  [6821] = { tip = "Kill Pyroguard Emberseer, the first boss, and loot his eye." },
 
   -- Dire Maul
-  [1193] = { tip = "Use Frost Oil and a Thorium Widget on the Broken Trap to catch Guard Slip'kik.",
-    skip = "Needs crafted items (Frost Oil, Thorium Widget) only to make the tribute run easier." },
   [5518] = { tip = "Bring Knot 8 Rugged Leather, 4 Bolt of Runecloth, 2 Rune Thread and the Ogre Tannin from upstairs." },
   [5525] = { tip = "The Gordok Shackle Key drops from the Gordok ogres. Do not turn in before the Ogre Suit." },
-  [7429] = { tip = "The Gordok Shackle Key drops from the Gordok ogres." },
   [5526] = { tip = "Kill Alzzinn the Wildshaper, loot a Felvine Shard and seal it in the Reliquary of Purity." },
   [7441] = { tip = "Chase Pusillin through Warpwood Quarter and kill him for the Crescent Key and the book." },
   [7461] = { tip = "Kill Immol'thar and Prince Tortheldrin." },
   [7463] = { tip = "Kill Hydrospawn in Dire Maul East." },
+  [5247] = { w = "both", tip = "Fill the Empty Water Vial at the Dire Pool in Eldreth Row, outside the instance portals." },
+  [7507] = { tip = "Foror's Compendium is found in a Dusty Tome in the Gordok library; turn it in to Lorekeeper Lydros." },
   [7481] = { tip = "Click the remains of Kariel Winthalus beside Lorekeeper Lydros in the Athenaeum and mourn." },
   [7482] = { tip = "Click the remains of Kariel Winthalus beside Lorekeeper Lydros in the Athenaeum and mourn." },
   [7488] = { tip = "Kill Lethtendris in Dire Maul East and loot her web." },
   [7489] = { tip = "Kill Lethtendris in Dire Maul East and loot her web." },
   [7703] = { tip = "Kill Prince Tortheldrin and loot the gauntlet from the chest behind him." },
 
+  -- 3.14.0
+  [1806] = { w = "both", tip = "Jordan's Smithing Hammer is in Shadowfang Keep; the Kor Gem comes from Blackfathom Deeps and the Whitestone Oak Lumber from the Deadmines." },
+
   -- Scholomance
+  [5505] = { w = "out", tip = "Hand it in before the run: it gives the Skeleton Key that opens Scholomance." },
+  [5511] = { w = "out", tip = "Hand it in before the run: it gives the Skeleton Key that opens Scholomance." },
   [4771] = { tip = "Place Dawn's Gambit in the Viewing Room, then kill Vectus." },
   [5341] = { tip = "Four deeds: Reliquary, room after the Chamber of Summoning, Laboratory near Ras, Barov Vault." },
   [5343] = { tip = "Four deeds: Reliquary, room after the Chamber of Summoning, Laboratory near Ras, Barov Vault." },

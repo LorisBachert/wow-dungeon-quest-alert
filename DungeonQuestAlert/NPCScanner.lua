@@ -66,6 +66,8 @@ function Scanner:Tick()
   -- a route saved before /reload or logout (waits for a map position, outside instances)
   if DQA.Route and DQA.Route.pendingRestore then DQA.Route:TryRestore() end
   local pos = self:GetPlayerWorldPosition()
+  -- the last spot outside tells a dungeon's wing by its door (3.14.0)
+  if DC and pos and not (IsInInstance and IsInInstance()) then DC:NoteOutside(pos) end
   -- teleported / hearthed off the route: plan it again from here
   if DQA.Route then
     DQA.Route:CheckJump(pos)
